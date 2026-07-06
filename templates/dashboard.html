@@ -1,0 +1,134 @@
+{% extends 'base.html' %}
+{% block title %}Resume Analysis | AceInterview AI{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="container pb-5 dashboard-container">
+    
+    <div class="d-flex justify-content-between align-items-end mb-4 border-bottom border-secondary pb-3 animate-slide-up">
+        <div>
+            <h1 class="font-poppins fw-bold mb-1">Resume Analysis</h1>
+            <p class="text-secondary font-inter mb-0"><i class="bi bi-person-badge"></i> Target Role: <span class="text-light">{{ target_role | default('Software Engineer') }}</span></p>
+        </div>
+        <div>
+            <span class="badge bg-surface border border-secondary p-2"><i class="bi bi-clock"></i> Generated Just Now</span>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-12 animate-slide-up" style="animation-delay: 0.1s;">
+            <div class="card h-100 p-4 border-secondary shadow">
+                <h5 class="font-poppins text-ibm-blue mb-3"><i class="bi bi-card-text"></i> Candidate Summary</h5>
+                <p class="font-inter text-light mb-0">{{ data.candidate_summary }}</p>
+            </div>
+        </div>
+
+        <div class="col-md-6 animate-slide-up" style="animation-delay: 0.2s;">
+            <div class="card h-100 p-4 border-secondary text-center shadow">
+                <h5 class="font-poppins mb-4">ATS Compatibility</h5>
+                <div class="circular-progress mx-auto" data-score="{{ data.ats_score }}">
+                    <div class="inner-circle bg-surface">
+                        <h2 class="font-poppins fw-bold mb-0 text-light">{{ data.ats_score }}%</h2>
+                    </div>
+                </div>
+                <h6 class="mt-4 mb-0 font-inter text-light">Score Outlook</h6>
+            </div>
+        </div>
+
+        <div class="col-md-6 animate-slide-up" style="animation-delay: 0.3s;">
+            <div class="card h-100 p-4 border-secondary text-center shadow">
+                <h5 class="font-poppins mb-4">Interview Readiness</h5>
+                <div class="circular-progress mx-auto" data-score="{{ data.interview_score }}">
+                    <div class="inner-circle bg-surface">
+                        <h2 class="font-poppins fw-bold mb-0 text-light">{{ data.interview_score }}%</h2>
+                    </div>
+                </div>
+                <h6 class="mt-4 mb-0 font-inter text-light">Current Readiness</h6>
+            </div>
+        </div>
+
+        <div class="col-md-6 animate-slide-up" style="animation-delay: 0.4s;">
+            <div class="card h-100 p-4 border-secondary shadow">
+                <h5 class="font-poppins text-success mb-3"><i class="bi bi-check-circle"></i> Detected Skills</h5>
+                <div class="d-flex flex-wrap gap-2">
+                    {% for skill in data.technical_skills %}
+                        <span class="badge bg-success-subtle text-success border border-success p-2">{{ skill }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 animate-slide-up" style="animation-delay: 0.5s;">
+            <div class="card h-100 p-4 border-secondary shadow">
+                <h5 class="font-poppins text-danger mb-3"><i class="bi bi-exclamation-triangle"></i> Missing Skills</h5>
+                <div class="d-flex flex-wrap gap-2">
+                    {% for missing in data.missing_skills %}
+                        <span class="badge bg-danger-subtle text-danger border border-danger p-2">{{ missing }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 animate-slide-up" style="animation-delay: 0.6s;">
+            <div class="card h-100 p-4 border-secondary shadow">
+                <h5 class="font-poppins mb-3"><i class="bi bi-lightning text-warning"></i> Strengths</h5>
+                <ul class="list-unstyled font-inter text-secondary mb-0">
+                    {% for strength in data.strengths %}
+                        <li class="mb-2"><i class="bi bi-check2 text-success me-2"></i>{{ strength }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+
+        <div class="col-md-6 animate-slide-up" style="animation-delay: 0.7s;">
+            <div class="card h-100 p-4 border-secondary shadow">
+                <h5 class="font-poppins mb-3"><i class="bi bi-arrow-up-right-circle text-info"></i> Improvement Areas</h5>
+                <ul class="list-unstyled font-inter text-secondary mb-0">
+                    {% for improvement in data.improvements %}
+                        <li class="mb-2"><i class="bi bi-tools text-warning me-2"></i>{{ improvement }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+        
+        <div class="col-12 animate-slide-up" style="animation-delay: 0.8s;">
+            <div class="card p-4 border-secondary shadow">
+                <h5 class="font-poppins text-ibm-blue mb-3"><i class="bi bi-book"></i> Recommended Interview Topics</h5>
+                <div class="d-flex flex-wrap gap-2">
+                    {% for topic in data.recommended_topics %}
+                        <span class="badge bg-dark-slate border border-secondary text-light p-2">{{ topic }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 animate-slide-up" style="animation-delay: 0.9s;">
+            <div class="card p-4 border-secondary shadow">
+                <h5 class="font-poppins mb-3"><i class="bi bi-robot text-ibm-blue"></i> Personalized AI Suggestions</h5>
+                <ul class="list-group list-group-flush border-secondary font-inter">
+                    {% for suggestion in data.suggestions %}
+                        <li class="list-group-item bg-transparent text-secondary border-secondary px-0"><i class="bi bi-dot"></i> {{ suggestion }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mt-5 pt-4 border-top border-secondary animate-slide-up" style="animation-delay: 1.0s;">
+        <div class="col-12 text-center">
+            <h4 class="font-poppins fw-bold mb-4">Ready to take the next step?</h4>
+            <div class="d-flex flex-column flex-md-row justify-content-center gap-3">
+                <a href="/interview" class="btn btn-ibm-blue btn-lg rounded-pill px-5 shadow-lg"><i class="bi bi-mic-fill"></i> Start AI Interview</a>
+                <a href="/roadmap" class="btn btn-outline-light btn-lg rounded-pill px-5"><i class="bi bi-map"></i> Generate Roadmap</a>
+                <button class="btn btn-outline-secondary btn-lg rounded-pill px-5"><i class="bi bi-download"></i> Download Report</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}
