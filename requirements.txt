@@ -1,0 +1,11 @@
+Flask
+python-dotenv
+ibm-watsonx-ai
+langchain
+langchain-community
+faiss-cpu
+pdfplumber
+PyPDF2
+requests
+markdown
+gunicorn
