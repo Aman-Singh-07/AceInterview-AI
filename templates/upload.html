@@ -1,0 +1,80 @@
+{% extends 'base.html' %}
+{% block title %}Upload Resume | AceInterview AI{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/upload.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center min-vh-75 align-items-center">
+    <div class="col-lg-6 col-md-8">
+        
+        <div class="card shadow-lg border-secondary rounded-4 p-4 p-md-5" id="upload-card">
+            <h2 class="text-center font-poppins fw-bold mb-4">Upload Your Resume</h2>
+            
+            <form id="upload-form">
+                <div class="mb-4">
+                    <label for="targetRole" class="form-label text-secondary font-inter">Target Job Role</label>
+                    <select class="form-select bg-dark-slate text-light border-secondary" id="targetRole" name="role" data-bs-theme="dark" required>
+                        <option value="Software Engineer" selected>Software Engineer</option>
+                        <option value="Backend Developer">Backend Developer</option>
+                        <option value="Frontend Developer">Frontend Developer</option>
+                        <option value="Full Stack Developer">Full Stack Developer</option>
+                        <option value="Data Scientist">Data Scientist</option>
+                        <option value="AI/ML Engineer">AI/ML Engineer</option>
+                        <option value="Cloud Engineer">Cloud Engineer</option>
+                    </select>
+                </div>
+
+                <div id="drop-zone" class="drop-zone border border-2 border-secondary rounded-4 p-5 text-center cursor-pointer transition-all">
+                    <i class="bi bi-cloud-arrow-up display-1 text-ibm-blue mb-3"></i>
+                    <h5 class="font-poppins mb-2">Drag & Drop PDF Here</h5>
+                    <p class="text-secondary small font-inter">OR</p>
+                    <label for="file-input" class="btn btn-outline-light rounded-pill px-4">Browse Files</label>
+                    <input type="file" id="file-input" name="resume" accept=".pdf" class="d-none">
+                    
+                    <div id="file-preview" class="d-none mt-4 p-3 bg-dark-slate rounded-3 border border-secondary text-start">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <i class="bi bi-file-pdf text-danger me-2"></i>
+                                <span id="file-name" class="fw-bold">filename.pdf</span>
+                            </div>
+                            <span id="file-size" class="badge bg-secondary">0 KB</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <p class="text-center text-muted small mt-3 font-inter"><i class="bi bi-info-circle"></i> Supported format: PDF (Max 5MB)</p>
+
+                <div id="progress-container" class="d-none mt-4">
+                    <p class="text-secondary small mb-1" id="progress-text">Uploading... 0%</p>
+                    <div class="progress" style="height: 10px;">
+                        <div id="progress-bar" class="progress-bar bg-ibm-blue progress-bar-striped progress-bar-animated" role="progressbar" style="width: 0%;"></div>
+                    </div>
+                </div>
+
+                <div id="error-alert" class="alert alert-danger d-none mt-4 font-inter" role="alert"></div>
+
+                <button type="submit" id="analyze-btn" class="btn btn-ibm-blue w-100 rounded-pill py-2 mt-4 font-poppins d-none" disabled>
+                    Upload & Prepare
+                </button>
+            </form>
+        </div>
+
+        <div id="success-card" class="card shadow-lg border-success rounded-4 p-5 text-center d-none">
+            <i class="bi bi-check-circle-fill text-success display-1 mb-3"></i>
+            <h3 class="font-poppins fw-bold text-success">Upload Successful</h3>
+            <div class="bg-dark-slate rounded-3 p-3 my-4 border border-secondary text-start">
+                <p class="mb-1"><strong class="text-secondary">File:</strong> <span id="success-filename"></span></p>
+                <p class="mb-0"><strong class="text-secondary">Role:</strong> <span id="success-role"></span></p>
+            </div>
+            <p class="text-light mb-4">Your resume is securely stored and ready for AI Analysis.</p>
+            <button class="btn btn-ibm-blue rounded-pill px-4" disabled>Analyze Resume (Milestone 9)</button>
+        </div>
+
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/upload.js') }}"></script>
+{% endblock %}
