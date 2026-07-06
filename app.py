@@ -1,6 +1,7 @@
 import os
 from flask import Flask, render_template
 from config import Config
+from routes.upload_routes import upload_bp  # <--- NEW IMPORT
 
 def create_app():
     app = Flask(__name__)
@@ -8,6 +9,9 @@ def create_app():
     
     os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
     os.makedirs(os.path.join(os.path.dirname(__file__), 'reports'), exist_ok=True)
+
+    # Register Blueprints
+    app.register_blueprint(upload_bp)       # <--- REGISTER ROUTE
 
     @app.route('/')
     def index():
