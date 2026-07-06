@@ -115,6 +115,11 @@ document.addEventListener("DOMContentLoaded", () => {
                 document.getElementById('success-card').classList.remove('d-none');
                 document.getElementById('success-filename').textContent = response.filename;
                 document.getElementById('success-role').textContent = response.role;
+                
+                // --- NEW: Activate the Analyze button ---
+                const analyzeLink = document.getElementById('analyze-resume-link');
+                analyzeLink.href = `/dashboard?filename=${encodeURIComponent(response.filename)}&role=${encodeURIComponent(response.role)}`;
+                analyzeLink.classList.remove('disabled');
             } else {
                 const response = JSON.parse(xhr.responseText);
                 showError(response.message || "An error occurred during upload.");

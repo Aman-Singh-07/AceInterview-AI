@@ -2,6 +2,10 @@ import os
 from flask import Blueprint, render_template, request, jsonify, current_app
 from utils.file_validator import validate_file, generate_secure_filename
 
+# --- NEW IMPORTS FOR MILESTONE 8 & 9 ---
+from agents.resume_agent import analyze_resume
+from agents.resume_formatter import parse_granite_json
+
 # Create Blueprint
 upload_bp = Blueprint('upload', __name__)
 
@@ -43,3 +47,36 @@ def handle_upload():
         
     except Exception as e:
         return jsonify({'status': 'error', 'message': 'Internal server error during upload.'}), 500
+
+
+# --- NEW ROUTE FOR MILESTONE 9 ---
+@upload_bp.route('/dashboard', methods=['GET'])
+def render_dashboard():
+    """Handles IBM Granite AI processing and renders the dashboard."""
+    # Get the filename and role passed from the URL parameters
+    filename = request.args.get('filename')
+    role = request.args.get('role', 'Software Engineer')
+
+    if not filename:
+        return "Error: No filename provided.", 400
+
+    filepath = os.path.join(current_app.config['UPLOAD_FOLDER'], 'resumes', filename)
+
+    if not os.path.exists(filepath):
+        return "Error: Resume file not found on the server.", 404
+
+    # 1. Pass the file to IBM Granite (Milestone 8)
+    analysis_result = analyze_resume(filepath, role)
+
+    if analysis_result['status'] == 'error':
+        return f"AI Analysis Failed: {analysis_result['message']}", 500
+
+    # 2. Extract and format the JSON response (Milestone 9)
+    raw_ai_text = analysis_result['data']['raw_markdown']
+    formatted_data = parse_granite_json(raw_ai_text)
+    
+    # Add the role to the dictionary so the HTML template can display it
+    formatted_data['target_role'] = role
+
+    # 3. Render the final dashboard with the structured data
+    return render_template('dashboard.html', data=formatted_data)
