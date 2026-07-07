@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+{% block title %}AI Interview Coach | AceInterview AI{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/interview.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="container pb-5">
+    
+    <div id="setup-section" class="row justify-content-center min-vh-75 align-items-center">
+        <div class="col-lg-6 col-md-8">
+            <div class="card shadow-lg border-secondary rounded-4 p-5">
+                <h2 class="text-center font-poppins fw-bold mb-4">Configure Interview</h2>
+                <form id="setup-form">
+                    <div class="mb-3">
+                        <label class="form-label text-secondary">Interview Type</label>
+                        <select class="form-select bg-dark-slate text-light border-secondary" id="int-type" data-bs-theme="dark">
+                            <option value="HR">HR & Behavioral</option>
+                            <option value="Technical" selected>Technical</option>
+                            <option value="Mixed">Mixed</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label text-secondary">Difficulty</label>
+                        <select class="form-select bg-dark-slate text-light border-secondary" id="int-diff" data-bs-theme="dark">
+                            <option value="Easy">Easy</option>
+                            <option value="Medium" selected>Medium</option>
+                            <option value="Hard">Hard</option>
+                        </select>
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label text-secondary">Number of Questions</label>
+                        <input type="number" class="form-control bg-dark-slate text-light border-secondary" id="int-count" value="3" min="1" max="10" data-bs-theme="dark">
+                    </div>
+                    <button type="submit" id="start-btn" class="btn btn-ibm-blue w-100 rounded-pill py-2">Start AI Interview</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div id="chat-section" class="d-none">
+        <div class="d-flex justify-content-between align-items-end mb-3">
+            <h3 class="font-poppins fw-bold mb-0">Live Interview Session</h3>
+            <div class="text-end">
+                <p class="text-secondary small mb-1">Question <span id="current-q-num">1</span> of <span id="total-q-num">5</span></p>
+                <div class="progress" style="width: 150px; height: 8px;">
+                    <div id="interview-progress" class="progress-bar bg-ibm-blue" style="width: 0%;"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card border-secondary shadow-lg rounded-4 overflow-hidden d-flex flex-column" style="height: 65vh;">
+            <div id="chat-history" class="p-4 flex-grow-1 overflow-auto bg-dark-slate">
+                </div>
+            
+            <div class="p-3 bg-surface border-top border-secondary">
+                <form id="chat-form" class="d-flex gap-2">
+                    <textarea id="user-answer" class="form-control bg-dark-slate text-light border-secondary" rows="2" placeholder="Type your answer here... Use the STAR method if applicable." data-bs-theme="dark" required></textarea>
+                    <button type="submit" id="send-btn" class="btn btn-ibm-blue rounded-3 px-4"><i class="bi bi-send-fill"></i></button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/interview.js') }}"></script>
+{% endblock %}
