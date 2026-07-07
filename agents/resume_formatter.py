@@ -3,10 +3,9 @@ import re
 
 def parse_granite_json(raw_text):
     """
-    Strips any Markdown formatting (like ```json ... ```) from Granite's response
-    and parses it into a Python dictionary. Provides fallback defaults if parsing fails.
+    Aggressively cleans and parses Granite's response into a Python dictionary.
+    Provides fallback defaults if parsing fails.
     """
-    # Default fallback structure in case of AI failure
     fallback_data = {
         "candidate_summary": "Analysis currently unavailable.",
         "ats_score": 0,
@@ -19,12 +18,24 @@ def parse_granite_json(raw_text):
         "suggestions": ["Please try analyzing the resume again."]
     }
 
+    if not raw_text:
+        print("Error: AI returned empty text.")
+        return fallback_data
+
+    # Print the raw output to the terminal so we can debug if needed!
+    print("\n--- RAW AI RESUME ANALYSIS ---")
+    print(raw_text)
+    print("------------------------------\n")
+
     try:
-        # Extract JSON block using regex in case Granite adds conversational text
-        json_match = re.search(r'\{.*\}', raw_text, re.DOTALL)
+        # Aggressively clean markdown formatting before parsing
+        clean_text = raw_text.replace("```json", "").replace("```", "").strip()
+        
+        # Extract JSON block using regex
+        json_match = re.search(r'\{.*\}', clean_text, re.DOTALL)
+        
         if json_match:
-            clean_json = json_match.group(0)
-            parsed_data = json.loads(clean_json)
+            parsed_data = json.loads(json_match.group(0))
             
             # Merge parsed data with fallback to ensure no missing keys crash the UI
             for key in fallback_data.keys():
@@ -33,8 +44,12 @@ def parse_granite_json(raw_text):
                     
             return parsed_data
         else:
+            print("Error: No JSON braces found in resume analysis.")
             return fallback_data
             
-    except json.JSONDecodeError:
-        print("Error: Failed to parse Granite JSON.")
+    except json.JSONDecodeError as e:
+        print(f"Resume JSON Parsing Error: {e}")
+        return fallback_data
+    except Exception as e:
+        print(f"Unexpected Resume Parsing Error: {e}")
         return fallback_data

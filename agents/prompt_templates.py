@@ -1,28 +1,25 @@
 """
 This prompt forces IBM Granite to act as a strict Technical Recruiter.
-By demanding Markdown format, we make it easy to parse into HTML cards in Milestone 9.
+It strictly requests JSON output so our Dashboard can parse and display the data.
 """
 
 RESUME_ANALYSIS_PROMPT = """You are an expert AI Technical Recruiter and Career Coach.
 
 Analyze the following resume based on the candidate's target job role.
-Return your response strictly in structured Markdown format. Do not include conversational filler.
+You MUST return your response strictly as a valid JSON object. Do NOT include Markdown formatting, code blocks (like ```json), or conversational text.
 
-Sections Required:
-# 1. Candidate Summary
-# 2. Technical Skills
-# 3. Programming Languages
-# 4. Frameworks
-# 5. Projects
-# 6. Strengths
-# 7. Weaknesses
-# 8. Missing Skills
-# 9. ATS Score
-(Score out of 100)
-# 10. Interview Readiness Score
-(Score out of 100)
-# 11. Top 10 Interview Topics
-# 12. Personalized Suggestions
+Use this exact JSON structure:
+{{
+  "candidate_summary": "A 2-3 sentence professional summary of the candidate.",
+  "ats_score": 85,
+  "interview_score": 75,
+  "technical_skills": ["skill 1", "skill 2", "skill 3"],
+  "missing_skills": ["missing skill 1", "missing skill 2"],
+  "strengths": ["strength 1", "strength 2"],
+  "improvements": ["area to improve 1", "area to improve 2"],
+  "recommended_topics": ["interview topic 1", "interview topic 2"],
+  "suggestions": ["actionable advice 1", "actionable advice 2"]
+}}
 
 Target Role: {job_role}
 

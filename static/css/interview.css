@@ -1,0 +1,73 @@
+/* Custom Scrollbar for Chat */
+#chat-history::-webkit-scrollbar {
+    width: 8px;
+}
+#chat-history::-webkit-scrollbar-track {
+    background: var(--bg-dark-slate);
+}
+#chat-history::-webkit-scrollbar-thumb {
+    background-color: var(--bg-surface);
+    border-radius: 10px;
+}
+
+/* Chat Bubbles */
+.chat-bubble {
+    max-width: 80%;
+    margin-bottom: 1.5rem;
+    padding: 1rem 1.25rem;
+    border-radius: 12px;
+    font-family: 'Inter', sans-serif;
+    animation: fadeIn 0.3s ease-in-out;
+}
+
+.chat-bubble.ai-msg {
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+    border: 1px solid #334155;
+    border-top-left-radius: 2px;
+    align-self: flex-start;
+}
+
+.chat-bubble.user-msg {
+    background-color: var(--ibm-blue);
+    color: white; 
+    border-top-right-radius: 2px;
+    align-self: flex-end;
+    margin-left: auto;
+}
+
+/* AI Feedback Card Styling */
+.feedback-card {
+    background-color: rgba(30, 41, 59, 0.7);
+    border-left: 4px solid var(--ibm-blue);
+    padding: 1rem;
+    margin-top: 1rem;
+    border-radius: 8px;
+    font-size: 0.9rem;
+}
+
+/* Typing Indicator Animation */
+.typing-dot {
+    height: 8px; width: 8px;
+    background-color: var(--text-secondary);
+    border-radius: 50%;
+    display: inline-block;
+    animation: bounce 1.4s infinite ease-in-out both;
+}
+.typing-dot:nth-child(1) { animation-delay: -0.32s; }
+.typing-dot:nth-child(2) { animation-delay: -0.16s; }
+
+
+@keyframes bounce {
+    0%, 80%, 100% { transform: scale(0); }
+    40% { transform: scale(1); }
+}
+
+/* Hardcoded Fix for Text Box Background on Focus */
+#user-answer, 
+#user-answer:focus {
+    background-color: #1E293B !important;
+    color: #ffffff !important;
+    border-color: #0F62FE !important;
+    box-shadow: none !important;
+}
