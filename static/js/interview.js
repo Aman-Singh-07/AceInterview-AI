@@ -77,11 +77,10 @@ document.addEventListener("DOMContentLoaded", () => {
                 appendFeedbackCard(data.feedback);
                 
                 if (data.is_complete) {
-                    appendAIMessage("Interview Complete! Great job. Check out your evaluation above.");
+                    appendAIMessage("Interview Complete! Great job. Redirecting to Coding Challenge...");
                     
-                    // 🛑 REDIRECT DISABLED FOR MILESTONE 10 🛑
-                    // We will uncomment this when we build the roadmap page in Milestone 11!
-                    // setTimeout(() => window.location.href = "/roadmap", 3000); 
+                    // THIS IS THE CORRECT SPOT! 
+                    setTimeout(() => window.location.href = "/coding", 4000); 
                     
                 } else {
                     setTimeout(() => {

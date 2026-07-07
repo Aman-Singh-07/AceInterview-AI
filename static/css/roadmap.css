@@ -1,0 +1,13 @@
+/* Custom Scrollbar for Chat */
+.custom-scrollbar::-webkit-scrollbar { width: 6px; }
+.custom-scrollbar::-webkit-scrollbar-track { background: var(--bg-dark-slate); }
+.custom-scrollbar::-webkit-scrollbar-thumb { background-color: #334155; border-radius: 4px; }
+
+/* Timeline Cards Hover Effect */
+.timeline-card {
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+.timeline-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.3) !important;
+}

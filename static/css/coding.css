@@ -1,0 +1,26 @@
+/* Custom Scrollbar */
+.custom-scrollbar::-webkit-scrollbar { width: 8px; }
+.custom-scrollbar::-webkit-scrollbar-track { background: var(--bg-dark-slate); }
+.custom-scrollbar::-webkit-scrollbar-thumb { background-color: #475569; border-radius: 10px; }
+
+/* Code Editor Styling */
+#code-editor {
+    resize: none;
+    font-size: 14px;
+    line-height: 1.5;
+    tab-size: 4;
+}
+
+/* Hardcoded Focus override so text doesn't disappear */
+#code-editor, #code-editor:focus {
+    background-color: #0F172A !important;
+    color: #E2E8F0 !important;
+    border: 1px solid #334155 !important;
+    box-shadow: none !important;
+    outline: none !important;
+}
+
+#prob-examples {
+    white-space: pre-line;
+    color: #94A3B8;
+}
