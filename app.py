@@ -3,6 +3,8 @@ from flask import Flask, render_template
 from config import Config
 from routes.upload_routes import upload_bp
 from routes.interview_routes import interview_bp  # <--- NEW IMPORT
+from routes.coding_routes import coding_bp
+from routes.roadmap_routes import roadmap_bp
 
 def create_app():
     app = Flask(__name__)
@@ -14,6 +16,8 @@ def create_app():
     # Register Blueprints
     app.register_blueprint(upload_bp)
     app.register_blueprint(interview_bp)       # <--- NEW REGISTRATION
+    app.register_blueprint(coding_bp)
+    app.register_blueprint(roadmap_bp)
 
     @app.route('/')
     def index():
