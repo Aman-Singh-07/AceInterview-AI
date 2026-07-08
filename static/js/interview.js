@@ -42,12 +42,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 appendAIMessage(data.first_question);
                 updateProgress(1);
             } else {
-                alert("Error: " + data.message);
+                window.showToast("Error: " + data.message);
                 startBtn.innerHTML = 'Start AI Interview';
                 startBtn.disabled = false;
             }
         } catch (err) {
-            alert("Network error starting interview.");
+            window.showToast("Network error starting interview. Please try again.");
             startBtn.innerHTML = 'Start AI Interview';
             startBtn.disabled = false;
         }
