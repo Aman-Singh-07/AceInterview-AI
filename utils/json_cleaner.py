@@ -39,18 +39,40 @@ _KNOWN_WRAPPER_KEYS = ("response", "result", "output", "data", "answer", "json",
 
 def strip_code_fences(text: str) -> str:
     """
-    Removes ```json ... ``` or plain ``` ... ``` fences, keeping the
-    content between them. Also strips a stray leading/trailing fence
-    that isn't paired (e.g. the AI opened a fence but never closed it
-    before getting cut off).
+    Removes markdown code fences. If a complete ```json ... ``` block is found,
+    it extracts the inner content (safely bypassing any surrounding text).
+    Otherwise, it strips leading/trailing fences if they exist.
     """
     if not text:
         return text
 
     text = text.strip()
+    
+    # If the response contains a well-defined markdown block, extract it
+    match = re.search(r'```(?:json|javascript|python)?\s*\n(.*?)\n```', text, re.DOTALL | re.IGNORECASE)
+    if match:
+        return match.group(1).strip()
+        
     text = re.sub(r'^```[a-zA-Z]*\s*\n?', '', text)
     text = re.sub(r'\n?```\s*$', '', text)
 
+    return text.strip()
+
+
+def strip_prefixes(text: str) -> str:
+    """
+    Removes common AI conversational prefixes that appear before the JSON.
+    """
+    if not text:
+        return text
+        
+    # Strip common conversational prefixes (case-insensitive)
+    text = re.sub(
+        r'^\s*(?:Response|Your Response|Output|Answer|Final Answer|JSON|FUNCTION|FUNCTION RESPONSE)\s*:\s*',
+        '',
+        text,
+        flags=re.IGNORECASE
+    )
     return text.strip()
 
 
@@ -211,7 +233,7 @@ def balance_braces(text: str) -> str:
 
     repaired = repaired.rstrip()
     repaired = re.sub(r',\s*$', '', repaired)
-    repaired = re.sub(r'"\s*:\s*$', ': null', repaired)
+    repaired = re.sub(r'"\s*:\s*$', '": null', repaired)
 
     while stack:
         repaired += stack.pop()
@@ -288,7 +310,16 @@ def clean_and_parse_json(
     if not raw_text or not raw_text.strip():
         return None
 
-    text = strip_code_fences(raw_text)
+    # 1. Trim whitespace
+    text = raw_text.strip()
+
+    # 2. Remove Markdown code fences
+    text = strip_code_fences(text)
+    
+    # 3. Remove conversational prefixes
+    text = strip_prefixes(text)
+
+    # 4. Extract the first complete JSON object using balanced brace matching
 
     block = extract_json_block(text)
     if block is None:

@@ -22,4 +22,6 @@ def extract_text_from_pdf(pdf_path):
         return cleaned_text, None
         
     except Exception as e:
-        return None, f"Error parsing PDF: {str(e)}"
+        import logging
+        logging.error(f"Error parsing PDF: {str(e)}")
+        return None, "Unable to process this PDF. Please try a different file."

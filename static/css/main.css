@@ -69,3 +69,11 @@ body.bg-dark-slate {
 .card-text {
     color: var(--text-secondary) !important;
 }
+
+/* Dark Forms */
+.form-dark {
+    background-color: #0F172A !important;
+    color: #E2E8F0 !important;
+    box-shadow: none !important;
+    outline: none !important;
+}

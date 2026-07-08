@@ -5,7 +5,7 @@
 <div class="container py-5">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <h2 class="font-poppins fw-bold"><i class="bi bi-robot text-ibm-blue"></i> IBM BOB Code Review</h2>
-        <h2 class="fw-bold {% if review.total_score >= 80 %}text-success{% elif review.total_score >= 60 %}text-warning{% else %}text-danger{% endif %}">
+        <h2 class="fw-bold text-{{ get_score_color_class(review.total_score)[0] }}">
             Score: {{ review.total_score }} / 100
         </h2>
     </div>
@@ -16,19 +16,19 @@
                 <h4 class="border-bottom border-secondary pb-2 mb-4">Score Breakdown</h4>
                 
                 <label class="small text-secondary mb-1 d-flex justify-content-between"><span>Logic (40)</span> <span>{{ review.logic_score }}</span></label>
-                <div class="progress mb-3 bg-surface" style="height: 6px;"><div class="progress-bar bg-primary" style="width: {{ (review.logic_score / 40) * 100 }}%"></div></div>
+                <div class="progress mb-3 bg-surface" style="height: 6px;"><div class="progress-bar bg-{{ get_score_color_class( [((review.logic_score / 40) * 100), 100] | min )[0] }}" style="width: {{ [((review.logic_score / 40) * 100), 100] | min }}%"></div></div>
 
                 <label class="small text-secondary mb-1 d-flex justify-content-between"><span>Syntax (20)</span> <span>{{ review.syntax_score }}</span></label>
-                <div class="progress mb-3 bg-surface" style="height: 6px;"><div class="progress-bar bg-success" style="width: {{ (review.syntax_score / 20) * 100 }}%"></div></div>
+                <div class="progress mb-3 bg-surface" style="height: 6px;"><div class="progress-bar bg-{{ get_score_color_class( [((review.syntax_score / 20) * 100), 100] | min )[0] }}" style="width: {{ [((review.syntax_score / 20) * 100), 100] | min }}%"></div></div>
 
                 <label class="small text-secondary mb-1 d-flex justify-content-between"><span>Readability (15)</span> <span>{{ review.readability_score }}</span></label>
-                <div class="progress mb-3 bg-surface" style="height: 6px;"><div class="progress-bar bg-info" style="width: {{ (review.readability_score / 15) * 100 }}%"></div></div>
+                <div class="progress mb-3 bg-surface" style="height: 6px;"><div class="progress-bar bg-{{ get_score_color_class( [((review.readability_score / 15) * 100), 100] | min )[0] }}" style="width: {{ [((review.readability_score / 15) * 100), 100] | min }}%"></div></div>
 
                 <label class="small text-secondary mb-1 d-flex justify-content-between"><span>Complexity (15)</span> <span>{{ review.complexity_score }}</span></label>
-                <div class="progress mb-3 bg-surface" style="height: 6px;"><div class="progress-bar bg-warning" style="width: {{ (review.complexity_score / 15) * 100 }}%"></div></div>
+                <div class="progress mb-3 bg-surface" style="height: 6px;"><div class="progress-bar bg-{{ get_score_color_class( [((review.complexity_score / 15) * 100), 100] | min )[0] }}" style="width: {{ [((review.complexity_score / 15) * 100), 100] | min }}%"></div></div>
 
                 <label class="small text-secondary mb-1 d-flex justify-content-between"><span>Edge Cases (10)</span> <span>{{ review.edge_cases_score }}</span></label>
-                <div class="progress mb-4 bg-surface" style="height: 6px;"><div class="progress-bar bg-danger" style="width: {{ (review.edge_cases_score / 10) * 100 }}%"></div></div>
+                <div class="progress mb-4 bg-surface" style="height: 6px;"><div class="progress-bar bg-{{ get_score_color_class( [((review.edge_cases_score / 10) * 100), 100] | min )[0] }}" style="width: {{ [((review.edge_cases_score / 10) * 100), 100] | min }}%"></div></div>
 
                 <div class="row text-center mt-auto pt-3 border-top border-secondary">
                     <div class="col-6 border-end border-secondary">

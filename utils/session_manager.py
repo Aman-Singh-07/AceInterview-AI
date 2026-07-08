@@ -51,7 +51,7 @@ DEFAULT_READINESS = 80
 def _safe_int(val, default):
     try:
         return int(float(val))
-    except (TypeError, ValueError, str):
+    except (TypeError, ValueError):
         return default
 
 
@@ -140,6 +140,29 @@ def save_interview_score(score):
     """
     session['interview_score'] = score
     session.modified = True
+
+
+def finalize_interview_score(results):
+    """
+    Averages the per-answer scores (each on a 0-10 scale from Granite's
+    evaluation) into a single 0-100 interview_score and saves it via the
+    session_manager, so it overwrites the resume-predicted baseline.
+    """
+    scores = []
+    for entry in results:
+        raw_score = entry.get('feedback', {}).get('score', 0)
+        try:
+            scores.append(float(raw_score))
+        except (TypeError, ValueError):
+            continue
+
+    if scores:
+        average_out_of_10 = sum(scores) / len(scores)
+        interview_score_percent = round(average_out_of_10 * 10)
+    else:
+        interview_score_percent = 0
+
+    save_interview_score(interview_score_percent)
 
 
 def save_coding_score(score):

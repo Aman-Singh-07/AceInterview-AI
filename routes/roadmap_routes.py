@@ -1,5 +1,5 @@
 from flask import Blueprint, render_template, request, jsonify
-from agents.roadmap_agent import generate_personalized_roadmap, chat_with_coach
+from agents.roadmap.roadmap_agent import generate_personalized_roadmap, chat_with_coach
 from utils.session_manager import (
     get_candidate_profile,
     get_coding_score,
@@ -9,6 +9,7 @@ from utils.session_manager import (
 )
 
 roadmap_bp = Blueprint('roadmap', __name__)
+from extensions import limiter
 
 
 @roadmap_bp.route('/roadmap', methods=['GET'])
@@ -18,6 +19,7 @@ def roadmap_page():
 
 
 @roadmap_bp.route('/api/roadmap/generate', methods=['GET'])
+@limiter.limit("5 per minute")
 def api_generate_roadmap():
     """Pulls REAL session data and triggers the AI roadmap generation."""
 
@@ -40,7 +42,7 @@ def api_generate_roadmap():
     missing = ", ".join(profile['missing_skills']) if profile['missing_skills'] else "Docker, CI/CD, System Design"
     strengths = ", ".join(profile['strengths']) if profile['strengths'] else "Python, Java, Data Structures"
 
-    roadmap_data = generate_personalized_roadmap(
+    result = generate_personalized_roadmap(
         profile['target_role'],
         profile['ats_score'],
         profile['interview_score'],
@@ -49,22 +51,25 @@ def api_generate_roadmap():
         strengths
     )
 
+    roadmap_data = result["data"]
+
     # THE FIX: same centralization for readiness -- previously
     # `session['overall_readiness'] = roadmap_data.get('overall_readiness', 80)`
     # duplicated its default inline, separately from api_coach_chat()'s
     # own inline default below.
     save_overall_readiness(roadmap_data.get('overall_readiness', get_overall_readiness()))
 
-    return jsonify({"status": "success", "data": roadmap_data})
+    return jsonify(result)
 
 
 @roadmap_bp.route('/api/roadmap/chat', methods=['POST'])
+@limiter.limit("5 per minute")
 def api_coach_chat():
     """Handles the interactive Q&A feature."""
     data = request.json
     if not data:
         return jsonify({"status": "error", "message": "Invalid or missing JSON body"}), 400
-    user_message = data.get('message', '')
+    user_message = str(data.get('message', ''))[:2000]
 
     profile = get_candidate_profile()
     readiness = get_overall_readiness()
@@ -72,22 +77,4 @@ def api_coach_chat():
     reply = chat_with_coach(profile['target_role'], readiness, user_message)
     return jsonify({"status": "success", "reply": reply})
 
-
-@roadmap_bp.route('/report', methods=['GET'])
-def generate_report():
-    """Renders a printable report summarizing all REAL candidate scores."""
-    profile = get_candidate_profile()
-
-    report_data = {
-        "role": profile['target_role'],
-        "ats_score": profile['ats_score'],
-        "interview_score": profile['interview_score'],
-        # THE FIX: was `session.get('coding_score', session.get('last_review', {}).get('total_score', 0))`
-        # -- a fallback of 0, independently duplicated from and
-        # inconsistent with the 85 used in api_generate_roadmap() above.
-        # Both routes now agree because both read through the same
-        # get_coding_score() accessor.
-        "coding_score": get_coding_score(),
-        "readiness": get_overall_readiness(),
-    }
-    return render_template('report.html', data=report_data)
+

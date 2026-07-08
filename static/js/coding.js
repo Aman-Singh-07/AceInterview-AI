@@ -29,7 +29,10 @@ document.addEventListener("DOMContentLoaded", () => {
         try {
             const res = await fetch('/api/coding/generate', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+                },
                 body: JSON.stringify(payload)
             });
             const data = await res.json();
@@ -65,7 +68,10 @@ document.addEventListener("DOMContentLoaded", () => {
         try {
             const res = await fetch('/api/coding/submit', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+                },
                 body: JSON.stringify({ code: code })
             });
             const data = await res.json();
@@ -83,6 +89,12 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
+    function escapeHTML(str) {
+        return String(str).replace(/[&<>"']/g, function(m) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m];
+        });
+    }
+
     function populateWorkspace(prob) {
         document.getElementById("problem-title").textContent = prob.title;
         document.getElementById("prob-desc").textContent = prob.problem;
@@ -91,10 +103,10 @@ document.addEventListener("DOMContentLoaded", () => {
         
         document.getElementById("prob-examples").textContent = prob.examples.join('\n\n');
         
-        const constraintHtml = prob.constraints.map(c => `<li>${c}</li>`).join('');
+        const constraintHtml = prob.constraints.map(c => `<li>${escapeHTML(c)}</li>`).join('');
         document.getElementById("prob-constraints").innerHTML = constraintHtml;
         
-        const hintsHtml = prob.hints.map(h => `<p class="mb-1">- ${h}</p>`).join('');
+        const hintsHtml = prob.hints.map(h => `<p class="mb-1">- ${escapeHTML(h)}</p>`).join('');
         document.getElementById("prob-hints").innerHTML = hintsHtml;
     }
 

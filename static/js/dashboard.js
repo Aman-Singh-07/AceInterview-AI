@@ -14,7 +14,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             const startRes = await fetch('/api/dashboard/start', {
                 method: 'POST',
                 headers: {
-                    'Content-Type': 'application/json'
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
                 },
                 body: JSON.stringify({ filename, role })
             });
@@ -59,7 +60,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         // Initialize circular progress bars
         document.querySelectorAll('.circular-progress').forEach(el => {
             const score = parseInt(el.getAttribute('data-score') || 0);
-            const color = score >= 80 ? '#10B981' : score >= 60 ? '#F59E0B' : '#EF4444';
+            const color = el.getAttribute('data-color') || '#EF4444';
             el.style.background = `conic-gradient(${color} ${score * 3.6}deg, #334155 0deg)`;
         });
     }

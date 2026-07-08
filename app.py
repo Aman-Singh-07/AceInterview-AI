@@ -5,24 +5,52 @@ from routes.upload_routes import upload_bp
 from routes.interview_routes import interview_bp  # <--- NEW IMPORT
 from routes.coding_routes import coding_bp
 from routes.roadmap_routes import roadmap_bp
+from routes.report_routes import report_bp
 
 def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
     
     os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
-    os.makedirs(os.path.join(os.path.dirname(__file__), 'reports'), exist_ok=True)
 
     # Register Blueprints
     app.register_blueprint(upload_bp)
     app.register_blueprint(interview_bp)       # <--- NEW REGISTRATION
     app.register_blueprint(coding_bp)
     app.register_blueprint(roadmap_bp)
+    app.register_blueprint(report_bp)
     
     # Initialize Server-Side Session
     from flask_session import Session
     os.makedirs(app.config['SESSION_FILE_DIR'], exist_ok=True)
     Session(app)
+
+    # Initialize Extensions (CSRF, Limiter)
+    from extensions import csrf, limiter
+    csrf.init_app(app)
+    limiter.init_app(app)
+
+    @app.after_request
+    def set_security_headers(response):
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        response.headers['X-Frame-Options'] = 'DENY'
+        response.headers['X-XSS-Protection'] = '1; mode=block'
+        response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+        response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net"
+        return response
+
+    @app.context_processor
+    def utility_processor():
+        from utils.score_calculator import get_score_color_class, get_readiness_label
+        return dict(get_score_color_class=get_score_color_class, get_readiness_label=get_readiness_label)
+
+    @app.errorhandler(404)
+    def page_not_found(e):
+        return render_template('errors/404.html'), 404
+
+    @app.errorhandler(500)
+    def internal_server_error(e):
+        return render_template('errors/500.html'), 500
 
     @app.route('/')
     def index():

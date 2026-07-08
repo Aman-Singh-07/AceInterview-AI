@@ -1,10 +1,13 @@
 import os
+import threading
+import logging
 from ibm_watsonx_ai.foundation_models import ModelInference
 from ibm_watsonx_ai.metanames import GenTextParamsMetaNames as GenParams
 from ibm_watsonx_ai.credentials import Credentials
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 
 _model_instance = None
+_model_lock = threading.Lock()
 
 class TransientIBMError(Exception):
     pass
@@ -19,8 +22,9 @@ def get_watsonx_model():
     Reuses the client instance across requests (Singleton pattern).
     """
     global _model_instance
-    if _model_instance is not None:
-        return _model_instance
+    with _model_lock:
+        if _model_instance is not None:
+            return _model_instance
 
     api_key = os.getenv("WATSONX_API_KEY")
     project_id = os.getenv("WATSONX_PROJECT_ID")
@@ -39,10 +43,9 @@ def get_watsonx_model():
     )
 
     generate_params = {
-        GenParams.MAX_NEW_TOKENS: 1500,
-        GenParams.MIN_NEW_TOKENS: 100,
-        GenParams.DECODING_METHOD: "greedy",
-        GenParams.REPETITION_PENALTY: 1.1
+        "max_tokens": 2000,
+        "temperature": 0.0,
+        "stop": ["}\n\n", "```\n"]
     }
 
     _model_instance = ModelInference(
@@ -60,32 +63,37 @@ def get_watsonx_model():
 )
 def _call_granite_with_retry(model, system_prompt, user_prompt):
     try:
+        # Use chat() API instead of the deprecated generate_text() API
         messages = [{"role": "system", "content": system_prompt}]
         if user_prompt:
             messages.append({"role": "user", "content": user_prompt})
             
-        try:
-            # Use chat API for instruct models with proper role separation
-            response = model.chat(messages=messages)
-            return response['choices'][0]['message']['content'].strip()
-        except AttributeError:
-            # Fallback if chat() is unsupported by this specific model object
-            prompt_text = f"<|system|>\n{system_prompt}\n"
-            if user_prompt:
-                prompt_text += f"<|user|>\n{user_prompt}\n"
-            prompt_text += "<|assistant|>\n"
+        logging.debug("=== DEBUG LOG ===")
+        logging.debug(f"Model ID: {model.model_id}")
+        logging.debug("API Method: chat")
+        logging.debug(f"Messages: {messages}")
             
-            response = model.generate_text(prompt=prompt_text)
-            return response.strip()
+        response = model.chat(messages=messages)
+        
+        if 'choices' in response and len(response['choices']) > 0:
+            extracted_text = response['choices'][0]['message']['content'].strip()
+        else:
+            raise PermanentIBMError("Unexpected response format from IBM Watsonx")
+        
+        logging.debug(f"Raw Response (first 300 chars): {extracted_text[:300]!r}")
+        logging.debug("=================\n")
+        
+        return extracted_text
             
     except Exception as e:
         error_msg = str(e)
         if "401" in error_msg or "403" in error_msg:
             raise PermanentIBMError("IBM Watsonx Auth Error: Check your API Key.")
-        elif "429" in error_msg or "50" in error_msg or "timeout" in error_msg.lower():
-            raise TransientIBMError(f"Transient IBM API error: {error_msg}")
+        elif "429" in error_msg or " 500" in error_msg or " 502" in error_msg or " 503" in error_msg or " 504" in error_msg or "timeout" in error_msg.lower():
+            raise TransientIBMError(f"Transient IBM API error.")
         else:
-            raise PermanentIBMError(f"AI Generation Error: {error_msg}")
+            logging.error(f"Permanent IBM Error: {error_msg}")
+            raise PermanentIBMError("AI Generation Error: Unable to process request.")
 
 def generate_ai_response(system_prompt, user_prompt=None):
     """
@@ -102,4 +110,5 @@ def generate_ai_response(system_prompt, user_prompt=None):
     except PermanentIBMError as e:
         return None, str(e)
     except Exception as e:
-        return None, f"Unexpected Error: {str(e)}"
+        logging.error(f"Unexpected Error: {str(e)}")
+        return None, "Unexpected Error: Please try again."

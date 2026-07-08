@@ -32,14 +32,14 @@
         <div class="col-12 animate-slide-up" style="animation-delay: 0.1s;">
             <div class="card h-100 p-4 border-secondary shadow">
                 <h5 class="font-poppins text-ibm-blue mb-3"><i class="bi bi-card-text"></i> Candidate Summary</h5>
-                <p class="font-inter text-light mb-0">{{ data.candidate_summary }}</p>
+                <p class="font-inter text-light mb-0">{{ data.candidate_summary | default('Analysis not available.') }}</p>
             </div>
         </div>
 
         <div class="col-md-6 animate-slide-up" style="animation-delay: 0.2s;">
             <div class="card h-100 p-4 border-secondary text-center shadow">
                 <h5 class="font-poppins mb-4">ATS Compatibility</h5>
-                <div class="circular-progress mx-auto" data-score="{{ data.ats_score }}">
+                <div class="circular-progress mx-auto" data-score="{{ data.ats_score }}" data-color="{{ get_score_color_class(data.ats_score)[1] }}">
                     <div class="inner-circle bg-surface">
                         <h2 class="font-poppins fw-bold mb-0 text-light">{{ data.ats_score }}%</h2>
                     </div>
@@ -51,7 +51,7 @@
         <div class="col-md-6 animate-slide-up" style="animation-delay: 0.3s;">
             <div class="card h-100 p-4 border-secondary text-center shadow">
                 <h5 class="font-poppins mb-4">Interview Readiness</h5>
-                <div class="circular-progress mx-auto" data-score="{{ data.interview_score }}">
+                <div class="circular-progress mx-auto" data-score="{{ data.interview_score }}" data-color="{{ get_score_color_class(data.interview_score)[1] }}">
                     <div class="inner-circle bg-surface">
                         <h2 class="font-poppins fw-bold mb-0 text-light">{{ data.interview_score }}%</h2>
                     </div>

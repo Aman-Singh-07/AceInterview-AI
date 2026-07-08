@@ -25,7 +25,10 @@ document.addEventListener("DOMContentLoaded", () => {
         try {
             const res = await fetch('/api/interview/start', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+                },
                 body: JSON.stringify(payload)
             });
             const data = await res.json();
@@ -66,7 +69,10 @@ document.addEventListener("DOMContentLoaded", () => {
         try {
             const res = await fetch('/api/interview/answer', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+                },
                 body: JSON.stringify({ answer: answerText })
             });
             const data = await res.json();
@@ -102,10 +108,22 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     // --- UI Helper Functions ---
+    function escapeHTML(str) {
+        return String(str).replace(/[&<>"']/g, function(m) {
+            return {
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            }[m];
+        });
+    }
+
     function appendAIMessage(text) {
         const div = document.createElement("div");
         div.className = "chat-bubble ai-msg shadow-sm";
-        div.innerHTML = `<i class="bi bi-robot text-ibm-blue me-2"></i> ${text}`;
+        div.innerHTML = `<i class="bi bi-robot text-ibm-blue me-2"></i> ${escapeHTML(text)}`;
         chatHistory.appendChild(div);
         scrollToBottom();
     }
@@ -122,8 +140,8 @@ document.addEventListener("DOMContentLoaded", () => {
         const safeStrengths = Array.isArray(feedback.strengths) ? feedback.strengths : [String(feedback.strengths || "Good effort.")];
         const safeWeaknesses = Array.isArray(feedback.weaknesses) ? feedback.weaknesses : [String(feedback.weaknesses || "Keep practicing.")];
         
-        let strengthsHtml = safeStrengths.map(s => `<li class="text-success"><i class="bi bi-check2"></i> ${s}</li>`).join("");
-        let weaknessesHtml = safeWeaknesses.map(w => `<li class="text-warning"><i class="bi bi-exclamation-triangle"></i> ${w}</li>`).join("");
+        let strengthsHtml = safeStrengths.map(s => `<li class="text-success"><i class="bi bi-check2"></i> ${escapeHTML(s)}</li>`).join("");
+        let weaknessesHtml = safeWeaknesses.map(w => `<li class="text-warning"><i class="bi bi-exclamation-triangle"></i> ${escapeHTML(w)}</li>`).join("");
         
         const div = document.createElement("div");
         div.className = "chat-bubble ai-msg w-100 shadow-sm border-secondary";
@@ -143,7 +161,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 </div>
                 <div class="col-12 mt-2 pt-2 border-top border-secondary">
                     <strong class="text-info"><i class="bi bi-lightbulb"></i> Pro Tip:</strong> 
-                    <span class="text-secondary">${feedback.interview_tip}</span>
+                    <span class="text-secondary">${escapeHTML(feedback.interview_tip)}</span>
                 </div>
             </div>
         `;

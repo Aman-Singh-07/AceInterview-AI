@@ -51,11 +51,17 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
     }
 
+    function escapeHTML(str) {
+        return String(str).replace(/[&<>"']/g, function(m) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m];
+        });
+    }
+
     // Helper to render lists
     function populateList(elementId, items, iconClass) {
         const ul = document.getElementById(elementId);
         const safeItems = Array.isArray(items) ? items : [String(items || "Review topics")];
-        ul.innerHTML = safeItems.map(item => `<li class="mb-3"><i class="bi ${iconClass} me-2 fs-5 align-middle"></i> ${item}</li>`).join('');
+        ul.innerHTML = safeItems.map(item => `<li class="mb-3"><i class="bi ${iconClass} me-2 fs-5 align-middle"></i> ${escapeHTML(item)}</li>`).join('');
     }
 
     // Career Coach Chat Logic
@@ -81,7 +87,10 @@ document.addEventListener("DOMContentLoaded", async () => {
             try {
                 const res = await fetch('/api/roadmap/chat', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+                    },
                     body: JSON.stringify({ message: text })
                 });
                 const data = await res.json();
@@ -116,7 +125,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             div.style.backgroundColor = '#1E293B';
             div.style.borderLeft = '3px solid #0F62FE';
             div.style.color = '#E2E8F0';
-            div.innerHTML = text.replace(/\n/g, '<br>');
+            div.innerHTML = escapeHTML(text).replace(/\\n/g, '<br>');
         }
         
         chatHistory.appendChild(div);
