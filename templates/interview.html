@@ -10,7 +10,13 @@
     <div id="setup-section" class="row justify-content-center min-vh-75 align-items-center">
         <div class="col-lg-6 col-md-8">
             <div class="card shadow-lg border-secondary rounded-4 p-5">
-                <h2 class="text-center font-poppins fw-bold mb-4">Configure Interview</h2>
+                <h2 class="text-center font-poppins fw-bold mb-2">Configure Interview</h2>
+                <!-- THE FIX: shows the candidate's real target role, pulled
+                     from their resume analysis, so it's clear the questions
+                     will be personalized to it rather than a generic role. -->
+                <p class="text-center text-secondary mb-4">
+                    Personalizing this interview for: <span class="text-ibm-blue fw-bold">{{ target_role }}</span>
+                </p>
                 <form id="setup-form">
                     <div class="mb-3">
                         <label class="form-label text-secondary">Interview Type</label>

@@ -14,7 +14,12 @@
                 <form id="coding-form">
                     <div class="mb-3">
                         <label class="form-label text-secondary">Target Role</label>
-                        <input type="text" class="form-control border-secondary" id="code-role" value="Software Engineer" style="background-color: #0F172A !important; color: #E2E8F0 !important; box-shadow: none !important; outline: none !important;">
+                        <!-- THE FIX: pre-filled from the candidate's real
+                             session data (resume analysis) instead of a
+                             hardcoded "Software Engineer" default. Still
+                             editable in case the candidate wants to
+                             practice for a different role than their resume. -->
+                        <input type="text" class="form-control border-secondary" id="code-role" value="{{ target_role }}" style="background-color: #0F172A !important; color: #E2E8F0 !important; box-shadow: none !important; outline: none !important;">
                     </div>
                     <div class="mb-4">
                         <label class="form-label text-secondary">Difficulty</label>
