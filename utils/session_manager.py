@@ -48,6 +48,13 @@ DEFAULT_CODING_SCORE = 85
 DEFAULT_READINESS = 80
 
 
+def _safe_int(val, default):
+    try:
+        return int(float(val))
+    except (TypeError, ValueError, str):
+        return default
+
+
 def save_resume_analysis(formatted_data, target_role, filename=None):
     """
     Persists the parsed IBM Granite resume analysis to the session.
@@ -61,13 +68,13 @@ def save_resume_analysis(formatted_data, target_role, filename=None):
     (filename, role) pair and let the caller skip a redundant AI call.
     """
     session['target_role'] = target_role
-    session['ats_score'] = formatted_data.get('ats_score', DEFAULT_ATS_SCORE)
+    session['ats_score'] = _safe_int(formatted_data.get('ats_score'), DEFAULT_ATS_SCORE)
 
     # Granite's resume analysis includes a *predicted* interview_score.
     # This acts as a baseline/placeholder and gets overwritten with the
     # REAL, measured score once the candidate completes the Interview
     # module (see save_interview_score below).
-    session['interview_score'] = formatted_data.get('interview_score', DEFAULT_INTERVIEW_SCORE)
+    session['interview_score'] = _safe_int(formatted_data.get('interview_score'), DEFAULT_INTERVIEW_SCORE)
 
     session['technical_skills'] = formatted_data.get('technical_skills', [])
     session['missing_skills'] = formatted_data.get('missing_skills', [])
@@ -83,6 +90,10 @@ def save_resume_analysis(formatted_data, target_role, filename=None):
     # Cache key for is_resume_already_analyzed() / get_full_resume_profile().
     session['analyzed_filename'] = filename
     session['analyzed_role'] = target_role
+    
+    # Explicitly mark session as modified to guarantee Flask persists these changes,
+    # especially for nested structures like lists and dicts.
+    session.modified = True
 
 
 def is_resume_already_analyzed(filename, target_role):
@@ -128,11 +139,13 @@ def save_interview_score(score):
     computed from the candidate's actual answers in the Interview module.
     """
     session['interview_score'] = score
+    session.modified = True
 
 
 def save_coding_score(score):
     """Persists the IBM BOB coding score for the Roadmap/Report stages."""
     session['coding_score'] = score
+    session.modified = True
 
 
 def get_coding_score():
@@ -155,6 +168,7 @@ def get_coding_score():
 def save_overall_readiness(score):
     """Persists the roadmap's overall_readiness % for the Career Coach chat."""
     session['overall_readiness'] = score
+    session.modified = True
 
 
 def get_overall_readiness():
@@ -175,8 +189,8 @@ def get_candidate_profile():
     """
     return {
         'target_role': session.get('target_role', DEFAULT_ROLE),
-        'ats_score': session.get('ats_score', DEFAULT_ATS_SCORE),
-        'interview_score': session.get('interview_score', DEFAULT_INTERVIEW_SCORE),
+        'ats_score': _safe_int(session.get('ats_score'), DEFAULT_ATS_SCORE),
+        'interview_score': _safe_int(session.get('interview_score'), DEFAULT_INTERVIEW_SCORE),
         'technical_skills': session.get('technical_skills', []),
         'missing_skills': session.get('missing_skills', []),
         'strengths': session.get('strengths', []),
@@ -207,3 +221,40 @@ def get_skills_summary():
     )
 
     return skills, missing
+
+
+import time
+
+def check_session_expiration():
+    """
+    Basic session expiration strategy. If the pipeline state is older than
+    a certain threshold (e.g., 24 hours), it treats the session as stale 
+    and clears it so abandoned sessions don't linger indefinitely.
+    """
+    start_time = session.get('pipeline_start_time')
+    if start_time:
+        # If older than 24 hours (86400 seconds)
+        if time.time() - start_time > 86400:
+            clear_pipeline_state()
+
+
+def clear_pipeline_state():
+    """
+    Clears every pipeline-related session key to start a fresh upload cleanly,
+    preventing stale data (like old interview scores or coding code) from
+    contaminating the new run.
+    """
+    keys_to_clear = [
+        'target_role', 'ats_score', 'interview_score', 'technical_skills',
+        'missing_skills', 'strengths', 'candidate_summary', 'improvements',
+        'recommended_topics', 'suggestions', 'analyzed_filename', 'analyzed_role',
+        'interview_questions', 'current_q_index', 'interview_results',
+        'active_problem', 'last_review', 'last_code', 'coding_score',
+        'overall_readiness', 'pipeline_start_time'
+    ]
+    for key in keys_to_clear:
+        session.pop(key, None)
+    
+    # Initialize a new pipeline start time
+    session['pipeline_start_time'] = time.time()
+    session.modified = True

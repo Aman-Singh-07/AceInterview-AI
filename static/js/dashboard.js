@@ -1,29 +1,66 @@
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
+    const filenameInput = document.getElementById('filename-data');
+    const roleInput = document.getElementById('role-data');
     
-    const progressBars = document.querySelectorAll(".circular-progress");
-    
-    progressBars.forEach(bar => {
-        const targetScore = parseInt(bar.getAttribute("data-score"));
-        let currentScore = 0;
+    // Only run if we are in the loading state (inputs exist)
+    if (filenameInput && roleInput) {
+        const filename = filenameInput.value;
+        const role = roleInput.value;
+        const statusText = document.getElementById('polling-status');
         
-        // Determine color based on score thresholds
-        let color = "#DA1E28"; // Danger/Red
-        if (targetScore >= 90) color = "#24A148"; // Success/Green
-        else if (targetScore >= 75) color = "#0F62FE"; // Primary/Blue
-        else if (targetScore >= 60) color = "#F1C21B"; // Warning/Yellow
-
-        // Animate the circle filling up
-        const speed = 20; // ms per tick
-        
-        const progress = setInterval(() => {
-            currentScore++;
-            // Calculate degrees for conic-gradient (3.6 degrees per 1%)
-            bar.style.background = `conic-gradient(${color} ${currentScore * 3.6}deg, #334155 0deg)`;
+        try {
+            statusText.textContent = 'Starting analysis job...';
+            // Start Job
+            const startRes = await fetch('/api/dashboard/start', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ filename, role })
+            });
+            const startData = await startRes.json();
             
-            if (currentScore >= targetScore) {
-                clearInterval(progress);
+            if (startData.status !== 'success') {
+                throw new Error(startData.message || 'Failed to start job');
             }
-        }, speed);
-    });
-
+            
+            const jobId = startData.job_id;
+            let pollingInterval;
+            
+            // Poll Job Status
+            pollingInterval = setInterval(async () => {
+                try {
+                    statusText.textContent = 'Analyzing...';
+                    const statusRes = await fetch(`/api/dashboard/status/${jobId}`);
+                    const statusData = await statusRes.json();
+                    
+                    if (statusData.status === 'completed') {
+                        clearInterval(pollingInterval);
+                        statusText.textContent = 'Analysis complete! Reloading...';
+                        window.location.reload(); // Reload to render Jinja template with cached data
+                    } else if (statusData.status === 'failed') {
+                        clearInterval(pollingInterval);
+                        statusText.textContent = 'Error: ' + (statusData.error || 'Unknown error occurred.');
+                        statusText.classList.replace('text-secondary', 'text-danger');
+                    }
+                } catch (e) {
+                    clearInterval(pollingInterval);
+                    statusText.textContent = 'Error polling status: ' + e.message;
+                    statusText.classList.replace('text-secondary', 'text-danger');
+                }
+            }, 2000); // poll every 2 seconds
+            
+        } catch (error) {
+            statusText.textContent = 'Error: ' + error.message;
+            statusText.classList.replace('text-secondary', 'text-danger');
+        }
+    } else {
+        // We are on the real dashboard view.
+        // Initialize circular progress bars
+        document.querySelectorAll('.circular-progress').forEach(el => {
+            const score = parseInt(el.getAttribute('data-score') || 0);
+            const color = score >= 80 ? '#10B981' : score >= 60 ? '#F59E0B' : '#EF4444';
+            el.style.background = `conic-gradient(${color} ${score * 3.6}deg, #334155 0deg)`;
+        });
+    }
 });

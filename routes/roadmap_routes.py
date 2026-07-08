@@ -62,6 +62,8 @@ def api_generate_roadmap():
 def api_coach_chat():
     """Handles the interactive Q&A feature."""
     data = request.json
+    if not data:
+        return jsonify({"status": "error", "message": "Invalid or missing JSON body"}), 400
     user_message = data.get('message', '')
 
     profile = get_candidate_profile()

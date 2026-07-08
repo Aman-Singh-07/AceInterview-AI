@@ -32,17 +32,4 @@
 /* Subtler badge background overrides */
 .bg-success-subtle { background-color: rgba(36, 161, 72, 0.1) !important; }
 .bg-danger-subtle { background-color: rgba(218, 30, 40, 0.1) !important; }
-
-/* Staggered Animations */
-.animate-slide-up {
-    opacity: 0;
-    transform: translateY(30px);
-    animation: slideUpFade 0.6s ease forwards;
-}
-
-@keyframes slideUpFade {
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
+

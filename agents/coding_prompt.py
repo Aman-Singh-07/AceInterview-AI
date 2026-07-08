@@ -20,40 +20,37 @@ mutation of the submitted code is required.
 
 from string import Template
 
-CODING_QUESTION_PROMPT = """You are a Senior Software Engineer at IBM generating a coding interview question.
-
-Target Role: {role}
-Candidate Skills: {skills}
-Missing Skills to test: {missing_skills}
-Difficulty Level: {difficulty}
+CODING_SYSTEM_PROMPT = Template("""You are a Senior Software Engineer at IBM generating a coding interview question.
 
 Generate ONE coding problem tailored to this candidate.
 You MUST return your response strictly as a valid JSON object. Do NOT include Markdown formatting or code blocks.
 
 Use this exact JSON structure:
-{{
+{
   "title": "Problem Title",
-  "difficulty": "{difficulty}",
+  "difficulty": "$difficulty",
   "problem": "Clear problem statement here...",
   "examples": ["Input: x, Output: y - Explanation", "Input: a, Output: b"],
   "constraints": ["Constraint 1", "Constraint 2"],
   "topics": ["Array", "Hash Table"],
   "expected_time": "20 mins",
   "hints": ["Hint 1", "Hint 2"]
-}}
-"""
+}
+""")
+
+CODING_USER_PROMPT = Template("""Target Role: $role
+Candidate Skills: $skills
+Missing Skills to test: $missing_skills
+Difficulty Level: $difficulty
+""")
 
 # THE FIX: string.Template, not a plain str used with .format().
 # Placeholders are $problem_title, $problem_desc, $code_submission.
 # All literal "{" / "}" characters below (in the JSON schema) and in
 # whatever code gets substituted in are left completely alone.
-BOB_REVIEW_PROMPT_TEMPLATE = Template("""You are IBM BOB (Business Operations Bot), an expert AI Code Reviewer.
+BOB_REVIEW_SYSTEM_PROMPT = Template("""You are IBM BOB (Business Operations Bot), an expert AI Code Reviewer.
 
-Evaluate the candidate's code submission for the following problem.
-Problem: $problem_title - $problem_desc
-Code Submitted:
-$code_submission
-
+Evaluate the candidate's code submission for the provided problem.
 Evaluate syntax, logic, readability, complexity, and edge cases.
 You MUST return your response strictly as a valid JSON object. Do NOT include Markdown formatting.
 
@@ -74,4 +71,9 @@ Use this exact JSON structure:
   "explanation": "Why this code works and industry best practices."
 }
 Note: Maximum scores are Syntax(20), Logic(40), Readability(15), Complexity(15), Edge Cases(10).
+""")
+
+BOB_REVIEW_USER_PROMPT = Template("""Problem: $problem_title - $problem_desc
+Code Submitted:
+$code_submission
 """)

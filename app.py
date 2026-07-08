@@ -18,6 +18,11 @@ def create_app():
     app.register_blueprint(interview_bp)       # <--- NEW REGISTRATION
     app.register_blueprint(coding_bp)
     app.register_blueprint(roadmap_bp)
+    
+    # Initialize Server-Side Session
+    from flask_session import Session
+    os.makedirs(app.config['SESSION_FILE_DIR'], exist_ok=True)
+    Session(app)
 
     @app.route('/')
     def index():

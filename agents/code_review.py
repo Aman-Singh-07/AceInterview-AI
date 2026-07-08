@@ -45,16 +45,16 @@ FALLBACK_REVIEW = {
 def review_code(problem_title, problem_desc, code_submission):
     """Passes code to IBM BOB for review and returns structured feedback safely."""
 
-    # THE FIX: Template.safe_substitute() only replaces "$identifier"
-    # placeholders and leaves every other character -- including all "{"
-    # and "}" braces in the user's actual code -- completely untouched.
-    prompt = BOB_REVIEW_PROMPT_TEMPLATE.safe_substitute(
+    from agents.coding_prompt import BOB_REVIEW_SYSTEM_PROMPT, BOB_REVIEW_USER_PROMPT
+
+    system_prompt = BOB_REVIEW_SYSTEM_PROMPT.safe_substitute()
+    user_prompt = BOB_REVIEW_USER_PROMPT.safe_substitute(
         problem_title=problem_title,
         problem_desc=problem_desc,
         code_submission=code_submission
     )
 
-    response_text, error = call_ibm_bob(prompt)
+    response_text, error = call_ibm_bob(system_prompt, user_prompt)
 
     if error:
         return {"status": "error", "data": dict(FALLBACK_REVIEW)}
@@ -65,18 +65,24 @@ def review_code(problem_title, problem_desc, code_submission):
         print("IBM BOB Parsing Error: no recoverable JSON in response.")
         return {"status": "success", "data": dict(FALLBACK_REVIEW)}
 
-    try:
-        total_score = sum([
-            int(parsed.get("syntax_score", 0) or 0),
-            int(parsed.get("logic_score", 0) or 0),
-            int(parsed.get("readability_score", 0) or 0),
-            int(parsed.get("complexity_score", 0) or 0),
-            int(parsed.get("edge_cases_score", 0) or 0),
-        ])
-        parsed["total_score"] = min(total_score, 100)
-    except (TypeError, ValueError) as e:
-        print(f"IBM BOB Score Aggregation Error: {e}")
-        parsed["total_score"] = FALLBACK_REVIEW["total_score"]
+    def _parse_score(key):
+        try:
+            val = int(float(parsed.get(key, 0) or 0))
+            parsed[key] = val
+            return val
+        except (TypeError, ValueError):
+            fallback_val = FALLBACK_REVIEW[key]
+            parsed[key] = fallback_val
+            return fallback_val
+
+    total_score = sum([
+        _parse_score("syntax_score"),
+        _parse_score("logic_score"),
+        _parse_score("readability_score"),
+        _parse_score("complexity_score"),
+        _parse_score("edge_cases_score"),
+    ])
+    parsed["total_score"] = min(total_score, 100)
 
     review_data = merge_with_fallback(parsed, FALLBACK_REVIEW)
     return {"status": "success", "data": review_data}
