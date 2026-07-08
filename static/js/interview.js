@@ -80,7 +80,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     appendAIMessage("Interview Complete! Great job. Redirecting to Coding Challenge...");
                     
                     // THIS IS THE CORRECT SPOT! 
-                    setTimeout(() => window.location.href = "/coding", 4000); 
+                    window.interviewRedirectTimer = setTimeout(() => window.location.href = "/coding", 4000); 
                     
                 } else {
                     setTimeout(() => {
@@ -119,8 +119,11 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function appendFeedbackCard(feedback) {
-        let strengthsHtml = feedback.strengths.map(s => `<li class="text-success"><i class="bi bi-check2"></i> ${s}</li>`).join("");
-        let weaknessesHtml = feedback.weaknesses.map(w => `<li class="text-warning"><i class="bi bi-exclamation-triangle"></i> ${w}</li>`).join("");
+        const safeStrengths = Array.isArray(feedback.strengths) ? feedback.strengths : [String(feedback.strengths || "Good effort.")];
+        const safeWeaknesses = Array.isArray(feedback.weaknesses) ? feedback.weaknesses : [String(feedback.weaknesses || "Keep practicing.")];
+        
+        let strengthsHtml = safeStrengths.map(s => `<li class="text-success"><i class="bi bi-check2"></i> ${s}</li>`).join("");
+        let weaknessesHtml = safeWeaknesses.map(w => `<li class="text-warning"><i class="bi bi-exclamation-triangle"></i> ${w}</li>`).join("");
         
         const div = document.createElement("div");
         div.className = "chat-bubble ai-msg w-100 shadow-sm border-secondary";
@@ -173,4 +176,10 @@ document.addEventListener("DOMContentLoaded", () => {
     function scrollToBottom() {
         chatHistory.scrollTop = chatHistory.scrollHeight;
     }
+
+    window.addEventListener('beforeunload', () => {
+        if (window.interviewRedirectTimer) {
+            clearTimeout(window.interviewRedirectTimer);
+        }
+    });
 });

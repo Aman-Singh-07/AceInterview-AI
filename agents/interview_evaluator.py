@@ -43,11 +43,12 @@ def evaluate_answer(question, answer):
         fallback_data["score"] = 0
         return {"status": "success", "data": fallback_data}
 
-    # 2. Prevent user input from breaking the Python .format() string.
-    safe_answer = answer.replace("{", "[").replace("}", "]")
-    prompt = ANSWER_EVALUATION_PROMPT.format(question=question, answer=safe_answer)
+    # 2. Safely construct prompt using string.Template
+    from agents.interview_prompt import ANSWER_EVALUATION_SYSTEM_PROMPT, ANSWER_EVALUATION_USER_PROMPT
+    system_prompt = ANSWER_EVALUATION_SYSTEM_PROMPT.safe_substitute()
+    user_prompt = ANSWER_EVALUATION_USER_PROMPT.safe_substitute(question=question, answer=answer)
 
-    response_text, error = generate_ai_response(prompt)
+    response_text, error = generate_ai_response(system_prompt, user_prompt)
 
     if error:
         print(f"Granite API Error: {error}")

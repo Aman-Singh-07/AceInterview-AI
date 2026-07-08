@@ -35,6 +35,8 @@ def api_generate_coding():
 @coding_bp.route('/api/coding/submit', methods=['POST'])
 def api_submit_code():
     data = request.json
+    if not data:
+        return jsonify({"status": "error", "message": "Invalid or missing JSON body"}), 400
     code = data.get('code', '')
 
     problem = session.get('active_problem', {})
@@ -54,6 +56,12 @@ def api_submit_code():
 
 @coding_bp.route('/coding/result', methods=['GET'])
 def coding_result():
+    from flask import redirect, flash
+    
+    if 'last_review' not in session:
+        flash("Please complete a coding challenge before viewing results.", "warning")
+        return redirect('/coding')
+
     raw_review = session.get('last_review')
 
     if not raw_review or not isinstance(raw_review, dict):

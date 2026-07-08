@@ -70,14 +70,17 @@ def generate_coding_problem(role, skills, missing_skills, difficulty):
     Always returns {"status": "success"|"error", "data": {...}} so
     routes/coding_routes.py can safely read `result['status']`.
     """
-    prompt = CODING_QUESTION_PROMPT.format(
+    from agents.coding_prompt import CODING_SYSTEM_PROMPT, CODING_USER_PROMPT
+
+    system_prompt = CODING_SYSTEM_PROMPT.safe_substitute(difficulty=difficulty)
+    user_prompt = CODING_USER_PROMPT.safe_substitute(
         role=role,
         skills=skills,
         missing_skills=missing_skills,
         difficulty=difficulty
     )
 
-    response_text, error = generate_ai_response(prompt)
+    response_text, error = generate_ai_response(system_prompt, user_prompt)
 
     fallback = _fallback_problem(role, difficulty)
 

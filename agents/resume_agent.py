@@ -1,13 +1,28 @@
 import os
+import hashlib
+from cachetools import TTLCache
 from utils.pdf_parser import extract_text_from_pdf
 from agents.prompt_templates import RESUME_ANALYSIS_PROMPT
 from agents.granite_client import generate_ai_response
+
+# Global cache: store up to 100 analysis results for 24 hours
+resume_cache = TTLCache(maxsize=100, ttl=86400)
 
 def analyze_resume(pdf_path, job_role):
     """
     Main orchestration function for Resume Analysis.
     Takes a file path and a target role, returns a structured dictionary.
     """
+    # 0. Check Cache (Task 6.6)
+    try:
+        with open(pdf_path, 'rb') as f:
+            file_hash = hashlib.sha256(f.read()).hexdigest()
+        cache_key = f"{file_hash}_{job_role}"
+        if cache_key in resume_cache:
+            return resume_cache[cache_key]
+    except Exception:
+        cache_key = None
+
     # 1. Extract Text from PDF
     resume_text, error = extract_text_from_pdf(pdf_path)
     if error:
@@ -17,25 +32,30 @@ def analyze_resume(pdf_path, job_role):
     if len(resume_text.strip()) < 50:
         return {"status": "error", "message": "Resume appears empty or unreadable."}
     
-    # LITE TIER PROTECTION: Truncate text to ~4000 characters (approx 1000 tokens).
-    # Ensures we leave enough token space for the AI's generated response.
+    # LITE TIER PROTECTION: Truncate text cleanly without slicing words in half.
+    # We find the last space before the 4000 character limit to preserve word boundaries.
     if len(resume_text) > 4000:
-        resume_text = resume_text[:4000] + "\n...[TRUNCATED FOR LITE TIER LIMITS]"
+        cutoff = resume_text.rfind(" ", 0, 4000)
+        if cutoff == -1:
+            cutoff = 4000  # Fallback if no spaces exist
+        resume_text = resume_text[:cutoff] + "\n...[TRUNCATED FOR LITE TIER LIMITS]"
 
     # 3. Build the specific Prompt
-    prompt = RESUME_ANALYSIS_PROMPT.format(
+    from agents.prompt_templates import RESUME_ANALYSIS_SYSTEM_PROMPT, RESUME_ANALYSIS_USER_PROMPT
+    system_prompt = RESUME_ANALYSIS_SYSTEM_PROMPT.safe_substitute()
+    user_prompt = RESUME_ANALYSIS_USER_PROMPT.safe_substitute(
         job_role=job_role, 
         resume_text=resume_text
     )
 
     # 4. Call IBM Granite Client
-    ai_response, ai_error = generate_ai_response(prompt)
+    ai_response, ai_error = generate_ai_response(system_prompt, user_prompt)
     
     if ai_error:
         return {"status": "error", "message": ai_error}
         
     # 5. Return structured JSON wrapper
-    return {
+    result = {
         "status": "success",
         "data": {
             "target_role": job_role,
@@ -43,3 +63,8 @@ def analyze_resume(pdf_path, job_role):
         },
         "message": "Resume successfully analyzed by IBM Granite."
     }
+    
+    if cache_key:
+        resume_cache[cache_key] = result
+        
+    return result

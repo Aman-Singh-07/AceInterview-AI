@@ -336,6 +336,24 @@ def merge_with_fallback(parsed: Any, fallback: dict) -> dict:
     for key, default_value in fallback.items():
         if key not in merged or merged[key] is None:
             merged[key] = default_value
+        else:
+            val = merged[key]
+            if isinstance(default_value, list) and not isinstance(val, list):
+                merged[key] = [str(val)]
+            elif isinstance(default_value, str) and not isinstance(val, str):
+                if isinstance(val, list):
+                    merged[key] = ", ".join(str(x) for x in val)
+                else:
+                    merged[key] = str(val)
+            elif isinstance(default_value, (int, float)) and not isinstance(val, (int, float)):
+                try:
+                    if isinstance(default_value, int):
+                        merged[key] = int(float(val))
+                    else:
+                        merged[key] = float(val)
+                except (ValueError, TypeError):
+                    merged[key] = default_value
+                    
     return merged
 
 

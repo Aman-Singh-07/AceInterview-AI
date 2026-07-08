@@ -53,7 +53,10 @@ def start_interview():
 @interview_bp.route('/api/interview/answer', methods=['POST'])
 def submit_answer():
     """Evaluates the user's answer and returns the next question."""
-    user_answer = request.json.get('answer', '')
+    data = request.json
+    if not data:
+        return jsonify({"status": "error", "message": "Invalid or missing JSON body"}), 400
+    user_answer = data.get('answer', '')
 
     questions = session.get('interview_questions', [])
     current_index = session.get('current_q_index', 0)

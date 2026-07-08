@@ -28,6 +28,10 @@ def handle_upload():
     file = request.files['resume']
     target_role = request.form.get('role', 'Software Engineer')
 
+    # THE FIX: Clear any stale data from previous pipeline runs
+    from utils.session_manager import clear_pipeline_state
+    clear_pipeline_state()
+
     # 1. Validate File
     is_valid, error_message = validate_file(file)
     if not is_valid:
@@ -54,25 +58,32 @@ def handle_upload():
         return jsonify({'status': 'error', 'message': 'Internal server error during upload.'}), 500
 
 
+import threading
+from utils.job_manager import JobManager
+
+def run_dashboard_analysis(app, filepath, role, job_id, filename):
+    with app.app_context():
+        JobManager.update_job(job_id, 'running')
+        try:
+            analysis_result = analyze_resume(filepath, role)
+            if analysis_result['status'] == 'error':
+                JobManager.update_job(job_id, 'failed', error=analysis_result['message'])
+            else:
+                raw_ai_text = analysis_result['data']['raw_markdown']
+                formatted_data = parse_granite_json(raw_ai_text)
+                formatted_data['target_role'] = role
+                JobManager.update_job(job_id, 'completed', data=formatted_data, filename=filename, role=role)
+        except Exception as e:
+            JobManager.update_job(job_id, 'failed', error=str(e))
+
 @upload_bp.route('/dashboard', methods=['GET'])
 def render_dashboard():
-    """
-    Handles IBM Granite AI processing and renders the dashboard.
-
-    THE FIX: previously this called Granite's resume analysis on EVERY
-    single request to this route, including a plain page refresh or the
-    browser back button -- with no caching at all. The terminal logs
-    showed exactly the cost of that: the SAME uploaded resume got
-    analyzed twice within five minutes, producing two different (and
-    both broken) results, because Granite's output isn't deterministic.
-    Now, if this exact (filename, role) pair was already analyzed this
-    session, the cached profile is served directly and Granite is never
-    called again -- unless the candidate explicitly asks for a fresh
-    analysis via ?refresh=1.
-    """
     filename = request.args.get('filename')
     role = request.args.get('role', 'Software Engineer')
     force_refresh = request.args.get('refresh') == '1'
+
+    from utils.session_manager import check_session_expiration
+    check_session_expiration()
 
     if not filename:
         return "Error: No filename provided.", 400
@@ -82,29 +93,39 @@ def render_dashboard():
         return render_template('dashboard.html', data=cached_data)
 
     filepath = os.path.join(current_app.config['UPLOAD_FOLDER'], 'resumes', filename)
-
     if not os.path.exists(filepath):
         return "Error: Resume file not found on the server.", 404
 
-    # 1. Pass the file to IBM Granite
-    analysis_result = analyze_resume(filepath, role)
+    # Render loading state. The JS will call /api/dashboard/start
+    return render_template('dashboard.html', data=None, filename=filename, role=role)
 
-    if analysis_result['status'] == 'error':
-        return f"AI Analysis Failed: {analysis_result['message']}", 500
+@upload_bp.route('/api/dashboard/start', methods=['POST'])
+def api_dashboard_start():
+    data = request.json
+    filename = data.get('filename')
+    role = data.get('role', 'Software Engineer')
+    
+    filepath = os.path.join(current_app.config['UPLOAD_FOLDER'], 'resumes', filename)
+    if not os.path.exists(filepath):
+        return jsonify({'status': 'error', 'message': 'File not found'}), 404
+        
+    job_id = JobManager.create_job()
+        
+    thread = threading.Thread(
+        target=run_dashboard_analysis, 
+        args=(current_app._get_current_object(), filepath, role, job_id, filename)
+    )
+    thread.start()
+    
+    return jsonify({"status": "success", "job_id": job_id})
 
-    # 2. Extract and format the JSON response
-    raw_ai_text = analysis_result['data']['raw_markdown']
-    formatted_data = parse_granite_json(raw_ai_text)
-
-    # Add the role to the dictionary so the HTML template can display it
-    formatted_data['target_role'] = role
-
-    # 3. Persist the real analysis to the session (tagged with this
-    #    filename+role) so the Interview, Coding, and Roadmap stages
-    #    downstream use THIS candidate's actual data instead of
-    #    hardcoded placeholders, AND so a repeat visit to this exact
-    #    URL can be served from cache instead of re-calling Granite.
-    save_resume_analysis(formatted_data, role, filename=filename)
-
-    # 4. Render the final dashboard with the structured data
-    return render_template('dashboard.html', data=formatted_data)
+@upload_bp.route('/api/dashboard/status/<job_id>', methods=['GET'])
+def api_dashboard_status(job_id):
+    job_data = JobManager.get_job(job_id)
+    if not job_data:
+        return jsonify({"status": "error", "message": "Job not found"}), 404
+        
+    if job_data.get('status') == 'completed':
+        save_resume_analysis(job_data['data'], job_data['role'], filename=job_data['filename'])
+        
+    return jsonify(job_data)

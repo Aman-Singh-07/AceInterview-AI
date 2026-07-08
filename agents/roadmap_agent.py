@@ -1,17 +1,20 @@
 import json
-import re
 from agents.granite_client import generate_ai_response
 from agents.roadmap_prompt import ROADMAP_GENERATION_PROMPT, CAREER_COACH_CHAT_PROMPT
+from utils.json_cleaner import clean_and_parse_json, merge_with_fallback
 
 def generate_personalized_roadmap(role, ats, interview, coding, missing, strengths):
     """Generates the 90-day roadmap and safely parses the JSON."""
     
-    prompt = ROADMAP_GENERATION_PROMPT.format(
+    from agents.roadmap_prompt import ROADMAP_GENERATION_SYSTEM_PROMPT, ROADMAP_GENERATION_USER_PROMPT
+    
+    system_prompt = ROADMAP_GENERATION_SYSTEM_PROMPT.safe_substitute()
+    user_prompt = ROADMAP_GENERATION_USER_PROMPT.safe_substitute(
         role=role, ats_score=ats, interview_score=interview, 
         coding_score=coding, missing_skills=missing, strengths=strengths
     )
     
-    response_text, error = generate_ai_response(prompt)
+    response_text, error = generate_ai_response(system_prompt, user_prompt)
     
     # Bulletproof fallback tailored to an AI/ML context
     fallback_data = {
@@ -31,28 +34,23 @@ def generate_personalized_roadmap(role, ats, interview, coding, missing, strengt
         print(f"Roadmap API Error: {error}")
         return fallback_data
         
-    try:
-        clean_text = response_text.replace("```json", "").replace("```", "").strip()
-        json_match = re.search(r'\{.*\}', clean_text, re.DOTALL)
-        
-        if json_match:
-            parsed_data = json.loads(json_match.group(0))
-            for key in fallback_data.keys():
-                if key not in parsed_data:
-                    parsed_data[key] = fallback_data[key]
-            return parsed_data
-        else:
-            return fallback_data
-    except Exception as e:
-        print(f"Roadmap JSON Error: {e}")
+    parsed = clean_and_parse_json(response_text, expected_keys=list(fallback_data.keys()))
+    
+    if parsed is None:
+        print("Roadmap JSON Error: clean_and_parse_json returned None")
         return fallback_data
+        
+    return merge_with_fallback(parsed, fallback_data)
 
 def chat_with_coach(role, readiness, user_message):
     """Handles conversational Q&A with the Career Coach."""
-    prompt = CAREER_COACH_CHAT_PROMPT.format(
+    from agents.roadmap_prompt import CAREER_COACH_CHAT_SYSTEM_PROMPT, CAREER_COACH_CHAT_USER_PROMPT
+    
+    system_prompt = CAREER_COACH_CHAT_SYSTEM_PROMPT.safe_substitute()
+    user_prompt = CAREER_COACH_CHAT_USER_PROMPT.safe_substitute(
         role=role, readiness=readiness, user_message=user_message
     )
-    response_text, error = generate_ai_response(prompt)
+    response_text, error = generate_ai_response(system_prompt, user_prompt)
     
     if error or not response_text:
         return "I'm having trouble connecting right now, but keep focusing on your 30-day plan!"

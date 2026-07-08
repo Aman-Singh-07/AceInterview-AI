@@ -121,8 +121,14 @@ document.addEventListener("DOMContentLoaded", () => {
                 analyzeLink.href = `/dashboard?filename=${encodeURIComponent(response.filename)}&role=${encodeURIComponent(response.role)}`;
                 analyzeLink.classList.remove('disabled');
             } else {
-                const response = JSON.parse(xhr.responseText);
-                showError(response.message || "An error occurred during upload.");
+                let errorMsg = "An error occurred during upload.";
+                try {
+                    const response = JSON.parse(xhr.responseText);
+                    if (response.message) errorMsg = response.message;
+                } catch (e) {
+                    console.error("Non-JSON error response received");
+                }
+                showError(errorMsg);
                 analyzeBtn.disabled = false;
             }
         };

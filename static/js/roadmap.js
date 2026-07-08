@@ -13,7 +13,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             document.getElementById('rm-motivation').textContent = `"${data.motivation}"`;
             
             // Populate Skills Badges
-            document.getElementById('rm-skills').innerHTML = data.priority_skills.map(
+            const safeSkills = Array.isArray(data.priority_skills) ? data.priority_skills : [String(data.priority_skills || "General programming")];
+            document.getElementById('rm-skills').innerHTML = safeSkills.map(
                 skill => `<span class="badge border border-warning text-warning p-2 fs-6">${skill}</span>`
             ).join('');
             
@@ -24,21 +25,37 @@ document.addEventListener("DOMContentLoaded", async () => {
             
             populateList('rm-projects', data.projects, 'bi-code-square text-ibm-blue');
             
-            const certsAndResources = [...data.certifications, ...data.resources];
+            const safeCerts = Array.isArray(data.certifications) ? data.certifications : (data.certifications ? [String(data.certifications)] : []);
+            const safeResources = Array.isArray(data.resources) ? data.resources : (data.resources ? [String(data.resources)] : []);
+            const certsAndResources = [...safeCerts, ...safeResources];
             populateList('rm-certs', certsAndResources, 'bi-bookmark-star text-info');
             
             // Switch UI views
             document.getElementById('loading-overlay').classList.add('d-none');
             document.getElementById('roadmap-dashboard').classList.remove('d-none');
+        } else {
+            throw new Error(result.message || "Failed to generate roadmap data");
         }
     } catch (err) {
-        console.error("Failed to load roadmap.");
+        console.error("Failed to load roadmap:", err);
+        const overlay = document.getElementById('loading-overlay');
+        if (overlay) {
+            overlay.innerHTML = `
+                <div class="text-center text-light">
+                    <i class="bi bi-exclamation-triangle text-danger" style="font-size: 3rem;"></i>
+                    <h4 class="mt-3 font-poppins">Failed to load roadmap</h4>
+                    <p class="text-secondary font-inter">An error occurred while generating your plan.</p>
+                    <button class="btn btn-outline-light rounded-pill px-4 mt-3" onclick="window.location.reload()">Retry</button>
+                </div>
+            `;
+        }
     }
 
     // Helper to render lists
     function populateList(elementId, items, iconClass) {
         const ul = document.getElementById(elementId);
-        ul.innerHTML = items.map(item => `<li class="mb-3"><i class="bi ${iconClass} me-2 fs-5 align-middle"></i> ${item}</li>`).join('');
+        const safeItems = Array.isArray(items) ? items : [String(items || "Review topics")];
+        ul.innerHTML = safeItems.map(item => `<li class="mb-3"><i class="bi ${iconClass} me-2 fs-5 align-middle"></i> ${item}</li>`).join('');
     }
 
     // Career Coach Chat Logic
