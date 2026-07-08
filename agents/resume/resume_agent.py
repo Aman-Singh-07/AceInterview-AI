@@ -2,13 +2,14 @@ import os
 import hashlib
 from cachetools import TTLCache
 from utils.pdf_parser import extract_text_from_pdf
-from agents.prompt_templates import RESUME_ANALYSIS_PROMPT
-from agents.granite_client import generate_ai_response
+from agents.clients.granite_client import generate_ai_response
 
 # Global cache: store up to 100 analysis results for 24 hours
 resume_cache = TTLCache(maxsize=100, ttl=86400)
 
-def analyze_resume(pdf_path, job_role):
+from schemas.types import ResumeAnalysisResult
+
+def analyze_resume(pdf_path: str, job_role: str) -> ResumeAnalysisResult:
     """
     Main orchestration function for Resume Analysis.
     Takes a file path and a target role, returns a structured dictionary.
@@ -41,7 +42,7 @@ def analyze_resume(pdf_path, job_role):
         resume_text = resume_text[:cutoff] + "\n...[TRUNCATED FOR LITE TIER LIMITS]"
 
     # 3. Build the specific Prompt
-    from agents.prompt_templates import RESUME_ANALYSIS_SYSTEM_PROMPT, RESUME_ANALYSIS_USER_PROMPT
+    from prompts.prompt_templates import RESUME_ANALYSIS_SYSTEM_PROMPT, RESUME_ANALYSIS_USER_PROMPT
     system_prompt = RESUME_ANALYSIS_SYSTEM_PROMPT.safe_substitute()
     user_prompt = RESUME_ANALYSIS_USER_PROMPT.safe_substitute(
         job_role=job_role, 
@@ -53,6 +54,9 @@ def analyze_resume(pdf_path, job_role):
     
     if ai_error:
         return {"status": "error", "message": ai_error}
+        
+    from utils.json_cleaner import clean_and_parse_json
+    parsed = clean_and_parse_json(ai_response)
         
     # 5. Return structured JSON wrapper
     result = {

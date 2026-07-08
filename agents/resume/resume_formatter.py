@@ -50,21 +50,25 @@ def parse_granite_json(raw_text):
     KeyErrors on a missing key.
     """
     if not raw_text:
-        print("Error: AI returned empty text.")
+        import logging
+        logging.error("Error: AI returned empty text.")
         return dict(FALLBACK_DATA)
 
-    print("\n--- RAW AI RESUME ANALYSIS ---")
-    print(raw_text)
-    print("------------------------------\n")
+    import logging
+    logging.debug("\n--- RAW AI RESUME ANALYSIS ---")
+    logging.debug(raw_text)
+    logging.debug("------------------------------\n")
 
     parsed = clean_and_parse_json(raw_text, expected_keys=EXPECTED_KEYS)
 
     if parsed is None:
-        print("Error: No recoverable JSON found in resume analysis.")
+        import logging
+        logging.error("Error: No recoverable JSON found in resume analysis.")
         return dict(FALLBACK_DATA)
 
     if not isinstance(parsed, dict):
-        print(f"Error: Parsed resume analysis was a {type(parsed).__name__}, not a dict.")
+        import logging
+        logging.error(f"Error: Parsed resume analysis was a {type(parsed).__name__}, not a dict.")
         return dict(FALLBACK_DATA)
 
     return merge_with_fallback(parsed, FALLBACK_DATA)

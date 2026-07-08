@@ -96,6 +96,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const xhr = new XMLHttpRequest();
         xhr.open('POST', '/api/upload', true);
+        const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+        xhr.setRequestHeader('X-CSRFToken', csrfToken);
 
         // Progress event
         xhr.upload.onprogress = function(e) {

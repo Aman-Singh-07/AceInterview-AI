@@ -1,9 +1,10 @@
 from flask import Blueprint, render_template, request, jsonify, session
-from agents.interview_agent import generate_interview_questions
-from agents.interview_evaluator import evaluate_answer
-from utils.session_manager import get_skills_summary, save_interview_score
+from agents.interview.interview_agent import generate_interview_questions
+from agents.interview.interview_evaluator import evaluate_answer
+from utils.session_manager import get_skills_summary, finalize_interview_score
 
 interview_bp = Blueprint('interview', __name__)
+from extensions import limiter
 
 
 @interview_bp.route('/interview', methods=['GET'])
@@ -16,15 +17,26 @@ def render_interview_page():
 
 
 @interview_bp.route('/api/interview/start', methods=['POST'])
+@limiter.limit("5 per minute")
 def start_interview():
     """Initializes the interview session and generates questions."""
     data = request.json or {}
-    # THE FIX: fall back to the candidate's real target_role from the
-    # resume analysis (session) instead of always defaulting blindly.
-    job_role = data.get('role') or session.get('target_role', 'Software Engineer')
-    interview_type = data.get('type', 'Technical')
-    difficulty = data.get('difficulty', 'Medium')
-    num_questions = int(data.get('num_questions', 5))
+    
+    job_role = str(data.get('role') or session.get('target_role', 'Software Engineer'))[:100]
+    
+    interview_type = str(data.get('type', 'Technical'))
+    if interview_type not in {'HR', 'Technical', 'Mixed'}:
+        interview_type = 'Technical'
+        
+    difficulty = str(data.get('difficulty', 'Medium'))
+    if difficulty not in {'Easy', 'Medium', 'Hard'}:
+        difficulty = 'Medium'
+        
+    try:
+        num_questions = int(data.get('num_questions', 5))
+        num_questions = max(1, min(20, num_questions))
+    except (ValueError, TypeError):
+        num_questions = 5
 
     # THE FIX: pull the candidate's REAL detected/missing skills from the
     # resume analysis instead of hardcoded placeholders ("Python, Java, SQL").
@@ -51,6 +63,7 @@ def start_interview():
 
 
 @interview_bp.route('/api/interview/answer', methods=['POST'])
+@limiter.limit("5 per minute")
 def submit_answer():
     """Evaluates the user's answer and returns the next question."""
     data = request.json
@@ -91,7 +104,7 @@ def submit_answer():
     # Roadmap and Report stages reflect this candidate's REAL performance
     # instead of the resume-predicted baseline.
     if is_complete:
-        _finalize_interview_score(results)
+        finalize_interview_score(results)
 
     return jsonify({
         "status": "success",
@@ -100,26 +113,3 @@ def submit_answer():
         "is_complete": is_complete,
         "current_progress": next_index + 1
     })
-
-
-def _finalize_interview_score(results):
-    """
-    Averages the per-answer scores (each on a 0-10 scale from Granite's
-    evaluation) into a single 0-100 interview_score and saves it via the
-    session_manager, so it overwrites the resume-predicted baseline.
-    """
-    scores = []
-    for entry in results:
-        raw_score = entry.get('feedback', {}).get('score', 0)
-        try:
-            scores.append(float(raw_score))
-        except (TypeError, ValueError):
-            continue
-
-    if scores:
-        average_out_of_10 = sum(scores) / len(scores)
-        interview_score_percent = round(average_out_of_10 * 10)
-    else:
-        interview_score_percent = 0
-
-    save_interview_score(interview_score_percent)

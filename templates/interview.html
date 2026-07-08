@@ -20,7 +20,7 @@
                 <form id="setup-form">
                     <div class="mb-3">
                         <label class="form-label text-secondary">Interview Type</label>
-                        <select class="form-select border-secondary" id="int-type" style="background-color: #0F172A !important; color: #E2E8F0 !important; box-shadow: none !important; outline: none !important;">
+                        <select class="form-select border-secondary form-dark" id="int-type">
                             <option value="HR">HR & Behavioral</option>
                             <option value="Technical" selected>Technical</option>
                             <option value="Mixed">Mixed</option>
@@ -28,7 +28,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label text-secondary">Difficulty</label>
-                        <select class="form-select border-secondary" id="int-diff" style="background-color: #0F172A !important; color: #E2E8F0 !important; box-shadow: none !important; outline: none !important;">
+                        <select class="form-select border-secondary form-dark" id="int-diff">
                             <option value="Easy">Easy</option>
                             <option value="Medium" selected>Medium</option>
                             <option value="Hard">Hard</option>
@@ -36,7 +36,7 @@
                     </div>
                     <div class="mb-4">
                         <label class="form-label text-secondary">Number of Questions</label>
-                        <input type="number" class="form-control border-secondary" id="int-count" value="3" min="1" max="10" style="background-color: #0F172A !important; color: #E2E8F0 !important; box-shadow: none !important; outline: none !important;">
+                        <input type="number" class="form-control border-secondary form-dark" id="int-count" value="3" min="1" max="10">
                     </div>
                     <button type="submit" id="start-btn" class="btn btn-ibm-blue w-100 rounded-pill py-2">Start AI Interview</button>
                 </form>
@@ -61,7 +61,7 @@
             
             <div class="p-3 bg-surface border-top border-secondary">
                 <form id="chat-form" class="d-flex gap-2">
-                    <textarea id="user-answer" class="form-control border-secondary" rows="2" placeholder="Type your answer here... Use the STAR method if applicable." required style="background-color: #0F172A !important; color: #E2E8F0 !important; border: 1px solid #0F62FE !important; box-shadow: none !important; outline: none !important;"></textarea>
+                    <textarea id="user-answer" class="form-control border-secondary form-dark" rows="2" placeholder="Type your answer here... Use the STAR method if applicable." required style="border: 1px solid #0F62FE !important;"></textarea>
                     <button type="submit" id="send-btn" class="btn btn-ibm-blue rounded-3 px-4"><i class="bi bi-send-fill"></i></button>
                 </form>
             </div>

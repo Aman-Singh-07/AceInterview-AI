@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %}Server Error | AceInterview AI{% endblock %}
+
+{% block content %}
+<div class="container text-center py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6 mt-5">
+            <h1 class="display-1 fw-bold text-danger">500</h1>
+            <h2 class="mb-4">Internal Server Error</h2>
+            <p class="text-secondary mb-5">Something went wrong on our end. Please try again later.</p>
+            <a href="/" class="btn btn-outline-light rounded-pill px-5 py-3">Return to Home</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

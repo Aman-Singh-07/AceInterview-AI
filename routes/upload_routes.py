@@ -1,8 +1,7 @@
 import os
 from flask import Blueprint, render_template, request, jsonify, current_app
 from utils.file_validator import validate_file, generate_secure_filename
-from agents.resume_agent import analyze_resume
-from agents.resume_formatter import parse_granite_json
+from services.resume_service import run_dashboard_analysis
 from utils.session_manager import (
     save_resume_analysis,
     is_resume_already_analyzed,
@@ -11,6 +10,7 @@ from utils.session_manager import (
 
 # Create Blueprint
 upload_bp = Blueprint('upload', __name__)
+from extensions import limiter
 
 
 @upload_bp.route('/upload', methods=['GET'])
@@ -20,6 +20,7 @@ def render_upload_page():
 
 
 @upload_bp.route('/api/upload', methods=['POST'])
+@limiter.limit("5 per minute")
 def handle_upload():
     """Handles the AJAX file upload securely."""
     if 'resume' not in request.files:
@@ -61,21 +62,6 @@ def handle_upload():
 import threading
 from utils.job_manager import JobManager
 
-def run_dashboard_analysis(app, filepath, role, job_id, filename):
-    with app.app_context():
-        JobManager.update_job(job_id, 'running')
-        try:
-            analysis_result = analyze_resume(filepath, role)
-            if analysis_result['status'] == 'error':
-                JobManager.update_job(job_id, 'failed', error=analysis_result['message'])
-            else:
-                raw_ai_text = analysis_result['data']['raw_markdown']
-                formatted_data = parse_granite_json(raw_ai_text)
-                formatted_data['target_role'] = role
-                JobManager.update_job(job_id, 'completed', data=formatted_data, filename=filename, role=role)
-        except Exception as e:
-            JobManager.update_job(job_id, 'failed', error=str(e))
-
 @upload_bp.route('/dashboard', methods=['GET'])
 def render_dashboard():
     filename = request.args.get('filename')
@@ -100,6 +86,7 @@ def render_dashboard():
     return render_template('dashboard.html', data=None, filename=filename, role=role)
 
 @upload_bp.route('/api/dashboard/start', methods=['POST'])
+@limiter.limit("5 per minute")
 def api_dashboard_start():
     data = request.json
     filename = data.get('filename')
