@@ -44,12 +44,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 document.getElementById("coding-workspace").classList.add("d-flex");
                 startTimer(20 * 60); // 20 mins
             } else {
-                alert("Error: " + data.message);
+                window.showToast("Error: " + data.message);
                 generateBtn.innerHTML = 'Generate Personal Challenge';
                 generateBtn.disabled = false;
             }
         } catch (err) {
-            alert("Network error.");
+            window.showToast("Network error generating challenge. Please try again.");
             generateBtn.disabled = false;
         }
     });
@@ -58,7 +58,7 @@ document.addEventListener("DOMContentLoaded", () => {
     submitBtn.addEventListener("click", async () => {
         const code = codeEditor.value.trim();
         if (!code) {
-            alert("Please write some code before submitting!");
+            window.showToast("Please write some code before submitting!", "danger");
             return;
         }
 
@@ -79,12 +79,12 @@ document.addEventListener("DOMContentLoaded", () => {
             if (data.status === 'success') {
                 window.location.href = data.redirect;
             } else {
-                alert("Error: " + data.message);
+                window.showToast("Error: " + data.message);
                 submitBtn.innerHTML = 'Submit to IBM BOB';
                 submitBtn.disabled = false;
             }
         } catch (err) {
-            alert("Network error.");
+            window.showToast("Network error submitting code. Please try again.");
             submitBtn.disabled = false;
         }
     });
@@ -123,7 +123,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (--timer < 0) {
                 clearInterval(intervalId);
                 display.textContent = "00:00";
-                alert("Time is up! Auto-submitting your code...");
+                window.showToast("Time is up! Auto-submitting your code...", "primary");
                 submitBtn.click();
             }
         }, 1000);
