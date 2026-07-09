@@ -39,8 +39,7 @@
 
 Experience the full capabilities of AceInterview AI live!
 
-[![Live Demo](https://img.shields.io/badge/Live_Demo-Visit_App-0F62FE?style=for-the-badge&logo=render&logoColor=white)]([https://aceinterview-ai.onrender.com](https://aceinterview-ai-26i2.onrender.com))
-
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Visit_App-0F62FE?style=for-the-badge&logo=render&logoColor=white)](https://aceinterview-ai-26i2.onrender.com)
 ---
 
 ## 📸 Screenshots
