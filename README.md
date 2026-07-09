@@ -37,24 +37,22 @@
 
 ## 🌐 Live Demo
 
-> 🚀 **Coming Soon** — Deployment link will be added here after hosting on Render/Railway.
+Experience the full capabilities of AceInterview AI live!
 
-<!-- Uncomment and update after deployment:
-[![Live Demo](https://img.shields.io/badge/Live_Demo-Visit_App-0F62FE?style=for-the-badge)](https://your-app.onrender.com)
--->
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Visit_App-0F62FE?style=for-the-badge&logo=render&logoColor=white)]([https://aceinterview-ai.onrender.com](https://aceinterview-ai-26i2.onrender.com))
 
 ---
 
 ## 📸 Screenshots
 
-> **Note:** Replace these placeholders with actual screenshots of your deployed application.
-
 | Landing Page | Resume Dashboard | Live Interview |
 |:---:|:---:|:---:|
+| <img src="docs/images/landing.png" width="300" alt="Landing Page"> | <img src="docs/images/dashboard.png" width="300" alt="Resume Dashboard"> | <img src="docs/images/interview.png" width="300" alt="Live AI Interview"> |
 | *Homepage with hero section* | *ATS score & skill analysis* | *Real-time AI interview chat* |
 
 | Coding Challenge | Code Review | Career Roadmap |
 |:---:|:---:|:---:|
+| <img src="docs/images/coding.png" width="300" alt="Coding Workspace"> | <img src="docs/images/review.png" width="300" alt="IBM BOB Code Review"> | <img src="docs/images/roadmap.png" width="300" alt="Career Roadmap"> |
 | *Timed coding workspace* | *IBM BOB detailed review* | *90-day personalized plan* |
 
 ---
