@@ -42,7 +42,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 document.getElementById("coding-setup").classList.add("d-none");
                 document.getElementById("coding-workspace").classList.remove("d-none");
                 document.getElementById("coding-workspace").classList.add("d-flex");
-                startTimer(20 * 60); // 20 mins
+                
+                let parsedMins = parseInt(data.data.expected_time);
+                if (isNaN(parsedMins) || parsedMins <= 0) {
+                    parsedMins = 20;
+                }
+                startTimer(parsedMins * 60);
             } else {
                 window.showToast("Error: " + data.message);
                 generateBtn.innerHTML = 'Generate Personal Challenge';
