@@ -38,7 +38,9 @@
 ## 🌐 Live Demo
 
 Experience the full capabilities of AceInterview AI live!
+
 <img width="540" height="540" alt="aceinterview_qr" src="https://github.com/user-attachments/assets/f9135534-a517-4d9e-a3b7-8e2607bae191" />
+
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Visit_App-0F62FE?style=for-the-badge&logo=render&logoColor=white)](https://aceinterview-ai-26i2.onrender.com)
 ---
