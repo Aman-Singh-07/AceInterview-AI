@@ -246,6 +246,7 @@ def get_skills_summary():
     return skills, missing
 
 
+import secrets
 import time
 
 def check_session_expiration():
@@ -271,6 +272,7 @@ def clear_pipeline_state():
         'target_role', 'ats_score', 'interview_score', 'technical_skills',
         'missing_skills', 'strengths', 'candidate_summary', 'improvements',
         'recommended_topics', 'suggestions', 'analyzed_filename', 'analyzed_role',
+        'uploaded_filename', 'uploaded_role', 'active_job_id', 'job_owner_token',
         'interview_questions', 'current_q_index', 'interview_results',
         'active_problem', 'last_review', 'last_code', 'coding_score',
         'overall_readiness', 'pipeline_start_time'
@@ -281,3 +283,39 @@ def clear_pipeline_state():
     # Initialize a new pipeline start time
     session['pipeline_start_time'] = time.time()
     session.modified = True
+
+
+def register_uploaded_resume(filename, target_role):
+    """Binds a validated uploaded resume filename and job owner token to the active session."""
+    session['uploaded_filename'] = filename
+    session['uploaded_role'] = target_role
+    session.pop('active_job_id', None)
+    if not session.get('job_owner_token'):
+        session['job_owner_token'] = secrets.token_hex(16)
+    session.modified = True
+
+
+def owns_resume_file(filename):
+    """True when the current session uploaded the given resume filename."""
+    return bool(filename and session.get('uploaded_filename') == filename)
+
+
+def get_or_create_job_owner_token():
+    """Returns a per-session secret token used to bind background jobs to this session."""
+    token = session.get('job_owner_token')
+    if not token:
+        token = secrets.token_hex(16)
+        session['job_owner_token'] = token
+        session.modified = True
+    return token
+
+
+def register_active_job(job_id):
+    """Binds the active background dashboard analysis job ID to the current session."""
+    session['active_job_id'] = job_id
+    session.modified = True
+
+
+def owns_job(job_id):
+    """True when the given job_id is the active job initiated by the current session."""
+    return bool(job_id and session.get('active_job_id') == job_id)

@@ -1,11 +1,28 @@
 import os
+import re
 import json
 import uuid
 import time
 import glob
 from flask import current_app
 
+_UUID_V4_RE = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')
+
+
 class JobManager:
+    @staticmethod
+    def is_valid_job_id(job_id):
+        """Validates that job_id is a strict canonical lowercase UUIDv4 string."""
+        if not isinstance(job_id, str):
+            return False
+        if not _UUID_V4_RE.match(job_id):
+            return False
+        try:
+            parsed = uuid.UUID(job_id, version=4)
+            return str(parsed) == job_id
+        except ValueError:
+            return False
+
     @staticmethod
     def _get_jobs_dir():
         jobs_dir = os.path.join(current_app.config['UPLOAD_FOLDER'], 'jobs')
@@ -14,17 +31,34 @@ class JobManager:
 
     @staticmethod
     def _get_job_file(job_id):
-        return os.path.join(JobManager._get_jobs_dir(), f"{job_id}.json")
+        if not JobManager.is_valid_job_id(job_id):
+            return None
+        jobs_dir = JobManager._get_jobs_dir()
+        jobs_real = os.path.realpath(jobs_dir)
+        candidate = os.path.join(jobs_dir, f"{job_id}.json")
+        if os.path.islink(candidate):
+            return None
+        candidate_real = os.path.realpath(candidate)
+        try:
+            if os.path.commonpath([jobs_real, candidate_real]) != jobs_real:
+                return None
+        except ValueError:
+            return None
+        if os.path.dirname(candidate_real) != jobs_real:
+            return None
+        return candidate_real
 
     @classmethod
-    def create_job(cls):
+    def create_job(cls, **initial_fields):
         """Creates a new job and returns the job_id."""
         job_id = str(uuid.uuid4())
         job_data = {
             'status': 'queued',
-            'created_at': time.time()
+            'created_at': time.time(),
+            **initial_fields,
         }
-        with open(cls._get_job_file(job_id), 'w') as f:
+        job_file = cls._get_job_file(job_id)
+        with open(job_file, 'w') as f:
             json.dump(job_data, f)
             
         # Run cleanup whenever a new job is created
@@ -35,7 +69,7 @@ class JobManager:
     def update_job(cls, job_id, status, **kwargs):
         """Updates the status and any additional fields of a job."""
         job_file = cls._get_job_file(job_id)
-        if not os.path.exists(job_file):
+        if not job_file or not os.path.exists(job_file):
             return
             
         with open(job_file, 'r') as f:
@@ -58,7 +92,7 @@ class JobManager:
         timeout_seconds (default 5 mins), it marks it as failed.
         """
         job_file = cls._get_job_file(job_id)
-        if not os.path.exists(job_file):
+        if not job_file or not os.path.exists(job_file):
             return None
             
         with open(job_file, 'r') as f:
@@ -85,7 +119,7 @@ class JobManager:
         
         for filepath in glob.glob(os.path.join(jobs_dir, "*.json")):
             try:
-                if os.path.isfile(filepath):
+                if os.path.isfile(filepath) and not os.path.islink(filepath):
                     file_mtime = os.path.getmtime(filepath)
                     if now - file_mtime > max_age_seconds:
                         os.remove(filepath)

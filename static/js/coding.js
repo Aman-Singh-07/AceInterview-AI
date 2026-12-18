@@ -15,10 +15,16 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
+    function setButtonLoading(btn, label) {
+        const spinner = document.createElement("span");
+        spinner.className = "spinner-border spinner-border-sm";
+        btn.replaceChildren(spinner, document.createTextNode(" " + label));
+    }
+
     // Generate Problem
     setupForm.addEventListener("submit", async (e) => {
         e.preventDefault();
-        generateBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Generating...';
+        setButtonLoading(generateBtn, "Generating...");
         generateBtn.disabled = true;
 
         const payload = {
@@ -50,7 +56,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 startTimer(parsedMins * 60);
             } else {
                 window.showToast("Error: " + data.message);
-                generateBtn.innerHTML = 'Generate Personal Challenge';
+                generateBtn.textContent = 'Generate Personal Challenge';
                 generateBtn.disabled = false;
             }
         } catch (err) {
@@ -67,7 +73,7 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         }
 
-        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> IBM BOB Reviewing...';
+        setButtonLoading(submitBtn, "IBM BOB Reviewing...");
         submitBtn.disabled = true;
 
         try {
@@ -85,7 +91,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 window.location.href = data.redirect;
             } else {
                 window.showToast("Error: " + data.message);
-                submitBtn.innerHTML = 'Submit to IBM BOB';
+                submitBtn.textContent = 'Submit to IBM BOB';
                 submitBtn.disabled = false;
             }
         } catch (err) {
@@ -93,12 +99,6 @@ document.addEventListener("DOMContentLoaded", () => {
             submitBtn.disabled = false;
         }
     });
-
-    function escapeHTML(str) {
-        return String(str).replace(/[&<>"']/g, function(m) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m];
-        });
-    }
 
     function populateWorkspace(prob) {
         document.getElementById("problem-title").textContent = prob.title;
@@ -108,11 +108,22 @@ document.addEventListener("DOMContentLoaded", () => {
         
         document.getElementById("prob-examples").textContent = prob.examples.join('\n\n');
         
-        const constraintHtml = prob.constraints.map(c => `<li>${escapeHTML(c)}</li>`).join('');
-        document.getElementById("prob-constraints").innerHTML = constraintHtml;
-        
-        const hintsHtml = prob.hints.map(h => `<p class="mb-1">- ${escapeHTML(h)}</p>`).join('');
-        document.getElementById("prob-hints").innerHTML = hintsHtml;
+        const constraintsList = document.getElementById("prob-constraints");
+        constraintsList.replaceChildren();
+        prob.constraints.forEach(c => {
+            const li = document.createElement("li");
+            li.textContent = String(c);
+            constraintsList.appendChild(li);
+        });
+
+        const hintsContainer = document.getElementById("prob-hints");
+        hintsContainer.replaceChildren();
+        prob.hints.forEach(h => {
+            const p = document.createElement("p");
+            p.className = "mb-1";
+            p.textContent = "- " + String(h);
+            hintsContainer.appendChild(p);
+        });
     }
 
     function startTimer(duration) {

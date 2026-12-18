@@ -1,15 +1,17 @@
 import io
 import json
 
+
 def test_render_upload_page(client):
     response = client.get('/upload')
     assert response.status_code == 200
     assert b'Upload Resume' in response.data
 
-def test_api_upload_success(client):
+
+def test_api_upload_success(client, synthetic_pdf_bytes):
     data = {
         'role': 'Frontend Developer',
-        'resume': (io.BytesIO(b"fake pdf content"), 'test.pdf')
+        'resume': (io.BytesIO(synthetic_pdf_bytes), 'test.pdf')
     }
     response = client.post(
         '/api/upload',
@@ -20,6 +22,9 @@ def test_api_upload_success(client):
     json_data = response.get_json()
     assert json_data['status'] == 'success'
     assert json_data['role'] == 'Frontend Developer'
+    assert json_data['filename'].startswith('resume_test_')
+    assert json_data['filename'].endswith('.pdf')
+
 
 def test_api_upload_no_file(client):
     response = client.post(
@@ -30,18 +35,34 @@ def test_api_upload_no_file(client):
     assert response.status_code == 400
     assert response.get_json()['status'] == 'error'
 
-def test_api_dashboard_start(client, mock_granite_ai):
-    # Mocking granite isn't directly tested here because dashboard uses threading,
-    # but we can test the start endpoint creates a job.
-    with client.session_transaction() as sess:
-        sess['target_role'] = 'Software Engineer'
-        
-    data = {'filename': 'test.pdf', 'role': 'Frontend Developer'}
-    # First need a file on disk or mock os.path.exists
-    import os
-    from unittest.mock import patch
-    
-    with patch('os.path.exists', return_value=True):
-        response = client.post('/api/dashboard/start', json=data)
-        assert response.status_code == 200
-        assert 'job_id' in response.get_json()
+
+def test_api_dashboard_start(client, mock_granite_ai, synthetic_pdf_bytes):
+    mock_granite_ai.return_value = (json.dumps({
+        "candidate_summary": "Solid developer",
+        "ats_score": 82,
+        "interview_score": 78,
+        "technical_skills": ["Python"],
+        "missing_skills": ["Docker"],
+        "strengths": ["APIs"],
+        "improvements": ["Testing"],
+        "recommended_topics": ["System Design"],
+        "suggestions": ["Add metrics"]
+    }), None)
+
+    upload_res = client.post(
+        '/api/upload',
+        data={
+            'role': 'Frontend Developer',
+            'resume': (io.BytesIO(synthetic_pdf_bytes), 'test.pdf')
+        },
+        content_type='multipart/form-data'
+    )
+    assert upload_res.status_code == 200
+    filename = upload_res.get_json()['filename']
+
+    response = client.post(
+        '/api/dashboard/start',
+        json={'filename': filename, 'role': 'Frontend Developer'}
+    )
+    assert response.status_code == 200
+    assert 'job_id' in response.get_json()
