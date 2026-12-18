@@ -10,10 +10,16 @@ document.addEventListener("DOMContentLoaded", () => {
     
     let totalQuestions = 0;
 
+    function setButtonLoading(btn, label) {
+        const spinner = document.createElement("span");
+        spinner.className = "spinner-border spinner-border-sm";
+        btn.replaceChildren(spinner, document.createTextNode(" " + label));
+    }
+
     // 1. Start Interview
     setupForm.addEventListener("submit", async (e) => {
         e.preventDefault();
-        startBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Preparing AI...';
+        setButtonLoading(startBtn, "Preparing AI...");
         startBtn.disabled = true;
 
         const payload = {
@@ -43,12 +49,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 updateProgress(1);
             } else {
                 window.showToast("Error: " + data.message);
-                startBtn.innerHTML = 'Start AI Interview';
+                startBtn.textContent = 'Start AI Interview';
                 startBtn.disabled = false;
             }
         } catch (err) {
             window.showToast("Network error starting interview. Please try again.");
-            startBtn.innerHTML = 'Start AI Interview';
+            startBtn.textContent = 'Start AI Interview';
             startBtn.disabled = false;
         }
     });
@@ -108,22 +114,13 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     // --- UI Helper Functions ---
-    function escapeHTML(str) {
-        return String(str).replace(/[&<>"']/g, function(m) {
-            return {
-                '&': '&amp;',
-                '<': '&lt;',
-                '>': '&gt;',
-                '"': '&quot;',
-                "'": '&#039;'
-            }[m];
-        });
-    }
-
     function appendAIMessage(text) {
         const div = document.createElement("div");
         div.className = "chat-bubble ai-msg shadow-sm";
-        div.innerHTML = `<i class="bi bi-robot text-ibm-blue me-2"></i> ${escapeHTML(text)}`;
+        const icon = document.createElement("i");
+        icon.className = "bi bi-robot text-ibm-blue me-2";
+        div.appendChild(icon);
+        div.appendChild(document.createTextNode(" " + String(text)));
         chatHistory.appendChild(div);
         scrollToBottom();
     }
@@ -131,7 +128,7 @@ document.addEventListener("DOMContentLoaded", () => {
     function appendUserMessage(text) {
         const div = document.createElement("div");
         div.className = "chat-bubble user-msg shadow-sm";
-        div.textContent = text;
+        div.textContent = String(text);
         chatHistory.appendChild(div);
         scrollToBottom();
     }
@@ -139,32 +136,92 @@ document.addEventListener("DOMContentLoaded", () => {
     function appendFeedbackCard(feedback) {
         const safeStrengths = Array.isArray(feedback.strengths) ? feedback.strengths : [String(feedback.strengths || "Good effort.")];
         const safeWeaknesses = Array.isArray(feedback.weaknesses) ? feedback.weaknesses : [String(feedback.weaknesses || "Keep practicing.")];
-        
-        let strengthsHtml = safeStrengths.map(s => `<li class="text-success"><i class="bi bi-check2"></i> ${escapeHTML(s)}</li>`).join("");
-        let weaknessesHtml = safeWeaknesses.map(w => `<li class="text-warning"><i class="bi bi-exclamation-triangle"></i> ${escapeHTML(w)}</li>`).join("");
-        
+
         const div = document.createElement("div");
         div.className = "chat-bubble ai-msg w-100 shadow-sm border-secondary";
-        div.innerHTML = `
-            <div class="d-flex justify-content-between align-items-center mb-2 border-bottom border-secondary pb-2">
-                <span class="fw-bold font-poppins"><i class="bi bi-graph-up-arrow text-ibm-blue"></i> AI Evaluation</span>
-                <span class="badge bg-surface border border-secondary fs-6">Score: <span class="text-ibm-blue">${feedback.score}/10</span></span>
-            </div>
-            <div class="row font-inter mt-3">
-                <div class="col-md-6 mb-3">
-                    <strong class="text-light">Strengths:</strong>
-                    <ul class="list-unstyled mb-0 mt-1">${strengthsHtml}</ul>
-                </div>
-                <div class="col-md-6 mb-3">
-                    <strong class="text-light">Areas to Improve:</strong>
-                    <ul class="list-unstyled mb-0 mt-1">${weaknessesHtml}</ul>
-                </div>
-                <div class="col-12 mt-2 pt-2 border-top border-secondary">
-                    <strong class="text-info"><i class="bi bi-lightbulb"></i> Pro Tip:</strong> 
-                    <span class="text-secondary">${escapeHTML(feedback.interview_tip)}</span>
-                </div>
-            </div>
-        `;
+
+        const header = document.createElement("div");
+        header.className = "d-flex justify-content-between align-items-center mb-2 border-bottom border-secondary pb-2";
+
+        const headerTitle = document.createElement("span");
+        headerTitle.className = "fw-bold font-poppins";
+        const headerIcon = document.createElement("i");
+        headerIcon.className = "bi bi-graph-up-arrow text-ibm-blue";
+        headerTitle.appendChild(headerIcon);
+        headerTitle.appendChild(document.createTextNode(" AI Evaluation"));
+
+        const scoreBadge = document.createElement("span");
+        scoreBadge.className = "badge bg-surface border border-secondary fs-6";
+        scoreBadge.appendChild(document.createTextNode("Score: "));
+        const scoreVal = document.createElement("span");
+        scoreVal.className = "text-ibm-blue";
+        scoreVal.textContent = `${feedback.score}/10`;
+        scoreBadge.appendChild(scoreVal);
+
+        header.appendChild(headerTitle);
+        header.appendChild(scoreBadge);
+
+        const row = document.createElement("div");
+        row.className = "row font-inter mt-3";
+
+        const colStrengths = document.createElement("div");
+        colStrengths.className = "col-md-6 mb-3";
+        const strengthsLabel = document.createElement("strong");
+        strengthsLabel.className = "text-light";
+        strengthsLabel.textContent = "Strengths:";
+        const strengthsList = document.createElement("ul");
+        strengthsList.className = "list-unstyled mb-0 mt-1";
+        safeStrengths.forEach(s => {
+            const li = document.createElement("li");
+            li.className = "text-success";
+            const check = document.createElement("i");
+            check.className = "bi bi-check2";
+            li.appendChild(check);
+            li.appendChild(document.createTextNode(" " + String(s)));
+            strengthsList.appendChild(li);
+        });
+        colStrengths.appendChild(strengthsLabel);
+        colStrengths.appendChild(strengthsList);
+
+        const colWeaknesses = document.createElement("div");
+        colWeaknesses.className = "col-md-6 mb-3";
+        const weaknessesLabel = document.createElement("strong");
+        weaknessesLabel.className = "text-light";
+        weaknessesLabel.textContent = "Areas to Improve:";
+        const weaknessesList = document.createElement("ul");
+        weaknessesList.className = "list-unstyled mb-0 mt-1";
+        safeWeaknesses.forEach(w => {
+            const li = document.createElement("li");
+            li.className = "text-warning";
+            const warn = document.createElement("i");
+            warn.className = "bi bi-exclamation-triangle";
+            li.appendChild(warn);
+            li.appendChild(document.createTextNode(" " + String(w)));
+            weaknessesList.appendChild(li);
+        });
+        colWeaknesses.appendChild(weaknessesLabel);
+        colWeaknesses.appendChild(weaknessesList);
+
+        const colTip = document.createElement("div");
+        colTip.className = "col-12 mt-2 pt-2 border-top border-secondary";
+        const tipLabel = document.createElement("strong");
+        tipLabel.className = "text-info";
+        const tipIcon = document.createElement("i");
+        tipIcon.className = "bi bi-lightbulb";
+        tipLabel.appendChild(tipIcon);
+        tipLabel.appendChild(document.createTextNode(" Pro Tip:"));
+        const tipSpan = document.createElement("span");
+        tipSpan.className = "text-secondary";
+        tipSpan.textContent = " " + String(feedback.interview_tip || "");
+        colTip.appendChild(tipLabel);
+        colTip.appendChild(tipSpan);
+
+        row.appendChild(colStrengths);
+        row.appendChild(colWeaknesses);
+        row.appendChild(colTip);
+
+        div.appendChild(header);
+        div.appendChild(row);
         chatHistory.appendChild(div);
         scrollToBottom();
     }
@@ -174,7 +231,11 @@ document.addEventListener("DOMContentLoaded", () => {
         const div = document.createElement("div");
         div.id = id;
         div.className = "chat-bubble ai-msg shadow-sm";
-        div.innerHTML = `<div class="typing-dot"></div> <div class="typing-dot mx-1"></div> <div class="typing-dot"></div>`;
+        ["typing-dot", "typing-dot mx-1", "typing-dot"].forEach(cls => {
+            const dot = document.createElement("div");
+            dot.className = cls;
+            div.appendChild(dot);
+        });
         chatHistory.appendChild(div);
         scrollToBottom();
         return id;

@@ -66,15 +66,20 @@ def api_generate_roadmap():
 @limiter.limit("5 per minute")
 def api_coach_chat():
     """Handles the interactive Q&A feature."""
-    data = request.json
-    if not data:
-        return jsonify({"status": "error", "message": "Invalid or missing JSON body"}), 400
-    user_message = str(data.get('message', ''))[:2000]
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"status": "error", "message": "Invalid or missing JSON object"}), 400
+
+    user_message = data.get('message')
+    if not isinstance(user_message, str) or not user_message.strip():
+        return jsonify({"status": "error", "message": "Message must be a non-empty string."}), 400
+    if len(user_message) > 2000:
+        return jsonify({"status": "error", "message": "Message exceeds 2000 characters."}), 400
 
     profile = get_candidate_profile()
     readiness = get_overall_readiness()
 
-    reply = chat_with_coach(profile['target_role'], readiness, user_message)
+    reply = chat_with_coach(profile['target_role'], readiness, user_message.strip())
     return jsonify({"status": "success", "reply": reply})
 
 

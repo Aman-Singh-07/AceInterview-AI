@@ -12,11 +12,16 @@ document.addEventListener("DOMContentLoaded", async () => {
             document.getElementById('rm-readiness').textContent = data.overall_readiness;
             document.getElementById('rm-motivation').textContent = `"${data.motivation}"`;
             
-            // Populate Skills Badges
+            // Populate Skills Badges safely via textContent
             const safeSkills = Array.isArray(data.priority_skills) ? data.priority_skills : [String(data.priority_skills || "General programming")];
-            document.getElementById('rm-skills').innerHTML = safeSkills.map(
-                skill => `<span class="badge border border-warning text-warning p-2 fs-6">${skill}</span>`
-            ).join('');
+            const skillsContainer = document.getElementById('rm-skills');
+            skillsContainer.replaceChildren();
+            safeSkills.forEach(skill => {
+                const badge = document.createElement('span');
+                badge.className = 'badge border border-warning text-warning p-2 fs-6';
+                badge.textContent = String(skill);
+                skillsContainer.appendChild(badge);
+            });
             
             // Populate Lists
             populateList('rm-30-day', data.day_30_plan, 'bi-check2-circle text-danger');
@@ -40,28 +45,50 @@ document.addEventListener("DOMContentLoaded", async () => {
         console.error("Failed to load roadmap:", err);
         const overlay = document.getElementById('loading-overlay');
         if (overlay) {
-            overlay.innerHTML = `
-                <div class="text-center text-light">
-                    <i class="bi bi-exclamation-triangle text-danger" style="font-size: 3rem;"></i>
-                    <h4 class="mt-3 font-poppins">Failed to load roadmap</h4>
-                    <p class="text-secondary font-inter">An error occurred while generating your plan.</p>
-                    <button class="btn btn-outline-light rounded-pill px-4 mt-3" onclick="window.location.reload()">Retry</button>
-                </div>
-            `;
+            const box = document.createElement('div');
+            box.className = 'text-center text-light';
+
+            const icon = document.createElement('i');
+            icon.className = 'bi bi-exclamation-triangle text-danger';
+            icon.style.fontSize = '3rem';
+
+            const title = document.createElement('h4');
+            title.className = 'mt-3 font-poppins';
+            title.textContent = 'Failed to load roadmap';
+
+            const msg = document.createElement('p');
+            msg.className = 'text-secondary font-inter';
+            msg.textContent = 'An error occurred while generating your plan.';
+
+            const retryBtn = document.createElement('button');
+            retryBtn.type = 'button';
+            retryBtn.id = 'roadmap-retry-btn';
+            retryBtn.className = 'btn btn-outline-light rounded-pill px-4 mt-3';
+            retryBtn.textContent = 'Retry';
+            retryBtn.addEventListener('click', () => window.location.reload());
+
+            box.appendChild(icon);
+            box.appendChild(title);
+            box.appendChild(msg);
+            box.appendChild(retryBtn);
+            overlay.replaceChildren(box);
         }
     }
 
-    function escapeHTML(str) {
-        return String(str).replace(/[&<>"']/g, function(m) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m];
-        });
-    }
-
-    // Helper to render lists
+    // Helper to render lists safely without innerHTML
     function populateList(elementId, items, iconClass) {
         const ul = document.getElementById(elementId);
         const safeItems = Array.isArray(items) ? items : [String(items || "Review topics")];
-        ul.innerHTML = safeItems.map(item => `<li class="mb-3"><i class="bi ${iconClass} me-2 fs-5 align-middle"></i> ${escapeHTML(item)}</li>`).join('');
+        ul.replaceChildren();
+        safeItems.forEach(item => {
+            const li = document.createElement('li');
+            li.className = 'mb-3';
+            const icon = document.createElement('i');
+            icon.className = `bi ${iconClass} me-2 fs-5 align-middle`;
+            li.appendChild(icon);
+            li.appendChild(document.createTextNode(' ' + String(item)));
+            ul.appendChild(li);
+        });
     }
 
     // Career Coach Chat Logic
@@ -120,12 +147,18 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (sender === 'user') {
             div.style.backgroundColor = '#0F62FE';
             div.style.color = 'white';
-            div.textContent = text;
+            div.textContent = String(text);
         } else {
             div.style.backgroundColor = '#1E293B';
             div.style.borderLeft = '3px solid #0F62FE';
             div.style.color = '#E2E8F0';
-            div.innerHTML = escapeHTML(text).replace(/\\n/g, '<br>');
+            const lines = String(text).split(/\r?\n/);
+            lines.forEach((line, idx) => {
+                div.appendChild(document.createTextNode(line));
+                if (idx < lines.length - 1) {
+                    div.appendChild(document.createElement('br'));
+                }
+            });
         }
         
         chatHistory.appendChild(div);

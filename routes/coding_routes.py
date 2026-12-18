@@ -19,14 +19,25 @@ def coding_setup():
 @coding_bp.route('/api/coding/generate', methods=['POST'])
 @limiter.limit("5 per minute")
 def api_generate_coding():
-    data = request.json or {}
-    role = str(data.get('role') or session.get('target_role', 'Software Engineer'))[:100]
-    difficulty = str(data.get('difficulty', 'Medium'))
-    if difficulty not in {'Easy', 'Medium', 'Hard'}:
-        difficulty = 'Medium'
+    raw_body = request.get_data()
+    data = request.get_json(silent=True)
+    if (raw_body and data is None) or (data is not None and not isinstance(data, dict)):
+        return jsonify({"status": "error", "message": "Invalid JSON object."}), 400
+    data = data or {}
 
-    # THE FIX: pull the candidate's REAL detected/missing skills from the
-    # resume analysis instead of hardcoded placeholders ("Docker, AWS").
+    raw_role = data.get('role')
+    if raw_role is not None:
+        if not isinstance(raw_role, str) or len(raw_role.strip()) > 100:
+            return jsonify({"status": "error", "message": "Invalid target role."}), 400
+        role = raw_role.strip() or session.get('target_role', 'Software Engineer')
+    else:
+        role = str(session.get('target_role', 'Software Engineer'))[:100]
+
+    difficulty = data.get('difficulty', 'Medium')
+    if not isinstance(difficulty, str) or difficulty not in {'Easy', 'Medium', 'Hard'}:
+        return jsonify({"status": "error", "message": "Invalid difficulty. Must be Easy, Medium, or Hard."}), 400
+
+    # Pull the candidate's REAL detected/missing skills from the resume analysis.
     skills, missing = get_skills_summary()
 
     result = generate_coding_problem(role, skills, missing, difficulty)
@@ -40,10 +51,15 @@ def api_generate_coding():
 @coding_bp.route('/api/coding/submit', methods=['POST'])
 @limiter.limit("5 per minute")
 def api_submit_code():
-    data = request.json
-    if not data:
-        return jsonify({"status": "error", "message": "Invalid or missing JSON body"}), 400
-    code = str(data.get('code', ''))[:10000]
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"status": "error", "message": "Invalid or missing JSON object"}), 400
+
+    code = data.get('code')
+    if not isinstance(code, str) or not code.strip():
+        return jsonify({"status": "error", "message": "Code submission must be a non-empty string."}), 400
+    if len(code) > 10000:
+        return jsonify({"status": "error", "message": "Code submission exceeds 10000 characters."}), 400
 
     problem = session.get('active_problem', {})
     title = problem.get('title', 'Unknown Problem')

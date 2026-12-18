@@ -19,7 +19,7 @@
 
     <div class="container max-w-md mx-auto">
         <div class="text-end mb-4 no-print">
-            <button onclick="window.print()" class="btn btn-primary px-4">Save as PDF / Print</button>
+            <button type="button" id="print-report-btn" class="btn btn-primary px-4">Save as PDF / Print</button>
             <a href="/roadmap" class="btn btn-outline-secondary px-4 ms-2">Back</a>
         </div>
 
@@ -62,5 +62,6 @@
         </div>
     </div>
 
+    <script src="{{ url_for('static', filename='js/report.js') }}"></script>
 </body>
 </html>

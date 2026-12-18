@@ -18,25 +18,40 @@ window.showToast = function(message, type = 'danger') {
         document.body.appendChild(container);
     }
 
-    const toastId = 'toast-' + Date.now();
     const bgClass = type === 'danger' ? 'bg-danger text-white' : 'bg-primary text-white';
-    const icon = type === 'danger' ? 'bi-exclamation-triangle-fill' : 'bi-info-circle-fill';
+    const iconClass = type === 'danger' ? 'bi-exclamation-triangle-fill' : 'bi-info-circle-fill';
 
-    const toastHTML = `
-        <div id="${toastId}" class="toast align-items-center ${bgClass} border-0 shadow" role="alert" aria-live="assertive" aria-atomic="true">
-            <div class="d-flex">
-                <div class="toast-body font-inter">
-                    <i class="bi ${icon} me-2"></i> ${message}
-                </div>
-                <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
-            </div>
-        </div>
-    `;
-    container.insertAdjacentHTML('beforeend', toastHTML);
-    const toastElement = document.getElementById(toastId);
+    const toastElement = document.createElement('div');
+    toastElement.id = 'toast-' + Date.now();
+    toastElement.className = `toast align-items-center ${bgClass} border-0 shadow`;
+    toastElement.setAttribute('role', 'alert');
+    toastElement.setAttribute('aria-live', 'assertive');
+    toastElement.setAttribute('aria-atomic', 'true');
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'd-flex';
+
+    const body = document.createElement('div');
+    body.className = 'toast-body font-inter';
+    const icon = document.createElement('i');
+    icon.className = `bi ${iconClass} me-2`;
+    body.appendChild(icon);
+    body.appendChild(document.createTextNode(String(message)));
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'btn-close btn-close-white me-2 m-auto';
+    closeBtn.setAttribute('data-bs-dismiss', 'toast');
+    closeBtn.setAttribute('aria-label', 'Close');
+
+    wrapper.appendChild(body);
+    wrapper.appendChild(closeBtn);
+    toastElement.appendChild(wrapper);
+    container.appendChild(toastElement);
+
     const bsToast = new bootstrap.Toast(toastElement, { delay: 4000 });
     bsToast.show();
-    
+
     toastElement.addEventListener('hidden.bs.toast', () => {
         toastElement.remove();
     });

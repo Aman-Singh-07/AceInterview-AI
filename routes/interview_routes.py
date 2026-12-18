@@ -20,26 +20,39 @@ def render_interview_page():
 @limiter.limit("5 per minute")
 def start_interview():
     """Initializes the interview session and generates questions."""
-    data = request.json or {}
-    
-    job_role = str(data.get('role') or session.get('target_role', 'Software Engineer'))[:100]
-    
-    interview_type = str(data.get('type', 'Technical'))
-    if interview_type not in {'HR', 'Technical', 'Mixed'}:
-        interview_type = 'Technical'
-        
-    difficulty = str(data.get('difficulty', 'Medium'))
-    if difficulty not in {'Easy', 'Medium', 'Hard'}:
-        difficulty = 'Medium'
-        
-    try:
-        num_questions = int(data.get('num_questions', 5))
-        num_questions = max(1, min(20, num_questions))
-    except (ValueError, TypeError):
-        num_questions = 5
+    raw_body = request.get_data()
+    data = request.get_json(silent=True)
+    if (raw_body and data is None) or (data is not None and not isinstance(data, dict)):
+        return jsonify({"status": "error", "message": "Invalid JSON object."}), 400
+    data = data or {}
 
-    # THE FIX: pull the candidate's REAL detected/missing skills from the
-    # resume analysis instead of hardcoded placeholders ("Python, Java, SQL").
+    raw_role = data.get('role')
+    if raw_role is not None:
+        if not isinstance(raw_role, str) or len(raw_role.strip()) > 100:
+            return jsonify({"status": "error", "message": "Invalid target role."}), 400
+        job_role = raw_role.strip() or session.get('target_role', 'Software Engineer')
+    else:
+        job_role = str(session.get('target_role', 'Software Engineer'))[:100]
+
+    interview_type = data.get('type', 'Technical')
+    if not isinstance(interview_type, str) or interview_type not in {'HR', 'Technical', 'Mixed'}:
+        return jsonify({"status": "error", "message": "Invalid interview type. Must be HR, Technical, or Mixed."}), 400
+
+    difficulty = data.get('difficulty', 'Medium')
+    if not isinstance(difficulty, str) or difficulty not in {'Easy', 'Medium', 'Hard'}:
+        return jsonify({"status": "error", "message": "Invalid difficulty. Must be Easy, Medium, or Hard."}), 400
+
+    raw_count = data.get('num_questions', 5)
+    if isinstance(raw_count, bool):
+        return jsonify({"status": "error", "message": "Invalid num_questions."}), 400
+    try:
+        num_questions = int(raw_count)
+    except (ValueError, TypeError):
+        return jsonify({"status": "error", "message": "num_questions must be an integer."}), 400
+    if not (1 <= num_questions <= 20):
+        return jsonify({"status": "error", "message": "num_questions must be between 1 and 20."}), 400
+
+    # Pull the candidate's REAL detected/missing skills from the resume analysis.
     skills, missing_skills = get_skills_summary()
 
     result = generate_interview_questions(
@@ -47,8 +60,8 @@ def start_interview():
         skills=skills, missing_skills=missing_skills
     )
 
-    if result['status'] == 'error':
-        return jsonify(result), 500
+    if result['status'] == 'error' or not result.get('data') or not isinstance(result['data'], list):
+        return jsonify({"status": "error", "message": result.get('message', 'Failed to generate questions.')}), 500
 
     # Store questions and progress in Flask Session
     session['interview_questions'] = result['data']
@@ -66,10 +79,15 @@ def start_interview():
 @limiter.limit("5 per minute")
 def submit_answer():
     """Evaluates the user's answer and returns the next question."""
-    data = request.json
-    if not data:
-        return jsonify({"status": "error", "message": "Invalid or missing JSON body"}), 400
-    user_answer = data.get('answer', '')
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"status": "error", "message": "Invalid or missing JSON object"}), 400
+
+    user_answer = data.get('answer')
+    if not isinstance(user_answer, str):
+        return jsonify({"status": "error", "message": "Answer must be a string."}), 400
+    if len(user_answer) > 10000:
+        return jsonify({"status": "error", "message": "Answer exceeds maximum length of 10000 characters."}), 400
 
     questions = session.get('interview_questions', [])
     current_index = session.get('current_q_index', 0)
