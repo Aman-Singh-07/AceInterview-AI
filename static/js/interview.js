@@ -9,6 +9,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const sendBtn = document.getElementById("send-btn");
     
     let totalQuestions = 0;
+    let currentQuestionIndex = 0;
+    let isSubmittingAnswer = false;
 
     function setButtonLoading(btn, label) {
         const spinner = document.createElement("span");
@@ -39,16 +41,20 @@ document.addEventListener("DOMContentLoaded", () => {
             });
             const data = await res.json();
             
-            if (data.status === 'success') {
+            if (res.ok && data.status === 'success') {
                 totalQuestions = data.total_questions;
+                currentQuestionIndex = 0;
                 document.getElementById("total-q-num").textContent = totalQuestions;
                 
                 setupSection.classList.add("d-none");
                 chatSection.classList.remove("d-none");
+                if (data.is_fallback) {
+                    appendAIMessage("Note: Using fallback interview questions because AI output could not be parsed cleanly.");
+                }
                 appendAIMessage(data.first_question);
                 updateProgress(1);
             } else {
-                window.showToast("Error: " + data.message);
+                window.showToast("Error: " + (data.message || "Unable to start interview."));
                 startBtn.textContent = 'Start AI Interview';
                 startBtn.disabled = false;
             }
@@ -62,11 +68,11 @@ document.addEventListener("DOMContentLoaded", () => {
     // 2. Submit Answer
     chatForm.addEventListener("submit", async (e) => {
         e.preventDefault();
+        if (isSubmittingAnswer) return;
         const answerText = userAnswerInput.value.trim();
         if (!answerText) return;
 
-        appendUserMessage(answerText);
-        userAnswerInput.value = "";
+        isSubmittingAnswer = true;
         userAnswerInput.disabled = true;
         sendBtn.disabled = true;
 
@@ -79,37 +85,42 @@ document.addEventListener("DOMContentLoaded", () => {
                     'Content-Type': 'application/json',
                     'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
                 },
-                body: JSON.stringify({ answer: answerText })
+                body: JSON.stringify({ answer: answerText, question_index: currentQuestionIndex })
             });
             const data = await res.json();
             
             removeTypingIndicator(typingId);
             
             if (res.ok && data.status === 'success') {
+                appendUserMessage(answerText);
+                userAnswerInput.value = "";
                 appendFeedbackCard(data.feedback);
+                currentQuestionIndex = typeof data.question_index === 'number'
+                    ? data.question_index
+                    : currentQuestionIndex + 1;
                 
                 if (data.is_complete) {
-                    appendAIMessage("Interview Complete! Great job. Redirecting to Coding Challenge...");
-                    
-                    // THIS IS THE CORRECT SPOT! 
-                    window.interviewRedirectTimer = setTimeout(() => window.location.href = "/coding", 4000); 
-                    
+                    updateProgress(totalQuestions + 1);
+                    appendCompletionSummary(data.overall_interview_score, data.interview_status);
                 } else {
                     setTimeout(() => {
                         appendAIMessage(data.next_question);
                         updateProgress(data.current_progress);
-                    }, 1000);
+                    }, 600);
                 }
             } else {
-                appendAIMessage(data.message || "Sorry, I encountered an error evaluating that answer. Please try submitting again.");
+                window.showToast(data.message || "Evaluation failed. Please retry submitting your answer.");
             }
         } catch (err) {
             removeTypingIndicator(typingId);
-            appendAIMessage("Network error. Please try answering again.");
+            window.showToast("Network error. Your answer was preserved so you can retry.");
         } finally {
-            userAnswerInput.disabled = false;
-            sendBtn.disabled = false;
-            userAnswerInput.focus();
+            isSubmittingAnswer = false;
+            if (currentQuestionIndex < totalQuestions) {
+                userAnswerInput.disabled = false;
+                sendBtn.disabled = false;
+                userAnswerInput.focus();
+            }
         }
     });
 
@@ -152,7 +163,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const scoreBadge = document.createElement("span");
         scoreBadge.className = "badge bg-surface border border-secondary fs-6";
-        if (feedback.is_fallback) {
+        if (feedback.is_fallback || feedback.score_is_fallback) {
             scoreBadge.className = "badge bg-warning text-dark fs-6";
             scoreBadge.textContent = "Fallback (Not Scored)";
         } else {
@@ -207,6 +218,20 @@ document.addEventListener("DOMContentLoaded", () => {
         colWeaknesses.appendChild(weaknessesLabel);
         colWeaknesses.appendChild(weaknessesList);
 
+        const colImproved = document.createElement("div");
+        colImproved.className = "col-12 mt-2 pt-2 border-top border-secondary";
+        const improvedLabel = document.createElement("strong");
+        improvedLabel.className = "text-ibm-blue";
+        const improvedIcon = document.createElement("i");
+        improvedIcon.className = "bi bi-stars";
+        improvedLabel.appendChild(improvedIcon);
+        improvedLabel.appendChild(document.createTextNode(" Sample Stronger Answer:"));
+        const improvedSpan = document.createElement("span");
+        improvedSpan.className = "text-light d-block mt-1";
+        improvedSpan.textContent = String(feedback.improved_answer || "");
+        colImproved.appendChild(improvedLabel);
+        colImproved.appendChild(improvedSpan);
+
         const colTip = document.createElement("div");
         colTip.className = "col-12 mt-2 pt-2 border-top border-secondary";
         const tipLabel = document.createElement("strong");
@@ -223,10 +248,54 @@ document.addEventListener("DOMContentLoaded", () => {
 
         row.appendChild(colStrengths);
         row.appendChild(colWeaknesses);
+        row.appendChild(colImproved);
         row.appendChild(colTip);
 
         div.appendChild(header);
         div.appendChild(row);
+        chatHistory.appendChild(div);
+        scrollToBottom();
+    }
+
+    function appendCompletionSummary(overallScore, interviewStatus) {
+        const div = document.createElement("div");
+        div.id = "interview-completion-card";
+        div.className = "chat-bubble ai-msg w-100 shadow-sm border-ibm-blue";
+
+        const title = document.createElement("h5");
+        title.className = "font-poppins fw-bold mb-2";
+        const icon = document.createElement("i");
+        icon.className = "bi bi-check-circle-fill text-success me-2";
+        title.appendChild(icon);
+        title.appendChild(document.createTextNode("Interview Complete"));
+
+        const summary = document.createElement("p");
+        summary.className = "text-secondary mb-3";
+        if (interviewStatus === "fallback" || overallScore === null || overallScore === undefined) {
+            summary.textContent = "Your session finished, but fallback evaluations were excluded from an official score. Review your feedback above before proceeding.";
+        } else {
+            summary.textContent = `Overall Mock Interview Score: ${overallScore}%. Take your time reviewing the feedback and sample answers above before continuing.`;
+        }
+
+        const actions = document.createElement("div");
+        actions.className = "d-flex flex-wrap gap-2";
+
+        const proceedLink = document.createElement("a");
+        proceedLink.id = "proceed-to-coding-btn";
+        proceedLink.href = "/coding";
+        proceedLink.className = "btn btn-ibm-blue rounded-pill px-4";
+        proceedLink.textContent = "Proceed to Coding Challenge";
+
+        const roadmapLink = document.createElement("a");
+        roadmapLink.href = "/roadmap";
+        roadmapLink.className = "btn btn-outline-light rounded-pill px-4";
+        roadmapLink.textContent = "View Career Roadmap";
+
+        actions.appendChild(proceedLink);
+        actions.appendChild(roadmapLink);
+        div.appendChild(title);
+        div.appendChild(summary);
+        div.appendChild(actions);
         chatHistory.appendChild(div);
         scrollToBottom();
     }

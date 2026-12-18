@@ -6,6 +6,7 @@ from utils.session_manager import (
     finalize_interview_score,
     start_interview_session,
     mark_interview_failed,
+    try_session_submission_lock,
 )
 
 interview_bp = Blueprint('interview', __name__)
@@ -85,7 +86,7 @@ def start_interview():
 
 
 @interview_bp.route('/api/interview/answer', methods=['POST'])
-@limiter.limit("5 per minute")
+@limiter.limit("30 per minute; 180 per hour", override_defaults=True)
 def submit_answer():
     """Evaluates the user's answer and returns the next question."""
     data = request.get_json(silent=True)
@@ -98,58 +99,85 @@ def submit_answer():
     if len(user_answer) > 10000:
         return jsonify({"status": "error", "message": "Answer exceeds maximum length of 10000 characters."}), 400
 
-    questions = session.get('interview_questions', [])
-    current_index = session.get('current_q_index', 0)
+    with try_session_submission_lock('interview_answer') as acquired:
+        if not acquired:
+            return jsonify({
+                "status": "error",
+                "message": "An answer evaluation is already in progress. Please wait."
+            }), 409
 
-    if current_index >= len(questions):
-        return jsonify({"status": "error", "message": "Interview already completed."}), 400
+        questions = session.get('interview_questions', [])
+        current_index = session.get('current_q_index', 0)
 
-    current_question = questions[current_index]['question']
+        if not questions or current_index >= len(questions):
+            return jsonify({"status": "error", "message": "Interview already completed."}), 400
 
-    # Evaluate Answer
-    eval_result = evaluate_answer(current_question, user_answer)
+        # Prevent accidental duplicate submissions when question_index is supplied by UI
+        if 'question_index' in data and data.get('question_index') is not None:
+            raw_q_idx = data.get('question_index')
+            if isinstance(raw_q_idx, bool):
+                return jsonify({"status": "error", "message": "Invalid question_index."}), 400
+            try:
+                q_idx = int(raw_q_idx)
+            except (TypeError, ValueError):
+                return jsonify({"status": "error", "message": "Invalid question_index."}), 400
+            if q_idx != current_index:
+                return jsonify({
+                    "status": "error",
+                    "message": "Duplicate or out-of-order submission for this question."
+                }), 409
 
-    if eval_result['status'] == 'error':
-        mark_interview_failed()
+        current_question = questions[current_index]['question']
+
+        # Evaluate Answer — preserve in_progress session state if evaluation fails transiently
+        eval_result = evaluate_answer(current_question, user_answer)
+
+        if eval_result['status'] == 'error':
+            return jsonify({
+                "status": "error",
+                "message": "AI evaluation service is temporarily unavailable. Please retry submitting your answer."
+            }), 503
+
+        feedback = dict(eval_result['data'])
+        is_fallback = bool(eval_result.get('is_fallback', False))
+        is_partial = bool(eval_result.get('is_partial', False))
+        score_is_fallback = bool(eval_result.get('score_is_fallback', False))
+        feedback['is_fallback'] = is_fallback
+        feedback['is_partial'] = is_partial
+        feedback['score_is_fallback'] = score_is_fallback
+        feedback['quality'] = eval_result.get('quality', 'valid')
+
+        # Save results to session
+        results = session.get('interview_results', [])
+        results.append({
+            "question": current_question,
+            "answer": user_answer,
+            "feedback": feedback,
+            "is_fallback": is_fallback,
+            "is_partial": is_partial,
+            "score_is_fallback": score_is_fallback,
+        })
+        session['interview_results'] = results
+
+        # Advance to next question
+        session['current_q_index'] += 1
+        next_index = session['current_q_index']
+
+        is_complete = next_index >= len(questions)
+        next_question = questions[next_index]['question'] if not is_complete else None
+
+        if is_complete:
+            finalize_interview_score(results)
+
         return jsonify({
-            "status": "error",
-            "message": "AI evaluation service is temporarily unavailable. Please retry submitting your answer."
-        }), 503
-
-    feedback = dict(eval_result['data'])
-    is_fallback = bool(eval_result.get('is_fallback', False))
-    is_partial = bool(eval_result.get('is_partial', False))
-    feedback['is_fallback'] = is_fallback
-    feedback['is_partial'] = is_partial
-    feedback['quality'] = eval_result.get('quality', 'valid')
-
-    # Save results to session
-    results = session.get('interview_results', [])
-    results.append({
-        "question": current_question,
-        "answer": user_answer,
-        "feedback": feedback,
-        "is_fallback": is_fallback,
-        "is_partial": is_partial,
-    })
-    session['interview_results'] = results
-
-    # Advance to next question
-    session['current_q_index'] += 1
-    next_index = session['current_q_index']
-
-    is_complete = next_index >= len(questions)
-    next_question = questions[next_index]['question'] if not is_complete else None
-
-    if is_complete:
-        finalize_interview_score(results)
-
-    return jsonify({
-        "status": "success",
-        "feedback": feedback,
-        "next_question": next_question,
-        "is_complete": is_complete,
-        "current_progress": next_index + 1,
-        "is_fallback": is_fallback,
-        "is_partial": is_partial,
-    })
+            "status": "success",
+            "feedback": feedback,
+            "next_question": next_question,
+            "is_complete": is_complete,
+            "current_progress": next_index + 1,
+            "question_index": next_index,
+            "is_fallback": is_fallback,
+            "is_partial": is_partial,
+            "overall_interview_score": session.get('interview_score') if is_complete else None,
+            "interview_status": session.get('interview_status') if is_complete else 'in_progress',
+        })

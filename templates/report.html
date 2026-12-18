@@ -68,12 +68,15 @@
             </div>
             <div class="col-6">
                 <div class="score-box" style="border-color: #0F62FE; background-color: #f4f8ff;">
-                    <p class="mb-1 text-uppercase fw-bold" style="color: #0F62FE;">Overall Readiness</p>
+                    <p class="mb-1 text-uppercase fw-bold" style="color: #0F62FE;">AI-Estimated Readiness</p>
                     {% if data.readiness is not none %}
                     <div class="score-value">{{ data.readiness }}%</div>
                     <small class="text-muted text-capitalize">{{ data.roadmap_status | replace('_', ' ') }}</small>
                     {% else %}
                     <div class="score-value text-secondary fs-4 py-2">{{ 'Outdated (Re-generate Roadmap)' if data.roadmap_stale else ('Fallback Result' if data.roadmap_status == 'fallback' else (data.roadmap_status | replace('_', ' ') | title)) }}</div>
+                    {% endif %}
+                    {% if data.deterministic_aggregate_score is not none %}
+                    <small class="d-block text-muted">Deterministic Stage Average: {{ data.deterministic_aggregate_score }}%</small>
                     {% endif %}
                 </div>
             </div>

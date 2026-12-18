@@ -21,7 +21,7 @@ def test_api_generate_roadmap(client, mock_granite_ai):
     with client.session_transaction() as sess:
         sess['target_role'] = 'Engineer'
         
-    response = client.get('/api/roadmap/generate')
+    response = client.post('/api/roadmap/generate', json={})
     assert response.status_code == 200
     json_data = response.get_json()
     assert json_data['status'] == 'success'

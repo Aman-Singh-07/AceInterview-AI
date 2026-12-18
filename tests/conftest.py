@@ -64,9 +64,14 @@ def app(tmp_path, monkeypatch):
 
     yield app
 
-    # Ensure background worker threads finish before tmp_path cleanup
+    # Ensure request-scoped background worker threads finish before tmp_path cleanup
     for t in threading.enumerate():
-        if t is not threading.main_thread() and not t.daemon and t.is_alive():
+        if (
+            t is not threading.main_thread()
+            and not t.daemon
+            and not t.name.startswith("watsonx-chat")
+            and t.is_alive()
+        ):
             t.join(timeout=2.0)
 
 

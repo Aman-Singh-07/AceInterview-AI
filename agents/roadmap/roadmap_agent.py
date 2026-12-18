@@ -34,6 +34,30 @@ def generate_personalized_roadmap(role: str, ats, interview, coding, missing: st
         fallback_data["overall_readiness"] = 0
 
     result = call_granite_with_fallback(system_prompt, user_prompt, fallback_data, list(fallback_data.keys()))
+    if result.get("status") == "success":
+        import math
+        data = dict(result["data"])
+        missing_fields = set(result.get("missing_fields") or [])
+        raw_r = data.get("overall_readiness")
+        readiness_invalid = "overall_readiness" in missing_fields or isinstance(raw_r, bool) or raw_r is None
+        if not readiness_invalid:
+            try:
+                num_r = float(raw_r)
+                if not math.isfinite(num_r) or num_r < 0 or num_r > 100:
+                    readiness_invalid = True
+                else:
+                    data["overall_readiness"] = int(num_r)
+            except (TypeError, ValueError):
+                readiness_invalid = True
+
+        score_is_fallback = bool(result.get("is_fallback") or readiness_invalid)
+        if readiness_invalid:
+            data["overall_readiness"] = fallback_data["overall_readiness"]
+            if not result.get("is_fallback"):
+                result["is_partial"] = True
+                result["quality"] = "partial"
+        result["score_is_fallback"] = score_is_fallback
+        result["data"] = data
     return result
 
 def chat_with_coach(role: str, readiness, user_message: str) -> str:
