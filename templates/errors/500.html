@@ -4,11 +4,14 @@
 {% block content %}
 <div class="container text-center py-5">
     <div class="row justify-content-center">
-        <div class="col-md-6 mt-5">
+        <div class="col-md-6 mt-4 mt-md-5">
             <h1 class="display-1 fw-bold text-danger">500</h1>
-            <h2 class="mb-4">Internal Server Error</h2>
-            <p class="text-secondary mb-5">Something went wrong on our end. Please try again later.</p>
-            <a href="/" class="btn btn-outline-light rounded-pill px-5 py-3">Return to Home</a>
+            <h2 class="mb-3">Internal Server Error</h2>
+            <p class="text-secondary mb-4">Something went wrong on our end. Please try again or return to the start page.</p>
+            <div class="d-flex flex-wrap justify-content-center gap-3">
+                <a href="/" class="btn btn-outline-light rounded-pill px-4 py-3">Return to Home</a>
+                <a href="/upload" class="btn btn-ibm-blue rounded-pill px-4 py-3">Start Over</a>
+            </div>
         </div>
     </div>
 </div>

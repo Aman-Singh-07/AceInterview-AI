@@ -93,14 +93,24 @@ def handle_upload():
 
 @upload_bp.route('/dashboard', methods=['GET'])
 def render_dashboard():
+    from flask import flash, redirect
     filename = request.args.get('filename')
-    role, role_err = _normalize_role(request.args.get('role'))
+    raw_role = request.args.get('role')
     force_refresh = request.args.get('refresh') == '1'
 
     check_session_expiration()
 
     if not filename:
-        return "Error: No filename provided.", 400
+        session_filename = session.get('analyzed_filename') or session.get('uploaded_filename')
+        if session_filename:
+            filename = session_filename
+            if not raw_role:
+                raw_role = session.get('target_role')
+        else:
+            flash("Please upload and analyze your resume first.", "warning")
+            return redirect('/upload')
+
+    role, role_err = _normalize_role(raw_role)
 
     if role_err:
         return f"Error: {role_err}", 400

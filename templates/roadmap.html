@@ -4,27 +4,34 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/roadmap.css') }}">
 {% endblock %}
 
+{% block workflow_bar %}
+{% set active_stage = 'roadmap' %}
+{% include 'components/workflow_stepper.html' %}
+{% endblock %}
+
 {% block content %}
 <div class="container pb-5">
     
-    <div id="loading-overlay" class="text-center py-5">
-        <div class="spinner-border text-ibm-blue mb-3" style="width: 3rem; height: 3rem;" role="status"></div>
-        <h3 class="font-poppins text-light">IBM Granite is generating your personalized career roadmap...</h3>
+    <div id="loading-overlay" class="text-center py-5" aria-live="polite">
+        <div class="spinner-border text-ibm-blue mb-3" style="width: 3rem; height: 3rem;" role="status">
+            <span class="visually-hidden">Generating personalized career roadmap...</span>
+        </div>
+        <h1 class="h3 font-poppins text-light">IBM Granite is generating your personalized career roadmap...</h1>
         <p class="text-secondary">Analyzing resume, interview, and coding scores.</p>
     </div>
 
     <div id="roadmap-dashboard" class="d-none">
         <div id="roadmap-quality-alert" class="alert alert-warning d-none mb-4" role="alert"></div>
         
-        <div class="row mb-5 align-items-center">
+        <div class="row mb-4 mb-md-5 align-items-center">
             <div class="col-md-8">
-                <h1 class="font-poppins fw-bold text-light mb-2"><i class="bi bi-map-fill text-ibm-blue me-2"></i> Your 90-Day Master Plan</h1>
-                <p class="text-secondary fs-5" id="rm-summary">Loading summary...</p>
+                <h1 class="font-poppins fw-bold text-light mb-2"><i class="bi bi-map-fill text-ibm-blue me-2" aria-hidden="true"></i> Your 90-Day Master Plan</h1>
+                <p class="text-secondary fs-5 mb-0" id="rm-summary">Loading summary...</p>
             </div>
-            <div class="col-md-4 text-end">
+            <div class="col-md-4 text-start text-md-end mt-3 mt-md-0">
                 <div class="card bg-dark-slate border-secondary p-3 text-center shadow">
-                    <h5 class="text-secondary mb-2">AI-Estimated Readiness</h5>
-                    <h1 class="fw-bold text-ibm-blue mb-1"><span id="rm-readiness">0</span>%</h1>
+                    <h2 class="h5 text-secondary mb-2">AI-Estimated Readiness</h2>
+                    <p class="display-6 fw-bold text-ibm-blue mb-1"><span id="rm-readiness">0</span>%</p>
                     <small class="text-secondary">Stage Average: <span id="rm-deterministic" class="text-light">Not yet assessed</span></small>
                 </div>
             </div>
@@ -33,7 +40,7 @@
         <div class="row g-4">
             <div class="col-12">
                 <div class="card bg-surface border-secondary p-4 shadow">
-                    <h4 class="font-poppins text-warning mb-3"><i class="bi bi-lightning-charge-fill"></i> Priority Skills to Master</h4>
+                    <h2 class="h4 font-poppins text-warning mb-3"><i class="bi bi-lightning-charge-fill" aria-hidden="true"></i> Priority Skills to Master</h2>
                     <div class="d-flex flex-wrap gap-2" id="rm-skills">
                         </div>
                 </div>
@@ -41,41 +48,44 @@
 
             <div class="col-md-4">
                 <div class="card bg-dark-slate border-secondary h-100 p-4 shadow timeline-card border-top border-4 border-danger">
-                    <h4 class="font-poppins fw-bold mb-4 text-light">Phase 1: 30 Days</h4>
-                    <ul class="list-unstyled text-secondary" id="rm-30-day"></ul>
+                    <h2 class="h4 font-poppins fw-bold mb-1 text-light">Phase 1: 30 Days</h2>
+                    <p class="small text-danger fw-semibold mb-3"><i class="bi bi-1-circle me-1" aria-hidden="true"></i>Foundation &amp; Core Gaps</p>
+                    <ul class="list-unstyled text-secondary mb-0" id="rm-30-day"></ul>
                 </div>
             </div>
             
             <div class="col-md-4">
                 <div class="card bg-dark-slate border-secondary h-100 p-4 shadow timeline-card border-top border-4 border-warning">
-                    <h4 class="font-poppins fw-bold mb-4 text-light">Phase 2: 60 Days</h4>
-                    <ul class="list-unstyled text-secondary" id="rm-60-day"></ul>
+                    <h2 class="h4 font-poppins fw-bold mb-1 text-light">Phase 2: 60 Days</h2>
+                    <p class="small text-warning fw-semibold mb-3"><i class="bi bi-2-circle me-1" aria-hidden="true"></i>Applied Projects &amp; Practice</p>
+                    <ul class="list-unstyled text-secondary mb-0" id="rm-60-day"></ul>
                 </div>
             </div>
 
             <div class="col-md-4">
                 <div class="card bg-dark-slate border-secondary h-100 p-4 shadow timeline-card border-top border-4 border-success">
-                    <h4 class="font-poppins fw-bold mb-4 text-light">Phase 3: 90 Days</h4>
-                    <ul class="list-unstyled text-secondary" id="rm-90-day"></ul>
+                    <h2 class="h4 font-poppins fw-bold mb-1 text-light">Phase 3: 90 Days</h2>
+                    <p class="small text-success fw-semibold mb-3"><i class="bi bi-3-circle me-1" aria-hidden="true"></i>Mock Mastery &amp; Readiness</p>
+                    <ul class="list-unstyled text-secondary mb-0" id="rm-90-day"></ul>
                 </div>
             </div>
 
             <div class="col-md-6">
                 <div class="card bg-dark-slate border-secondary h-100 p-4 shadow">
-                    <h5 class="font-poppins text-ibm-blue"><i class="bi bi-laptop"></i> Recommended Projects</h5>
-                    <ul class="text-secondary mt-3" id="rm-projects"></ul>
+                    <h2 class="h5 font-poppins text-ibm-blue"><i class="bi bi-laptop" aria-hidden="true"></i> Recommended Projects</h2>
+                    <ul class="text-secondary mt-3 mb-0" id="rm-projects"></ul>
                 </div>
             </div>
 
             <div class="col-md-6">
                 <div class="card bg-dark-slate border-secondary h-100 p-4 shadow">
-                    <h5 class="font-poppins text-ibm-blue"><i class="bi bi-award"></i> Certifications & Resources</h5>
-                    <ul class="text-secondary mt-3" id="rm-certs"></ul>
+                    <h2 class="h5 font-poppins text-ibm-blue"><i class="bi bi-award" aria-hidden="true"></i> Certifications &amp; Resources</h2>
+                    <ul class="text-secondary mt-3 mb-0" id="rm-certs"></ul>
                 </div>
             </div>
             
             <div class="col-12 mt-4 text-center">
-                <p class="fst-italic text-info fs-5" id="rm-motivation"></p>
+                <p class="fst-italic text-info fs-5 mb-0" id="rm-motivation"></p>
             </div>
         </div>
 
@@ -83,21 +93,29 @@
             <div class="col-lg-8">
                 <div class="card bg-dark-slate border-secondary shadow-lg">
                     <div class="card-header border-secondary bg-surface p-3">
-                        <h5 class="mb-0 font-poppins"><i class="bi bi-robot text-ibm-blue me-2"></i> Ask Your AI Career Coach</h5>
+                        <h2 class="h5 mb-0 font-poppins"><i class="bi bi-robot text-ibm-blue me-2" aria-hidden="true"></i> Ask Your AI Career Coach</h2>
                     </div>
-                    <div class="card-body custom-scrollbar" id="coach-chat-history" style="height: 300px; overflow-y: auto;">
-                        <div class="chat-bubble ai-msg mb-3 p-3 rounded" style="background-color: #1E293B; border-left: 3px solid #0F62FE;">
+                    <div class="card-body custom-scrollbar coach-chat-box" id="coach-chat-history" aria-live="polite" aria-relevant="additions">
+                        <div class="chat-bubble ai-msg mb-3 p-3 rounded coach-welcome-msg">
                             Hello! I'm your AI Career Coach. Do you have any questions about your roadmap, interview prep, or project ideas?
                         </div>
                     </div>
                     <div class="card-footer border-secondary bg-surface p-3">
                         <form id="coach-form" class="d-flex gap-2">
+                            <label for="coach-input" class="visually-hidden">Ask your AI Career Coach</label>
                             <input type="text" id="coach-input" class="form-control border-secondary form-dark" placeholder="E.g., How should I prepare for an Amazon interview?" autocomplete="off" required>
-                            <button type="submit" id="coach-send-btn" class="btn btn-ibm-blue px-4" aria-label="Send Message"><i class="bi bi-send"></i></button>
+                            <button type="submit" id="coach-send-btn" class="btn btn-ibm-blue px-4" aria-label="Send Message"><i class="bi bi-send" aria-hidden="true"></i></button>
                         </form>
                     </div>
                 </div>
             </div>
+        </div>
+
+        <div class="text-center mt-5 d-flex justify-content-center gap-3 flex-wrap">
+            <a href="/report" target="_blank" rel="noopener noreferrer" class="btn btn-ibm-blue rounded-pill px-4 py-3">
+                <i class="bi bi-file-earmark-check-fill me-2" aria-hidden="true"></i>View &amp; Print Final Report
+            </a>
+            <a href="/dashboard" class="btn btn-outline-light rounded-pill px-4 py-3">Back to Dashboard</a>
         </div>
 
     </div>

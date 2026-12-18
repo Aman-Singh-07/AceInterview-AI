@@ -321,9 +321,15 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function updateProgress(currentQ) {
-        document.getElementById("current-q-num").textContent = currentQ;
-        const percent = ((currentQ - 1) / totalQuestions) * 100;
-        document.getElementById("interview-progress").style.width = percent + "%";
+        const safeTotal = Math.max(1, Number(totalQuestions) || 1);
+        const displayedQ = Math.min(Math.max(Number(currentQ) || 1, 1), safeTotal);
+        document.getElementById("current-q-num").textContent = displayedQ;
+        const percent = currentQ > safeTotal
+            ? 100
+            : Math.max(0, Math.round(((displayedQ - 1) / safeTotal) * 100));
+        const bar = document.getElementById("interview-progress");
+        bar.style.width = percent + "%";
+        bar.setAttribute("aria-valuenow", String(percent));
     }
 
     function scrollToBottom() {

@@ -12,12 +12,27 @@
 
 /* Chat Bubbles */
 .chat-bubble {
-    max-width: 80%;
+    max-width: 92%;
     margin-bottom: 1.5rem;
     padding: 1rem 1.25rem;
     border-radius: 12px;
     font-family: 'Inter', sans-serif;
     animation: fadeIn 0.3s ease-in-out;
+}
+
+@media (min-width: 576px) {
+    .chat-bubble {
+        max-width: 80%;
+    }
+}
+
+.interview-progress-track {
+    width: 150px;
+    height: 8px;
+}
+
+.interview-chat-card {
+    height: clamp(380px, 62vh, 640px);
 }
 
 .chat-bubble.ai-msg {
@@ -63,11 +78,23 @@
     40% { transform: scale(1); }
 }
 
-/* Hardcoded Fix for Text Box Background on Focus */
-#user-answer, 
+/* Dark Theme Input Styling with Accessible Focus Indicator */
+#user-answer,
 #user-answer:focus {
     background-color: #1E293B !important;
-    color: #ffffff !important;
-    border-color: #0F62FE !important;
-    box-shadow: none !important;
+    color: #F8FAFC !important;
+    border: 1px solid #0F62FE !important;
+}
+
+#user-answer:focus-visible {
+    outline: 2px solid var(--focus-ring, #78A9FF);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 0.2rem rgba(120, 169, 255, 0.25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .chat-bubble,
+    .typing-dot {
+        animation: none !important;
+    }
 }

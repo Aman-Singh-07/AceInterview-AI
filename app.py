@@ -36,13 +36,28 @@ def create_app():
         response.headers['X-Frame-Options'] = 'DENY'
         response.headers['X-XSS-Protection'] = '1; mode=block'
         response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
-        response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net"
+        response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src 'self' data:"
         return response
 
     @app.context_processor
     def utility_processor():
+        from flask import has_request_context, session
         from utils.score_calculator import get_score_color_class, get_readiness_label
-        return dict(get_score_color_class=get_score_color_class, get_readiness_label=get_readiness_label)
+        from utils.session_manager import get_assessment_summary
+
+        pipeline_nav = None
+        if has_request_context():
+            summary = get_assessment_summary()
+            pipeline_nav = {
+                "summary": summary,
+                "resume_filename": session.get("analyzed_filename") or session.get("uploaded_filename"),
+                "has_coding_result": isinstance(session.get("last_review"), dict),
+            }
+        return dict(
+            get_score_color_class=get_score_color_class,
+            get_readiness_label=get_readiness_label,
+            pipeline_nav=pipeline_nav,
+        )
 
     @app.errorhandler(404)
     def page_not_found(e):
