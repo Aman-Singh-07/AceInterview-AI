@@ -85,7 +85,7 @@ document.addEventListener("DOMContentLoaded", () => {
             
             removeTypingIndicator(typingId);
             
-            if (data.status === 'success') {
+            if (res.ok && data.status === 'success') {
                 appendFeedbackCard(data.feedback);
                 
                 if (data.is_complete) {
@@ -101,7 +101,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     }, 1000);
                 }
             } else {
-                appendAIMessage("Sorry, I encountered an error evaluating that. Let's move on.");
+                appendAIMessage(data.message || "Sorry, I encountered an error evaluating that answer. Please try submitting again.");
             }
         } catch (err) {
             removeTypingIndicator(typingId);
@@ -152,11 +152,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const scoreBadge = document.createElement("span");
         scoreBadge.className = "badge bg-surface border border-secondary fs-6";
-        scoreBadge.appendChild(document.createTextNode("Score: "));
-        const scoreVal = document.createElement("span");
-        scoreVal.className = "text-ibm-blue";
-        scoreVal.textContent = `${feedback.score}/10`;
-        scoreBadge.appendChild(scoreVal);
+        if (feedback.is_fallback) {
+            scoreBadge.className = "badge bg-warning text-dark fs-6";
+            scoreBadge.textContent = "Fallback (Not Scored)";
+        } else {
+            scoreBadge.appendChild(document.createTextNode(feedback.is_partial ? "Partial Score: " : "Score: "));
+            const scoreVal = document.createElement("span");
+            scoreVal.className = "text-ibm-blue";
+            scoreVal.textContent = `${feedback.score}/10`;
+            scoreBadge.appendChild(scoreVal);
+        }
 
         header.appendChild(headerTitle);
         header.appendChild(scoreBadge);

@@ -5,11 +5,23 @@ document.addEventListener("DOMContentLoaded", async () => {
         const res = await fetch('/api/roadmap/generate');
         const result = await res.json();
         
-        if (result.status === 'success') {
+        if (res.ok && result.status === 'success') {
             const data = result.data;
+            const alertBox = document.getElementById('roadmap-quality-alert');
+            if (alertBox) {
+                if (result.is_fallback) {
+                    alertBox.className = 'alert alert-warning mb-4';
+                    alertBox.textContent = 'Fallback Roadmap: AI output could not be parsed cleanly, so generic guidance is shown and readiness was not recorded.';
+                } else if (result.is_partial) {
+                    alertBox.className = 'alert alert-info mb-4';
+                    alertBox.textContent = 'Partial AI Roadmap: Some roadmap sections were backfilled with default recommendations.';
+                } else {
+                    alertBox.classList.add('d-none');
+                }
+            }
             
             document.getElementById('rm-summary').textContent = data.summary;
-            document.getElementById('rm-readiness').textContent = data.overall_readiness;
+            document.getElementById('rm-readiness').textContent = result.is_fallback ? 'N/A' : data.overall_readiness;
             document.getElementById('rm-motivation').textContent = `"${data.motivation}"`;
             
             // Populate Skills Badges safely via textContent

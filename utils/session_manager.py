@@ -1,219 +1,360 @@
 """
 Centralized session state management for AceInterview AI.
 
-Flask's session (a signed cookie) is used as the lightweight, database-free
-state store described in docs/Architecture/06_DatabaseDesign.md. Every
-stage of the pipeline (Resume -> Interview -> Coding -> Roadmap -> Report)
-should read and write through THIS module instead of touching
-`session[...]` directly, so the keys stay consistent across the whole app.
-
-THE ORIGINAL FIX: routes/upload_routes.py used to compute the resume
-analysis (ats_score, technical_skills, missing_skills, etc.) and then
-discard it after rendering the dashboard. Every downstream stage
-(interview_routes.py, coding_routes.py, roadmap_routes.py) then fell
-back to hardcoded placeholder values regardless of what the candidate's
-actual resume said. This module is the single place that saves and
-retrieves that shared candidate profile.
-
-THE PHASE-3 FIXES:
-1. save_resume_analysis() previously discarded `improvements`,
-   `recommended_topics`, and `suggestions` -- they were rendered once on
-   the Dashboard page and then dropped, never round-tripped through the
-   session. They're now persisted like every other resume field.
-2. Added get_full_resume_profile() + mark/is_resume_already_analyzed(),
-   so routes/upload_routes.py can serve a cached Dashboard render on a
-   repeat visit instead of re-invoking Granite every single page load
-   (the terminal logs showed the SAME uploaded resume being re-analyzed
-   twice, producing two different, both-broken results -- Granite calls
-   are neither free nor deterministic, so silently repeating them on
-   every refresh is a real bug, not just wasteful).
-3. get_coding_score() / get_overall_readiness() are now the single
-   source of truth for those two fallback values. Previously,
-   roadmap_routes.py computed its own inline fallback for the coding
-   score (85) in one function and /report computed a DIFFERENT inline
-   fallback (0) for the same value in another -- meaning a candidate who
-   skipped the coding module could see two different coding scores
-   depending on which page they viewed first. Same issue existed for
-   overall_readiness (80, duplicated inline in two functions). Both are
-   now computed exactly once, here, and every route reads through these
-   accessors instead of touching session[...] with its own guess.
+Every stage of the pipeline (Resume -> Interview -> Coding -> Roadmap -> Report)
+reads and writes candidate state through THIS module so statuses, legitimate
+zero scores, fallback flags, and downstream invalidation stay consistent across
+all pages.
 """
 
+import secrets
+import time
 from flask import session
 
 DEFAULT_ROLE = "Software Engineer"
-DEFAULT_ATS_SCORE = 75
-DEFAULT_INTERVIEW_SCORE = 80
-DEFAULT_CODING_SCORE = 85
-DEFAULT_READINESS = 80
+
+STATUS_NOT_ATTEMPTED = "not_attempted"
+STATUS_IN_PROGRESS = "in_progress"
+STATUS_COMPLETED = "completed"
+STATUS_FAILED = "failed"
+STATUS_FALLBACK = "fallback"
 
 
-def _safe_int(val, default):
+def _safe_int(val, default=None):
+    """Safely converts numeric values (preserving 0) while rejecting booleans and None."""
+    if val is None or isinstance(val, bool):
+        return default
     try:
-        return int(float(val))
+        parsed = int(float(val))
+        return max(0, min(100, parsed))
     except (TypeError, ValueError):
         return default
 
 
+def invalidate_downstream_roadmap():
+    """
+    Invalidates cached roadmap data and readiness whenever an upstream
+    assessment (Resume, Interview, Coding) starts, updates, or fails.
+    """
+    had_roadmap = any(
+        k in session for k in ('overall_readiness', 'roadmap_data', 'roadmap_cache_key')
+    ) or session.get('roadmap_status') in (STATUS_COMPLETED, STATUS_FALLBACK, STATUS_FAILED)
+
+    for key in (
+        'overall_readiness', 'roadmap_data', 'roadmap_cache_key',
+        'roadmap_is_fallback', 'roadmap_is_partial'
+    ):
+        session.pop(key, None)
+
+    session['roadmap_status'] = STATUS_NOT_ATTEMPTED
+    if had_roadmap:
+        session['roadmap_stale'] = True
+    session.modified = True
+
+
 def save_resume_analysis(formatted_data, target_role, filename=None):
     """
-    Persists the parsed IBM Granite resume analysis to the session.
-
-    Call this immediately after parse_granite_json() in upload_routes.py.
-    Without this call, the Interview/Coding/Roadmap stages have no idea
-    who the candidate is or what their resume actually said.
-
-    `filename`, if provided, is recorded alongside the analysis so
-    is_resume_already_analyzed() can detect a repeat visit for the same
-    (filename, role) pair and let the caller skip a redundant AI call.
+    Persists parsed resume analysis to the session.
+    Distinguishes valid/partial AI output from full fallback defaults and stores
+    the resume-predicted interview baseline separately from actual mock-interview scores.
     """
+    quality = formatted_data.get('quality', 'valid')
+    is_fallback = bool(formatted_data.get('is_fallback', False) or quality == 'fallback')
+    is_partial = bool(formatted_data.get('is_partial', False) or quality == 'partial')
+
     session['target_role'] = target_role
-    session['ats_score'] = _safe_int(formatted_data.get('ats_score'), DEFAULT_ATS_SCORE)
-
-    # Granite's resume analysis includes a *predicted* interview_score.
-    # This acts as a baseline/placeholder and gets overwritten with the
-    # REAL, measured score once the candidate completes the Interview
-    # module (see save_interview_score below).
-    session['interview_score'] = _safe_int(formatted_data.get('interview_score'), DEFAULT_INTERVIEW_SCORE)
-
     session['technical_skills'] = formatted_data.get('technical_skills', [])
     session['missing_skills'] = formatted_data.get('missing_skills', [])
     session['strengths'] = formatted_data.get('strengths', [])
     session['candidate_summary'] = formatted_data.get('candidate_summary', '')
-
-    # THE FIX: these three used to be computed and shown once on the
-    # Dashboard page, then silently dropped -- never saved for reuse.
     session['improvements'] = formatted_data.get('improvements', [])
     session['recommended_topics'] = formatted_data.get('recommended_topics', [])
     session['suggestions'] = formatted_data.get('suggestions', [])
 
-    # Cache key for is_resume_already_analyzed() / get_full_resume_profile().
     session['analyzed_filename'] = filename
     session['analyzed_role'] = target_role
-    
-    # Explicitly mark session as modified to guarantee Flask persists these changes,
-    # especially for nested structures like lists and dicts.
+    session['resume_is_fallback'] = is_fallback
+    session['resume_is_partial'] = is_partial
+    session['resume_missing_fields'] = formatted_data.get('missing_fields', [])
+
+    if is_fallback:
+        session['resume_status'] = STATUS_FALLBACK
+        session['ats_score'] = None
+        session['resume_predicted_interview_score'] = None
+    else:
+        session['resume_status'] = STATUS_COMPLETED
+        session['ats_score'] = _safe_int(formatted_data.get('ats_score'), None)
+        session['resume_predicted_interview_score'] = _safe_int(
+            formatted_data.get('interview_score'), None
+        )
+
+    invalidate_downstream_roadmap()
     session.modified = True
 
 
 def is_resume_already_analyzed(filename, target_role):
     """
-    True if the current session already holds a completed analysis for
-    this exact (filename, target_role) pair. Lets upload_routes.py skip
-    re-calling Granite on a repeat /dashboard visit or page refresh.
+    True if the current session already holds a completed (non-failed) analysis
+    for this exact (filename, target_role) pair.
     """
     return (
         filename is not None
         and session.get('analyzed_filename') == filename
         and session.get('analyzed_role') == target_role
+        and session.get('resume_status') in (STATUS_COMPLETED, STATUS_FALLBACK)
     )
 
 
 def get_full_resume_profile():
     """
-    Reconstructs the exact dict shape templates/dashboard.html expects
-    (data.candidate_summary, data.ats_score, ... data.suggestions),
-    pulled entirely from session. Used by upload_routes.py to re-render
-    the Dashboard from cache instead of re-calling Granite when the
-    candidate revisits /dashboard for a resume+role already analyzed
-    this session.
+    Reconstructs the dict shape templates/dashboard.html expects from session.
     """
-    profile = get_candidate_profile()
+    summary = get_assessment_summary()
     return {
-        'target_role': profile['target_role'],
-        'ats_score': profile['ats_score'],
-        'interview_score': profile['interview_score'],
-        'technical_skills': profile['technical_skills'],
-        'missing_skills': profile['missing_skills'],
-        'strengths': profile['strengths'],
-        'candidate_summary': profile['candidate_summary'],
-        'improvements': profile['improvements'],
-        'recommended_topics': profile['recommended_topics'],
-        'suggestions': profile['suggestions'],
+        'target_role': summary['target_role'],
+        'ats_score': summary['ats_score'],
+        'interview_score': summary['resume_predicted_interview_score'],
+        'technical_skills': summary['technical_skills'],
+        'missing_skills': summary['missing_skills'],
+        'strengths': summary['strengths'],
+        'candidate_summary': summary['candidate_summary'],
+        'improvements': summary['improvements'],
+        'recommended_topics': summary['recommended_topics'],
+        'suggestions': summary['suggestions'],
+        'resume_status': summary['resume_status'],
+        'is_fallback': summary['resume_is_fallback'],
+        'is_partial': summary['resume_is_partial'],
     }
 
 
+def start_interview_session(questions):
+    """Initializes an in-progress interview session and invalidates stale downstream state."""
+    session['interview_questions'] = questions
+    session['current_q_index'] = 0
+    session['interview_results'] = []
+    session['interview_status'] = STATUS_IN_PROGRESS
+    session.pop('interview_score', None)
+    session.pop('interview_is_partial', None)
+    invalidate_downstream_roadmap()
+    session.modified = True
+
+
+def mark_interview_failed():
+    """Marks the interview stage as failed without overwriting valid prior scores unless active."""
+    session['interview_status'] = STATUS_FAILED
+    session.modified = True
+
+
 def save_interview_score(score):
-    """
-    Overwrites the resume-predicted interview_score with the REAL score
-    computed from the candidate's actual answers in the Interview module.
-    """
-    session['interview_score'] = score
+    """Persists the measured interview score (preserving legitimate 0 scores)."""
+    session['interview_score'] = _safe_int(score, 0)
+    session['interview_status'] = STATUS_COMPLETED
+    invalidate_downstream_roadmap()
     session.modified = True
 
 
 def finalize_interview_score(results):
     """
-    Averages the per-answer scores (each on a 0-10 scale from Granite's
-    evaluation) into a single 0-100 interview_score and saves it via the
-    session_manager, so it overwrites the resume-predicted baseline.
+    Averages non-fallback per-answer scores (0-10 scale) into a 0-100 interview_score.
+    Preserves legitimate 0 scores; if all evaluations were fallback defaults,
+    marks the interview as 'fallback' without persisting a fabricated score.
     """
     scores = []
+    any_partial = False
     for entry in results:
-        raw_score = entry.get('feedback', {}).get('score', 0)
+        feedback = entry.get('feedback', {})
+        if entry.get('is_fallback') or feedback.get('is_fallback'):
+            continue
+        if entry.get('is_partial') or feedback.get('is_partial'):
+            any_partial = True
+        raw_score = feedback.get('score', 0)
+        if isinstance(raw_score, bool):
+            continue
         try:
-            scores.append(float(raw_score))
+            val = float(raw_score)
+            scores.append(max(0.0, min(10.0, val)))
         except (TypeError, ValueError):
             continue
 
     if scores:
         average_out_of_10 = sum(scores) / len(scores)
         interview_score_percent = round(average_out_of_10 * 10)
+        session['interview_is_partial'] = any_partial
+        save_interview_score(interview_score_percent)
     else:
-        interview_score_percent = 0
+        session['interview_score'] = None
+        session['interview_status'] = STATUS_FALLBACK
+        session['interview_is_partial'] = False
+        invalidate_downstream_roadmap()
+        session.modified = True
 
-    save_interview_score(interview_score_percent)
+
+def start_coding_session(problem):
+    """Records a newly generated coding problem as in_progress and clears stale review state."""
+    session['active_problem'] = problem
+    session['coding_status'] = STATUS_IN_PROGRESS
+    session.pop('coding_score', None)
+    session.pop('last_review', None)
+    session.pop('coding_is_partial', None)
+    invalidate_downstream_roadmap()
+    session.modified = True
 
 
 def save_coding_score(score):
-    """Persists the IBM BOB coding score for the Roadmap/Report stages."""
-    session['coding_score'] = score
+    """Persists a verified IBM BOB coding score (preserving legitimate 0 scores)."""
+    session['coding_score'] = _safe_int(score, 0)
+    session['coding_status'] = STATUS_COMPLETED
+    invalidate_downstream_roadmap()
+    session.modified = True
+
+
+def save_coding_result(review_data, code, is_fallback=False, is_partial=False):
+    """
+    Persists code submission review results and synchronizes coding_score.
+    Full fallback results are flagged and never stored as official coding scores.
+    """
+    session['last_review'] = review_data
+    session['last_code'] = code
+    session['coding_is_partial'] = bool(is_partial)
+
+    if is_fallback:
+        session['coding_status'] = STATUS_FALLBACK
+        session.pop('coding_score', None)
+        invalidate_downstream_roadmap()
+        session.modified = True
+    else:
+        save_coding_score(review_data.get('total_score', 0))
+
+
+def mark_coding_failed():
+    """Marks the coding stage as failed."""
+    session['coding_status'] = STATUS_FAILED
     session.modified = True
 
 
 def get_coding_score():
     """
-    Single source of truth for "what coding score should the
-    Roadmap/Report stages show". Precedence:
-      1. An explicit score saved via save_coding_score() (the real IBM
-         BOB result, set right after the candidate submits code).
-      2. The total_score from the last raw BOB review, if one exists
-         in session but save_coding_score() wasn't explicitly called yet.
-      3. DEFAULT_CODING_SCORE, if the candidate hasn't attempted the
-         coding module at all this session.
+    Single source of truth for the candidate's coding score.
+    Returns None when coding has not been attempted, is in progress, failed,
+    or produced only a fallback result. Preserves legitimate 0 scores.
     """
-    if 'coding_score' in session:
-        return session['coding_score']
-    last_review = session.get('last_review', {})
-    return last_review.get('total_score', DEFAULT_CODING_SCORE)
+    status = session.get('coding_status')
+    if status in (STATUS_NOT_ATTEMPTED, STATUS_IN_PROGRESS, STATUS_FAILED, STATUS_FALLBACK):
+        return None
+
+    if 'coding_score' in session and session.get('coding_score') is not None:
+        return _safe_int(session.get('coding_score'), None)
+
+    last_review = session.get('last_review')
+    if isinstance(last_review, dict) and not last_review.get('is_fallback'):
+        return _safe_int(last_review.get('total_score'), None)
+
+    return None
 
 
 def save_overall_readiness(score):
-    """Persists the roadmap's overall_readiness % for the Career Coach chat."""
-    session['overall_readiness'] = score
+    """Persists the roadmap's overall_readiness % (preserving legitimate 0)."""
+    session['overall_readiness'] = _safe_int(score, 0)
+    session['roadmap_status'] = STATUS_COMPLETED
+    session['roadmap_stale'] = False
+    session.modified = True
+
+
+def save_roadmap_result(roadmap_data, cache_key, is_fallback=False, is_partial=False):
+    """Persists roadmap output and quality metadata."""
+    session['roadmap_stale'] = False
+    if is_fallback:
+        session['roadmap_status'] = STATUS_FALLBACK
+        session['roadmap_is_fallback'] = True
+        session['roadmap_is_partial'] = False
+        session.pop('overall_readiness', None)
+        session.pop('roadmap_data', None)
+        session.pop('roadmap_cache_key', None)
+        session.modified = True
+    else:
+        session['roadmap_is_fallback'] = False
+        session['roadmap_is_partial'] = bool(is_partial)
+        session['roadmap_data'] = roadmap_data
+        session['roadmap_cache_key'] = cache_key
+        save_overall_readiness(roadmap_data.get('overall_readiness', 0))
+
+
+def mark_roadmap_failed():
+    """Marks roadmap generation as failed without fabricating readiness."""
+    session['roadmap_status'] = STATUS_FAILED
+    session.pop('overall_readiness', None)
     session.modified = True
 
 
 def get_overall_readiness():
     """
-    Single source of truth for the roadmap readiness %, read by both
-    the Roadmap dashboard and the Career Coach chat endpoint so they
-    never disagree.
+    Single source of truth for roadmap readiness %.
+    Returns None when ungenerated, stale, failed, or fallback. Preserves 0.
     """
-    return session.get('overall_readiness', DEFAULT_READINESS)
+    if session.get('roadmap_stale'):
+        return None
+    if session.get('roadmap_status') in (STATUS_NOT_ATTEMPTED, STATUS_IN_PROGRESS, STATUS_FAILED, STATUS_FALLBACK):
+        return None
+    return _safe_int(session.get('overall_readiness'), None)
 
 
-def get_candidate_profile():
+def get_assessment_summary():
     """
-    Returns the full candidate profile with safe defaults. Used by the
-    Interview, Coding, Roadmap, and Report modules so they never crash
-    even if the candidate somehow reaches those pages without first
-    completing the Resume Upload stage.
+    Centralized assessment state contract consumed uniformly across
+    Dashboard, Interview, Coding, Roadmap, Career Coach, and Report.
     """
+    target_role = session.get('target_role') or DEFAULT_ROLE
+
+    # Resume status & scores
+    raw_ats = _safe_int(session.get('ats_score'), None)
+    resume_status = session.get('resume_status')
+    if not resume_status:
+        resume_status = STATUS_COMPLETED if raw_ats is not None else STATUS_NOT_ATTEMPTED
+
+    ats_score = raw_ats if resume_status == STATUS_COMPLETED else None
+    predicted_interview = (
+        _safe_int(session.get('resume_predicted_interview_score'), None)
+        if resume_status == STATUS_COMPLETED
+        else None
+    )
+
+    # Actual mock interview status & score
+    raw_interview = _safe_int(session.get('interview_score'), None)
+    interview_status = session.get('interview_status')
+    if not interview_status:
+        interview_status = STATUS_COMPLETED if raw_interview is not None else STATUS_NOT_ATTEMPTED
+    interview_score = raw_interview if interview_status == STATUS_COMPLETED else None
+
+    # Coding status & score
+    coding_score = get_coding_score()
+    coding_status = session.get('coding_status')
+    if not coding_status:
+        coding_status = STATUS_COMPLETED if coding_score is not None else STATUS_NOT_ATTEMPTED
+
+    # Roadmap status & readiness
+    readiness = get_overall_readiness()
+    roadmap_status = session.get('roadmap_status')
+    if not roadmap_status:
+        roadmap_status = STATUS_COMPLETED if readiness is not None else STATUS_NOT_ATTEMPTED
+
     return {
-        'target_role': session.get('target_role', DEFAULT_ROLE),
-        'ats_score': _safe_int(session.get('ats_score'), DEFAULT_ATS_SCORE),
-        'interview_score': _safe_int(session.get('interview_score'), DEFAULT_INTERVIEW_SCORE),
+        'target_role': target_role,
+        'resume_status': resume_status,
+        'resume_is_fallback': bool(session.get('resume_is_fallback', False)),
+        'resume_is_partial': bool(session.get('resume_is_partial', False)),
+        'ats_score': ats_score,
+        'resume_predicted_interview_score': predicted_interview,
+        'interview_status': interview_status,
+        'interview_is_partial': bool(session.get('interview_is_partial', False)),
+        'interview_score': interview_score,
+        'coding_status': coding_status,
+        'coding_is_partial': bool(session.get('coding_is_partial', False)),
+        'coding_score': coding_score,
+        'roadmap_status': roadmap_status,
+        'roadmap_stale': bool(session.get('roadmap_stale', False)),
+        'roadmap_is_fallback': bool(session.get('roadmap_is_fallback', False)),
+        'roadmap_is_partial': bool(session.get('roadmap_is_partial', False)),
+        'overall_readiness': readiness,
         'technical_skills': session.get('technical_skills', []),
         'missing_skills': session.get('missing_skills', []),
         'strengths': session.get('strengths', []),
@@ -224,13 +365,18 @@ def get_candidate_profile():
     }
 
 
+def get_candidate_profile():
+    """Returns candidate profile fields aligned with get_assessment_summary()."""
+    return get_assessment_summary()
+
+
 def get_skills_summary():
     """
     Returns (skills, missing_skills) as comma-separated strings, ready to
     drop directly into an AI prompt. Falls back to sensible generic text
     if the candidate hasn't uploaded a resume yet in this session.
     """
-    profile = get_candidate_profile()
+    profile = get_assessment_summary()
 
     skills = (
         ", ".join(profile['technical_skills'])
@@ -246,18 +392,13 @@ def get_skills_summary():
     return skills, missing
 
 
-import secrets
-import time
-
 def check_session_expiration():
     """
     Basic session expiration strategy. If the pipeline state is older than
-    a certain threshold (e.g., 24 hours), it treats the session as stale 
-    and clears it so abandoned sessions don't linger indefinitely.
+    24 hours, clears it so abandoned sessions don't linger indefinitely.
     """
     start_time = session.get('pipeline_start_time')
     if start_time:
-        # If older than 24 hours (86400 seconds)
         if time.time() - start_time > 86400:
             clear_pipeline_state()
 
@@ -265,22 +406,26 @@ def check_session_expiration():
 def clear_pipeline_state():
     """
     Clears every pipeline-related session key to start a fresh upload cleanly,
-    preventing stale data (like old interview scores or coding code) from
-    contaminating the new run.
+    preventing stale data from contaminating the new run.
     """
     keys_to_clear = [
-        'target_role', 'ats_score', 'interview_score', 'technical_skills',
-        'missing_skills', 'strengths', 'candidate_summary', 'improvements',
-        'recommended_topics', 'suggestions', 'analyzed_filename', 'analyzed_role',
+        'target_role', 'ats_score', 'resume_predicted_interview_score',
+        'resume_status', 'resume_is_fallback', 'resume_is_partial', 'resume_missing_fields',
+        'interview_score', 'interview_status', 'interview_is_partial',
+        'technical_skills', 'missing_skills', 'strengths', 'candidate_summary',
+        'improvements', 'recommended_topics', 'suggestions',
+        'analyzed_filename', 'analyzed_role',
         'uploaded_filename', 'uploaded_role', 'active_job_id', 'job_owner_token',
         'interview_questions', 'current_q_index', 'interview_results',
-        'active_problem', 'last_review', 'last_code', 'coding_score',
-        'overall_readiness', 'pipeline_start_time'
+        'active_problem', 'last_review', 'last_code',
+        'coding_score', 'coding_status', 'coding_is_partial',
+        'overall_readiness', 'roadmap_status', 'roadmap_stale',
+        'roadmap_data', 'roadmap_cache_key', 'roadmap_is_fallback', 'roadmap_is_partial',
+        'pipeline_start_time',
     ]
     for key in keys_to_clear:
         session.pop(key, None)
-    
-    # Initialize a new pipeline start time
+
     session['pipeline_start_time'] = time.time()
     session.modified = True
 
@@ -289,6 +434,7 @@ def register_uploaded_resume(filename, target_role):
     """Binds a validated uploaded resume filename and job owner token to the active session."""
     session['uploaded_filename'] = filename
     session['uploaded_role'] = target_role
+    session['resume_status'] = STATUS_IN_PROGRESS
     session.pop('active_job_id', None)
     if not session.get('job_owner_token'):
         session['job_owner_token'] = secrets.token_hex(16)
@@ -313,6 +459,7 @@ def get_or_create_job_owner_token():
 def register_active_job(job_id):
     """Binds the active background dashboard analysis job ID to the current session."""
     session['active_job_id'] = job_id
+    session['resume_status'] = STATUS_IN_PROGRESS
     session.modified = True
 
 

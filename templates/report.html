@@ -33,25 +33,48 @@
             <div class="col-6">
                 <div class="score-box">
                     <p class="mb-1 text-uppercase text-muted fw-bold">Resume ATS Match</p>
+                    {% if data.ats_score is not none %}
                     <div class="score-value">{{ data.ats_score }}%</div>
+                    <small class="text-muted text-capitalize">{{ data.resume_status | replace('_', ' ') }}{% if data.resume_is_partial %} (Partial){% endif %}</small>
+                    {% else %}
+                    <div class="score-value text-secondary fs-4 py-2">{{ 'Fallback Result' if data.resume_status == 'fallback' else (data.resume_status | replace('_', ' ') | title) }}</div>
+                    {% endif %}
                 </div>
             </div>
             <div class="col-6">
                 <div class="score-box">
-                    <p class="mb-1 text-uppercase text-muted fw-bold">HR/Tech Interview</p>
+                    <p class="mb-1 text-uppercase text-muted fw-bold">HR/Tech Mock Interview</p>
+                    {% if data.interview_score is not none %}
                     <div class="score-value">{{ data.interview_score }}%</div>
+                    <small class="text-muted text-capitalize">{{ data.interview_status | replace('_', ' ') }}{% if data.interview_is_partial %} (Partial){% endif %}</small>
+                    {% else %}
+                    <div class="score-value text-secondary fs-4 py-2">{{ 'Fallback Result' if data.interview_status == 'fallback' else (data.interview_status | replace('_', ' ') | title) }}</div>
+                    {% if data.resume_predicted_interview_score is not none %}
+                    <small class="d-block text-muted">Resume Baseline: {{ data.resume_predicted_interview_score }}%</small>
+                    {% endif %}
+                    {% endif %}
                 </div>
             </div>
             <div class="col-6">
                 <div class="score-box">
                     <p class="mb-1 text-uppercase text-muted fw-bold">Coding Skill (IBM BOB)</p>
+                    {% if data.coding_score is not none %}
                     <div class="score-value">{{ data.coding_score }}%</div>
+                    <small class="text-muted text-capitalize">{{ data.coding_status | replace('_', ' ') }}{% if data.coding_is_partial %} (Partial){% endif %}</small>
+                    {% else %}
+                    <div class="score-value text-secondary fs-4 py-2">{{ 'Fallback Result' if data.coding_status == 'fallback' else (data.coding_status | replace('_', ' ') | title) }}</div>
+                    {% endif %}
                 </div>
             </div>
             <div class="col-6">
                 <div class="score-box" style="border-color: #0F62FE; background-color: #f4f8ff;">
                     <p class="mb-1 text-uppercase fw-bold" style="color: #0F62FE;">Overall Readiness</p>
+                    {% if data.readiness is not none %}
                     <div class="score-value">{{ data.readiness }}%</div>
+                    <small class="text-muted text-capitalize">{{ data.roadmap_status | replace('_', ' ') }}</small>
+                    {% else %}
+                    <div class="score-value text-secondary fs-4 py-2">{{ 'Outdated (Re-generate Roadmap)' if data.roadmap_stale else ('Fallback Result' if data.roadmap_status == 'fallback' else (data.roadmap_status | replace('_', ' ') | title)) }}</div>
+                    {% endif %}
                 </div>
             </div>
         </div>

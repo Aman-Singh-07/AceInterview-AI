@@ -1,7 +1,12 @@
 from flask import Blueprint, render_template, request, jsonify, session
 from agents.interview.interview_agent import generate_interview_questions
 from agents.interview.interview_evaluator import evaluate_answer
-from utils.session_manager import get_skills_summary, finalize_interview_score
+from utils.session_manager import (
+    get_skills_summary,
+    finalize_interview_score,
+    start_interview_session,
+    mark_interview_failed,
+)
 
 interview_bp = Blueprint('interview', __name__)
 from extensions import limiter
@@ -61,17 +66,21 @@ def start_interview():
     )
 
     if result['status'] == 'error' or not result.get('data') or not isinstance(result['data'], list):
-        return jsonify({"status": "error", "message": result.get('message', 'Failed to generate questions.')}), 500
+        mark_interview_failed()
+        return jsonify({
+            "status": "error",
+            "message": "Unable to generate interview questions right now. Please try again."
+        }), 503
 
-    # Store questions and progress in Flask Session
-    session['interview_questions'] = result['data']
-    session['current_q_index'] = 0
-    session['interview_results'] = []
+    # Store questions and progress in Flask Session and reset prior interview score
+    start_interview_session(result['data'])
 
     return jsonify({
         "status": "success",
         "first_question": result['data'][0]['question'],
-        "total_questions": len(result['data'])
+        "total_questions": len(result['data']),
+        "is_fallback": bool(result.get('is_fallback', False)),
+        "is_partial": bool(result.get('is_partial', False)),
     })
 
 
@@ -101,13 +110,28 @@ def submit_answer():
     eval_result = evaluate_answer(current_question, user_answer)
 
     if eval_result['status'] == 'error':
-        return jsonify(eval_result), 500
+        mark_interview_failed()
+        return jsonify({
+            "status": "error",
+            "message": "AI evaluation service is temporarily unavailable. Please retry submitting your answer."
+        }), 503
 
-    feedback = eval_result['data']
+    feedback = dict(eval_result['data'])
+    is_fallback = bool(eval_result.get('is_fallback', False))
+    is_partial = bool(eval_result.get('is_partial', False))
+    feedback['is_fallback'] = is_fallback
+    feedback['is_partial'] = is_partial
+    feedback['quality'] = eval_result.get('quality', 'valid')
 
     # Save results to session
     results = session.get('interview_results', [])
-    results.append({"question": current_question, "answer": user_answer, "feedback": feedback})
+    results.append({
+        "question": current_question,
+        "answer": user_answer,
+        "feedback": feedback,
+        "is_fallback": is_fallback,
+        "is_partial": is_partial,
+    })
     session['interview_results'] = results
 
     # Advance to next question
@@ -117,10 +141,6 @@ def submit_answer():
     is_complete = next_index >= len(questions)
     next_question = questions[next_index]['question'] if not is_complete else None
 
-    # THE FIX: when the interview finishes, aggregate the per-answer
-    # scores into a single overall interview_score and persist it, so the
-    # Roadmap and Report stages reflect this candidate's REAL performance
-    # instead of the resume-predicted baseline.
     if is_complete:
         finalize_interview_score(results)
 
@@ -129,5 +149,7 @@ def submit_answer():
         "feedback": feedback,
         "next_question": next_question,
         "is_complete": is_complete,
-        "current_progress": next_index + 1
+        "current_progress": next_index + 1,
+        "is_fallback": is_fallback,
+        "is_partial": is_partial,
     })

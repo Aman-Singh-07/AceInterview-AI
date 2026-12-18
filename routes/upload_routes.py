@@ -191,6 +191,10 @@ def api_dashboard_status(job_id):
     ):
         return jsonify({"status": "error", "message": "Unauthorized access to job."}), 403
 
+    if job_data.get('status') == 'failed':
+        session['resume_status'] = 'failed'
+        session.modified = True
+
     if job_data.get('status') == 'completed' and not is_resume_already_analyzed(
         job_data.get('filename'), job_data.get('role')
     ):
