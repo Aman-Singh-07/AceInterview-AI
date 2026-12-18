@@ -1,0 +1,57 @@
+{% if pipeline_nav %}
+{% set s = pipeline_nav.summary %}
+<nav class="workflow-stepper py-2" aria-label="Assessment progress">
+    <div class="container">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <a href="/upload"
+               class="stepper-pill {{ 'is-current' if active_stage == 'upload' else ('is-completed' if s.resume_status == 'completed' else ('is-warning' if s.resume_status in ['in_progress', 'fallback', 'failed'] else '')) }}"
+               {% if active_stage == 'upload' %}aria-current="step"{% endif %}>
+                <i class="bi {{ 'bi-check-circle-fill text-success' if s.resume_status == 'completed' else 'bi-1-circle' }}" aria-hidden="true"></i>
+                <span>1. Resume</span>
+            </a>
+
+            {% if pipeline_nav.resume_filename %}
+            <a href="/dashboard?filename={{ pipeline_nav.resume_filename | urlencode }}&role={{ s.target_role | urlencode }}"
+               class="stepper-pill {{ 'is-current' if active_stage == 'dashboard' else ('is-completed' if s.resume_status == 'completed' else ('is-warning' if s.resume_status in ['in_progress', 'fallback', 'failed'] else '')) }}"
+               {% if active_stage == 'dashboard' %}aria-current="step"{% endif %}>
+                <i class="bi {{ 'bi-check-circle-fill text-success' if s.resume_status == 'completed' else ('bi-exclamation-triangle-fill text-warning' if s.resume_status in ['fallback', 'failed'] else 'bi-2-circle') }}" aria-hidden="true"></i>
+                <span>2. Analysis</span>
+            </a>
+            {% else %}
+            <span class="stepper-pill disabled" aria-disabled="true" title="Upload a resume first">
+                <i class="bi bi-lock" aria-hidden="true"></i>
+                <span>2. Analysis (Locked)</span>
+            </span>
+            {% endif %}
+
+            <a href="/interview"
+               class="stepper-pill {{ 'is-current' if active_stage == 'interview' else ('is-completed' if s.interview_status == 'completed' else ('is-warning' if s.interview_status in ['in_progress', 'fallback', 'failed'] else '')) }}"
+               {% if active_stage == 'interview' %}aria-current="step"{% endif %}>
+                <i class="bi {{ 'bi-check-circle-fill text-success' if s.interview_status == 'completed' else ('bi-hourglass-split text-warning' if s.interview_status == 'in_progress' else 'bi-3-circle') }}" aria-hidden="true"></i>
+                <span>3. Interview</span>
+            </a>
+
+            <a href="/coding"
+               class="stepper-pill {{ 'is-current' if active_stage == 'coding' else ('is-completed' if s.coding_status == 'completed' else ('is-warning' if s.coding_status in ['in_progress', 'fallback', 'failed'] else '')) }}"
+               {% if active_stage == 'coding' %}aria-current="step"{% endif %}>
+                <i class="bi {{ 'bi-check-circle-fill text-success' if s.coding_status == 'completed' else ('bi-hourglass-split text-warning' if s.coding_status == 'in_progress' else 'bi-4-circle') }}" aria-hidden="true"></i>
+                <span>4. Coding</span>
+            </a>
+
+            <a href="/roadmap"
+               class="stepper-pill {{ 'is-current' if active_stage == 'roadmap' else ('is-completed' if s.roadmap_status == 'completed' and not s.roadmap_stale else ('is-warning' if s.roadmap_stale or s.roadmap_status in ['fallback', 'failed'] else '')) }}"
+               {% if active_stage == 'roadmap' %}aria-current="step"{% endif %}>
+                <i class="bi {{ 'bi-check-circle-fill text-success' if s.roadmap_status == 'completed' and not s.roadmap_stale else ('bi-arrow-repeat text-warning' if s.roadmap_stale else 'bi-5-circle') }}" aria-hidden="true"></i>
+                <span>5. Roadmap{{ ' (Outdated)' if s.roadmap_stale else '' }}</span>
+            </a>
+
+            <a href="/report"
+               class="stepper-pill {{ 'is-current' if active_stage == 'report' else '' }}"
+               {% if active_stage == 'report' %}aria-current="step"{% endif %}>
+                <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
+                <span>6. Report</span>
+            </a>
+        </div>
+    </div>
+</nav>
+{% endif %}

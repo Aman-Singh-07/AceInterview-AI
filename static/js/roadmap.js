@@ -150,8 +150,10 @@ document.addEventListener("DOMContentLoaded", async () => {
                 
                 document.getElementById(typingId).remove();
                 
-                if (data.status === 'success') {
+                if (res.ok && data.status === 'success') {
                     appendMessage('ai', data.reply);
+                } else {
+                    appendMessage('ai', data.message || "Unable to reach the Career Coach right now. Please try again.");
                 }
             } catch (err) {
                 document.getElementById(typingId).remove();
@@ -166,13 +168,13 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     function appendMessage(sender, text, id = '') {
         const div = document.createElement('div');
-        div.className = `mb-3 p-3 rounded ${sender === 'user' ? 'ms-auto text-dark' : ''}`;
+        div.className = `mb-3 p-3 rounded ${sender === 'user' ? 'ms-auto text-white' : ''}`;
         div.style.width = "85%";
         if (id) div.id = id;
         
         if (sender === 'user') {
             div.style.backgroundColor = '#0F62FE';
-            div.style.color = 'white';
+            div.style.color = '#FFFFFF';
             div.textContent = String(text);
         } else {
             div.style.backgroundColor = '#1E293B';

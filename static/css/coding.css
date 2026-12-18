@@ -3,24 +3,51 @@
 .custom-scrollbar::-webkit-scrollbar-track { background: var(--bg-dark-slate); }
 .custom-scrollbar::-webkit-scrollbar-thumb { background-color: #475569; border-radius: 10px; }
 
-/* Code Editor Styling */
+/* Code Editor & Responsive Split Layout */
 #code-editor {
-    resize: none;
+    min-height: 320px;
+    resize: vertical;
     font-size: 14px;
     line-height: 1.5;
     tab-size: 4;
 }
 
-/* Hardcoded Focus override so text doesn't disappear */
-#code-editor, #code-editor:focus {
+@media (min-width: 768px) {
+    .coding-split-row {
+        height: 70vh;
+        min-height: 440px;
+    }
+
+    .coding-pane {
+        height: 100%;
+    }
+
+    #code-editor {
+        height: 100%;
+        resize: none;
+    }
+
+    .coding-result-detail {
+        max-height: 60vh;
+    }
+}
+
+/* Dark theme editor styling with accessible focus ring */
+#code-editor,
+#code-editor:focus {
     background-color: #0F172A !important;
     color: #E2E8F0 !important;
     border: 1px solid #334155 !important;
-    box-shadow: none !important;
-    outline: none !important;
+}
+
+#code-editor:focus-visible {
+    outline: 2px solid var(--focus-ring, #78A9FF);
+    outline-offset: 2px;
+    border-color: var(--ibm-blue-text, #78A9FF) !important;
+    box-shadow: 0 0 0 0.2rem rgba(120, 169, 255, 0.25);
 }
 
 #prob-examples {
     white-space: pre-line;
-    color: #94A3B8;
+    color: #CBD5E1;
 }
