@@ -101,12 +101,13 @@ def test_zero_and_boundary_scores_preserved_across_pipeline(client, mock_granite
         "day_60_plan": ["DSA"], "day_90_plan": ["Projects"],
         "projects": ["CLI"], "certifications": [], "resources": [], "motivation": "Begin!"
     }), None)
-    rm = client.get("/api/roadmap/generate")
+    rm = client.post("/api/roadmap/generate", json={})
     assert rm.status_code == 200
     assert rm.get_json()["data"]["overall_readiness"] == 0
 
     rep = client.get("/report").get_data(as_text=True)
-    assert rep.count("0%") == 4
+    assert rep.count('<div class="score-value">0%</div>') == 4
+    assert "Deterministic Stage Average: 0%" in rep
 
 
 def test_coding_score_sync_and_roadmap_invalidation(app, client, mock_granite_ai):
@@ -117,7 +118,7 @@ def test_coding_score_sync_and_roadmap_invalidation(app, client, mock_granite_ai
         "day_60_plan": ["B"], "day_90_plan": ["C"],
         "projects": ["P"], "certifications": [], "resources": [], "motivation": "Go"
     }), None)
-    rm1 = client.get("/api/roadmap/generate")
+    rm1 = client.post("/api/roadmap/generate", json={})
     assert rm1.status_code == 200
     with client.session_transaction() as sess:
         assert sess.get("coding_score") is None
@@ -155,13 +156,13 @@ def test_coding_score_sync_and_roadmap_invalidation(app, client, mock_granite_ai
         "day_60_plan": ["B"], "day_90_plan": ["C"],
         "projects": ["P"], "certifications": [], "resources": [], "motivation": "Keep going"
     }), None)
-    rm2 = client.get("/api/roadmap/generate")
+    rm2 = client.post("/api/roadmap/generate", json={})
     assert rm2.status_code == 200
     assert rm2.get_json()["data"]["overall_readiness"] == 52
 
     # Second call with unchanged upstream scores hits cache without calling AI again
     call_count_before = mock_granite_ai.call_count
-    rm3 = client.get("/api/roadmap/generate")
+    rm3 = client.post("/api/roadmap/generate", json={})
     assert rm3.status_code == 200
     assert rm3.get_json().get("cached") is True
     assert mock_granite_ai.call_count == call_count_before
@@ -246,7 +247,7 @@ def test_fallback_partial_and_failed_ai_responses_handled_explicitly(client, moc
         assert sess.get("coding_status") == STATUS_FAILED
 
     # 5. Roadmap genuine API failure -> HTTP 503 and failed status
-    rm_err = client.get("/api/roadmap/generate")
+    rm_err = client.post("/api/roadmap/generate", json={})
     assert rm_err.status_code == 503
     with client.session_transaction() as sess:
         assert sess.get("roadmap_status") == STATUS_FAILED

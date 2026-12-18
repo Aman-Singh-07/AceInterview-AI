@@ -22,10 +22,16 @@ def run_dashboard_analysis(app, filepath, role, job_id, filename):
             else:
                 raw_ai_text = analysis_result['data']['raw_markdown']
                 formatted_data, quality, missing_fields = parse_granite_json_with_meta(raw_ai_text)
+                score_is_fallback = (
+                    quality == 'fallback'
+                    or 'ats_score' in missing_fields
+                    or 'interview_score' in missing_fields
+                )
                 formatted_data['target_role'] = role
                 formatted_data['quality'] = quality
                 formatted_data['is_fallback'] = (quality == 'fallback')
                 formatted_data['is_partial'] = (quality == 'partial')
+                formatted_data['score_is_fallback'] = score_is_fallback
                 formatted_data['missing_fields'] = missing_fields
                 JobManager.update_job(
                     job_id,
@@ -34,6 +40,7 @@ def run_dashboard_analysis(app, filepath, role, job_id, filename):
                     quality=quality,
                     is_fallback=(quality == 'fallback'),
                     is_partial=(quality == 'partial'),
+                    score_is_fallback=score_is_fallback,
                     missing_fields=missing_fields,
                     filename=filename,
                     role=role,

@@ -21,6 +21,7 @@ def generate_report():
         "coding_score": summary['coding_score'],
         "coding_status": summary['coding_status'],
         "coding_is_partial": summary['coding_is_partial'],
+        "deterministic_aggregate_score": summary['deterministic_aggregate_score'],
         "readiness": summary['overall_readiness'],
         "roadmap_status": summary['roadmap_status'],
         "roadmap_stale": summary['roadmap_stale'],

@@ -174,6 +174,7 @@ def api_dashboard_start():
 
 
 @upload_bp.route('/api/dashboard/status/<job_id>', methods=['GET'])
+@limiter.limit("60 per minute; 600 per hour", override_defaults=True)
 def api_dashboard_status(job_id):
     if not JobManager.is_valid_job_id(job_id):
         return jsonify({"status": "error", "message": "Invalid job ID."}), 400

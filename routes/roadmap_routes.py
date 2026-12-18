@@ -18,10 +18,16 @@ def roadmap_page():
     return render_template('roadmap.html')
 
 
-@roadmap_bp.route('/api/roadmap/generate', methods=['GET'])
+@roadmap_bp.route('/api/roadmap/generate', methods=['POST'])
 @limiter.limit("5 per minute")
 def api_generate_roadmap():
     """Pulls centralized session assessment summary and generates/caches the 90-day roadmap."""
+    raw_body = request.get_data()
+    if raw_body:
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return jsonify({"status": "error", "message": "Invalid JSON object."}), 400
+
     summary = get_assessment_summary()
 
     cache_key = (
@@ -38,8 +44,10 @@ def api_generate_roadmap():
         return jsonify({
             "status": "success",
             "data": session['roadmap_data'],
+            "deterministic_aggregate_score": summary['deterministic_aggregate_score'],
             "is_fallback": False,
             "is_partial": summary['roadmap_is_partial'],
+            "score_is_fallback": False,
             "quality": "partial" if summary['roadmap_is_partial'] else "valid",
             "cached": True,
         })
@@ -65,12 +73,15 @@ def api_generate_roadmap():
 
     is_fallback = bool(result.get('is_fallback', False))
     is_partial = bool(result.get('is_partial', False))
+    score_is_fallback = bool(result.get('score_is_fallback', False))
     save_roadmap_result(
         result['data'],
         cache_key=cache_key,
         is_fallback=is_fallback,
         is_partial=is_partial,
+        score_is_fallback=score_is_fallback,
     )
+    result['deterministic_aggregate_score'] = summary['deterministic_aggregate_score']
     return jsonify(result)
 
 

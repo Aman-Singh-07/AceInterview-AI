@@ -6,6 +6,7 @@ from utils.session_manager import (
     start_coding_session,
     save_coding_result,
     mark_coding_failed,
+    try_session_submission_lock,
 )
 from schemas.fallback_defaults import FALLBACK_REVIEW
 
@@ -54,6 +55,14 @@ def api_generate_coding():
     return jsonify({"status": "error", "message": "Failed to generate coding problem. Please try again."}), 503
 
 
+SUPPORTED_LANGUAGES = {
+    'python': 'Python',
+    'java': 'Java',
+    'cpp': 'C++',
+    'javascript': 'JavaScript',
+}
+
+
 @coding_bp.route('/api/coding/submit', methods=['POST'])
 @limiter.limit("5 per minute")
 def api_submit_code():
@@ -67,25 +76,55 @@ def api_submit_code():
     if len(code) > 10000:
         return jsonify({"status": "error", "message": "Code submission exceeds 10000 characters."}), 400
 
-    problem = session.get('active_problem', {})
-    title = problem.get('title', 'Unknown Problem')
-    desc = problem.get('problem', 'No description available.')
+    raw_lang = data.get('language', 'python')
+    if not isinstance(raw_lang, str) or raw_lang.strip().lower() not in SUPPORTED_LANGUAGES:
+        return jsonify({
+            "status": "error",
+            "message": "Unsupported programming language. Must be python, java, cpp, or javascript."
+        }), 400
+    language_label = SUPPORTED_LANGUAGES[raw_lang.strip().lower()]
 
-    review_result = review_code(title, desc, code)
+    with try_session_submission_lock('coding_submit') as acquired:
+        if not acquired:
+            return jsonify({
+                "status": "error",
+                "message": "A code review is already in progress. Please wait."
+            }), 409
 
-    if review_result['status'] == 'success':
-        is_fallback = bool(review_result.get('is_fallback', False))
-        is_partial = bool(review_result.get('is_partial', False))
-        save_coding_result(
-            review_result['data'],
-            code,
-            is_fallback=is_fallback,
-            is_partial=is_partial,
-        )
-        return jsonify({"status": "success", "redirect": "/coding/result"})
+        # Prevent accidental duplicate submission of an already-scored identical solution
+        if (
+            session.get('coding_status') == 'completed'
+            and not session.get('coding_is_partial')
+            and session.get('last_code') == code
+            and session.get('last_language', 'Python') == language_label
+        ):
+            return jsonify({
+                "status": "error",
+                "message": "This solution was already reviewed. Modify your code or generate a new problem to submit again."
+            }), 409
 
-    mark_coding_failed()
-    return jsonify({"status": "error", "message": "Failed to evaluate code. Please try again."}), 503
+        problem = session.get('active_problem', {})
+        title = problem.get('title', 'Unknown Problem')
+        desc = problem.get('problem', 'No description available.')
+
+        review_result = review_code(title, desc, code, language=language_label)
+
+        if review_result['status'] == 'success':
+            is_fallback = bool(review_result.get('is_fallback', False))
+            is_partial = bool(review_result.get('is_partial', False))
+            score_is_fallback = bool(review_result.get('score_is_fallback', False))
+            session['last_language'] = language_label
+            save_coding_result(
+                review_result['data'],
+                code,
+                is_fallback=is_fallback,
+                is_partial=is_partial,
+                score_is_fallback=score_is_fallback,
+            )
+            return jsonify({"status": "success", "redirect": "/coding/result"})
+
+        mark_coding_failed()
+        return jsonify({"status": "error", "message": "Failed to evaluate code. Please try again."}), 503
 
 
 @coding_bp.route('/coding/result', methods=['GET'])

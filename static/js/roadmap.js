@@ -1,17 +1,25 @@
 document.addEventListener("DOMContentLoaded", async () => {
     
-    // Fetch Roadmap Data on page load
+    // Fetch Roadmap Data on page load via CSRF-protected POST
     try {
-        const res = await fetch('/api/roadmap/generate');
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        const res = await fetch('/api/roadmap/generate', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken
+            },
+            body: JSON.stringify({})
+        });
         const result = await res.json();
         
         if (res.ok && result.status === 'success') {
             const data = result.data;
             const alertBox = document.getElementById('roadmap-quality-alert');
             if (alertBox) {
-                if (result.is_fallback) {
+                if (result.is_fallback || result.score_is_fallback) {
                     alertBox.className = 'alert alert-warning mb-4';
-                    alertBox.textContent = 'Fallback Roadmap: AI output could not be parsed cleanly, so generic guidance is shown and readiness was not recorded.';
+                    alertBox.textContent = 'Fallback Roadmap: AI output could not be fully parsed, so generic guidance is shown and AI readiness was not recorded.';
                 } else if (result.is_partial) {
                     alertBox.className = 'alert alert-info mb-4';
                     alertBox.textContent = 'Partial AI Roadmap: Some roadmap sections were backfilled with default recommendations.';
@@ -21,7 +29,13 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
             
             document.getElementById('rm-summary').textContent = data.summary;
-            document.getElementById('rm-readiness').textContent = result.is_fallback ? 'N/A' : data.overall_readiness;
+            document.getElementById('rm-readiness').textContent = (result.is_fallback || result.score_is_fallback) ? 'N/A' : data.overall_readiness;
+            const detEl = document.getElementById('rm-deterministic');
+            if (detEl) {
+                detEl.textContent = (result.deterministic_aggregate_score !== null && result.deterministic_aggregate_score !== undefined)
+                    ? `${result.deterministic_aggregate_score}%`
+                    : 'Not yet assessed';
+            }
             document.getElementById('rm-motivation').textContent = `"${data.motivation}"`;
             
             // Populate Skills Badges safely via textContent

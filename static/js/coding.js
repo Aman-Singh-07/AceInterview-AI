@@ -3,6 +3,16 @@ document.addEventListener("DOMContentLoaded", () => {
     const generateBtn = document.getElementById("generate-btn");
     const submitBtn = document.getElementById("submit-code-btn");
     const codeEditor = document.getElementById("code-editor");
+    const languageSelect = document.getElementById("language-select");
+
+    let timerIntervalId = null;
+    let isSubmittingCode = false;
+
+    function setButtonLoading(btn, label) {
+        const spinner = document.createElement("span");
+        spinner.className = "spinner-border spinner-border-sm";
+        btn.replaceChildren(spinner, document.createTextNode(" " + label));
+    }
 
     // Enable basic Tab key support in text area
     codeEditor.addEventListener('keydown', function(e) {
@@ -14,12 +24,6 @@ document.addEventListener("DOMContentLoaded", () => {
             this.selectionStart = this.selectionEnd = start + 4;
         }
     });
-
-    function setButtonLoading(btn, label) {
-        const spinner = document.createElement("span");
-        spinner.className = "spinner-border spinner-border-sm";
-        btn.replaceChildren(spinner, document.createTextNode(" " + label));
-    }
 
     // Generate Problem
     setupForm.addEventListener("submit", async (e) => {
@@ -43,36 +47,46 @@ document.addEventListener("DOMContentLoaded", () => {
             });
             const data = await res.json();
             
-            if (data.status === 'success') {
+            if (res.ok && data.status === 'success') {
                 populateWorkspace(data.data);
                 document.getElementById("coding-setup").classList.add("d-none");
                 document.getElementById("coding-workspace").classList.remove("d-none");
                 document.getElementById("coding-workspace").classList.add("d-flex");
                 
-                let parsedMins = parseInt(data.data.expected_time);
+                let parsedMins = parseInt(data.data.expected_time, 10);
                 if (isNaN(parsedMins) || parsedMins <= 0) {
                     parsedMins = 20;
                 }
                 startTimer(parsedMins * 60);
             } else {
-                window.showToast("Error: " + data.message);
+                window.showToast("Error: " + (data.message || "Failed to generate challenge."));
                 generateBtn.textContent = 'Generate Personal Challenge';
                 generateBtn.disabled = false;
             }
         } catch (err) {
             window.showToast("Network error generating challenge. Please try again.");
+            generateBtn.textContent = 'Generate Personal Challenge';
             generateBtn.disabled = false;
         }
     });
 
-    // Submit Code to BOB
-    submitBtn.addEventListener("click", async () => {
+    async function submitSolution(isAutoSubmit = false) {
+        if (isSubmittingCode) return;
         const code = codeEditor.value.trim();
         if (!code) {
-            window.showToast("Please write some code before submitting!", "danger");
+            if (isAutoSubmit) {
+                window.showToast("Time is up! Write your solution and submit when ready.", "primary");
+            } else {
+                window.showToast("Please write some code before submitting!", "danger");
+            }
             return;
         }
 
+        isSubmittingCode = true;
+        if (timerIntervalId !== null) {
+            clearInterval(timerIntervalId);
+            timerIntervalId = null;
+        }
         setButtonLoading(submitBtn, "IBM BOB Reviewing...");
         submitBtn.disabled = true;
 
@@ -83,22 +97,31 @@ document.addEventListener("DOMContentLoaded", () => {
                     'Content-Type': 'application/json',
                     'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
                 },
-                body: JSON.stringify({ code: code })
+                body: JSON.stringify({
+                    code: code,
+                    language: languageSelect ? languageSelect.value : 'python'
+                })
             });
             const data = await res.json();
             
-            if (data.status === 'success') {
+            if (res.ok && data.status === 'success') {
                 window.location.href = data.redirect;
             } else {
-                window.showToast("Error: " + data.message);
+                window.showToast("Error: " + (data.message || "Failed to review code."));
                 submitBtn.textContent = 'Submit to IBM BOB';
                 submitBtn.disabled = false;
+                isSubmittingCode = false;
             }
         } catch (err) {
             window.showToast("Network error submitting code. Please try again.");
+            submitBtn.textContent = 'Submit to IBM BOB';
             submitBtn.disabled = false;
+            isSubmittingCode = false;
         }
-    });
+    }
+
+    // Submit Code to BOB
+    submitBtn.addEventListener("click", () => submitSolution(false));
 
     function populateWorkspace(prob) {
         document.getElementById("problem-title").textContent = prob.title;
@@ -127,9 +150,12 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function startTimer(duration) {
+        if (timerIntervalId !== null) {
+            clearInterval(timerIntervalId);
+        }
         let timer = duration, minutes, seconds;
         const display = document.getElementById("timer");
-        const intervalId = setInterval(function () {
+        timerIntervalId = setInterval(function () {
             minutes = parseInt(timer / 60, 10);
             seconds = parseInt(timer % 60, 10);
             minutes = minutes < 10 ? "0" + minutes : minutes;
@@ -137,11 +163,21 @@ document.addEventListener("DOMContentLoaded", () => {
             display.textContent = minutes + ":" + seconds;
             
             if (--timer < 0) {
-                clearInterval(intervalId);
+                clearInterval(timerIntervalId);
+                timerIntervalId = null;
                 display.textContent = "00:00";
-                window.showToast("Time is up! Auto-submitting your code...", "primary");
-                submitBtn.click();
+                if (codeEditor.value.trim()) {
+                    window.showToast("Time is up! Auto-submitting your code...", "primary");
+                }
+                submitSolution(true);
             }
         }, 1000);
     }
+
+    window.addEventListener("beforeunload", () => {
+        if (timerIntervalId !== null) {
+            clearInterval(timerIntervalId);
+            timerIntervalId = null;
+        }
+    });
 });

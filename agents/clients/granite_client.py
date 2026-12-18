@@ -1,111 +1,177 @@
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+import logging
 import os
 import threading
-import logging
+import httpx
 from ibm_watsonx_ai.foundation_models import ModelInference
-from ibm_watsonx_ai.metanames import GenTextParamsMetaNames as GenParams
 from ibm_watsonx_ai.credentials import Credentials
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 
 _model_instance = None
 _model_lock = threading.Lock()
+DEFAULT_REQUEST_TIMEOUT = 45
+_CHAT_MAX_WORKERS = 4
+_chat_executor = ThreadPoolExecutor(max_workers=_CHAT_MAX_WORKERS, thread_name_prefix="watsonx-chat")
+_chat_slots = threading.BoundedSemaphore(_CHAT_MAX_WORKERS)
+
 
 class TransientIBMError(Exception):
     pass
 
+
 class PermanentIBMError(Exception):
     pass
+
+
+def reset_watsonx_model():
+    """Resets the cached singleton client (primarily for isolated testing)."""
+    global _model_instance
+    with _model_lock:
+        _model_instance = None
+
 
 def get_watsonx_model():
     """
     Initializes and authenticates the IBM watsonx.ai Model object.
     Pulls credentials securely from environment variables.
-    Reuses the client instance across requests (Singleton pattern).
+    Reuses the client instance across requests (thread-safe double-checked Singleton).
     """
     global _model_instance
+    if _model_instance is not None:
+        return _model_instance
+
     with _model_lock:
         if _model_instance is not None:
             return _model_instance
 
-    api_key = os.getenv("WATSONX_API_KEY")
-    project_id = os.getenv("WATSONX_PROJECT_ID")
-    url = os.getenv("WATSONX_URL", "https://us-south.ml.cloud.ibm.com")
-    
-    from config import Config
-    model_id = Config.GRANITE_MODEL_ID
+        api_key = os.getenv("WATSONX_API_KEY")
+        project_id = os.getenv("WATSONX_PROJECT_ID")
+        url = os.getenv("WATSONX_URL", "https://us-south.ml.cloud.ibm.com")
 
-    if not api_key or not project_id:
-        raise ValueError("IBM Watsonx credentials (API KEY or PROJECT ID) are missing.")
+        from config import Config
+        model_id = Config.GRANITE_MODEL_ID
 
-    # Clean IAM Authentication
-    credentials = Credentials(
-        url=url,
-        api_key=api_key
-    )
+        if not api_key or not project_id:
+            raise ValueError("IBM Watsonx credentials (API KEY or PROJECT ID) are missing.")
 
-    generate_params = {
-        "max_tokens": 2000,
-        "temperature": 0.0,
-        "stop": ["}\n\n", "```\n"]
-    }
+        credentials = Credentials(url=url, api_key=api_key)
 
-    _model_instance = ModelInference(
-        model_id=model_id,
-        params=generate_params,
-        credentials=credentials,
-        project_id=project_id
-    )
-    return _model_instance
+        # Do not configure aggressive stop sequences ("}\n\n", "```\n") globally,
+        # so multi-block JSON and plain-text Career Coach replies are never truncated.
+        generate_params = {
+            "max_tokens": 2000,
+            "temperature": 0.0,
+        }
+
+        _model_instance = ModelInference(
+            model_id=model_id,
+            params=generate_params,
+            credentials=credentials,
+            project_id=project_id,
+            max_retries=0,
+        )
+        # Bound underlying HTTP client socket timeouts (SDK defaults to 1800s)
+        sdk_client = getattr(_model_instance, "_client", None)
+        httpx_client = getattr(sdk_client, "httpx_client", None)
+        if httpx_client is not None and hasattr(httpx_client, "timeout"):
+            httpx_client.timeout = httpx.Timeout(
+                connect=10.0,
+                read=float(DEFAULT_REQUEST_TIMEOUT),
+                write=10.0,
+                pool=10.0,
+            )
+        return _model_instance
+
+
+def _invoke_chat_with_timeout(model, messages, params=None, timeout_seconds=DEFAULT_REQUEST_TIMEOUT):
+    """Executes model.chat() on a bounded worker pool with non-overlapping slot tracking."""
+    if not _chat_slots.acquire(blocking=False):
+        raise TransientIBMError("AI service is busy; please wait a moment and try again.")
+
+    def _call():
+        try:
+            if params is not None:
+                return model.chat(messages=messages, params=params)
+            return model.chat(messages=messages)
+        finally:
+            _chat_slots.release()
+
+    try:
+        future = _chat_executor.submit(_call)
+    except Exception:
+        _chat_slots.release()
+        raise
+
+    try:
+        return future.result(timeout=timeout_seconds)
+    except FuturesTimeoutError as exc:
+        raise TransientIBMError("IBM Watsonx request timed out.") from exc
+
+
+def _classify_ibm_error(exc):
+    """Classifies Watsonx exceptions into TransientIBMError vs PermanentIBMError."""
+    if isinstance(exc, (TransientIBMError, TimeoutError, ConnectionError)):
+        return TransientIBMError(str(exc) or "Transient IBM API error.")
+    if isinstance(exc, PermanentIBMError):
+        return exc
+
+    error_msg = str(exc)
+    lower = error_msg.lower()
+    if any(tok in error_msg for tok in ("401", "403")) or "unauthorized" in lower or "forbidden" in lower:
+        return PermanentIBMError("IBM Watsonx Auth Error: Check your API Key.")
+    if (
+        any(tok in error_msg for tok in ("429", "500", "502", "503", "504"))
+        or "timeout" in lower
+        or "timed out" in lower
+        or "rate limit" in lower
+        or "temporarily unavailable" in lower
+    ):
+        return TransientIBMError("Transient IBM API error.")
+    logging.error(f"Permanent IBM Error: {error_msg}")
+    return PermanentIBMError("AI Generation Error: Unable to process request.")
+
 
 @retry(
     stop=stop_after_attempt(3),
     wait=wait_exponential(multiplier=1, min=2, max=10),
-    retry=retry_if_exception_type(TransientIBMError)
+    retry=retry_if_exception_type(TransientIBMError),
+    reraise=True,
 )
-def _call_granite_with_retry(model, system_prompt, user_prompt):
+def _call_granite_with_retry(model, system_prompt, user_prompt, params=None, timeout_seconds=DEFAULT_REQUEST_TIMEOUT):
     try:
-        # Use chat() API instead of the deprecated generate_text() API
         messages = [{"role": "system", "content": system_prompt}]
         if user_prompt:
             messages.append({"role": "user", "content": user_prompt})
-            
-        logging.debug("=== DEBUG LOG ===")
-        logging.debug(f"Model ID: {model.model_id}")
-        logging.debug("API Method: chat")
-        logging.debug(f"Messages: {messages}")
-            
-        response = model.chat(messages=messages)
-        
-        if 'choices' in response and len(response['choices']) > 0:
-            extracted_text = response['choices'][0]['message']['content'].strip()
-        else:
-            raise PermanentIBMError("Unexpected response format from IBM Watsonx")
-        
-        logging.debug(f"Raw Response (first 300 chars): {extracted_text[:300]!r}")
-        logging.debug("=================\n")
-        
-        return extracted_text
-            
-    except Exception as e:
-        error_msg = str(e)
-        if "401" in error_msg or "403" in error_msg:
-            raise PermanentIBMError("IBM Watsonx Auth Error: Check your API Key.")
-        elif "429" in error_msg or " 500" in error_msg or " 502" in error_msg or " 503" in error_msg or " 504" in error_msg or "timeout" in error_msg.lower():
-            raise TransientIBMError(f"Transient IBM API error.")
-        else:
-            logging.error(f"Permanent IBM Error: {error_msg}")
-            raise PermanentIBMError("AI Generation Error: Unable to process request.")
 
-def generate_ai_response(system_prompt, user_prompt=None):
+        logging.debug("Calling Watsonx chat API (model=%s, msg_count=%d)", getattr(model, "model_id", "unknown"), len(messages))
+        response = _invoke_chat_with_timeout(model, messages, params=params, timeout_seconds=timeout_seconds)
+
+        if isinstance(response, dict) and response.get("choices"):
+            content = response["choices"][0].get("message", {}).get("content", "")
+            extracted_text = str(content).strip()
+            if extracted_text:
+                return extracted_text
+        raise PermanentIBMError("Unexpected response format from IBM Watsonx")
+    except Exception as exc:
+        raise _classify_ibm_error(exc) from exc
+
+
+def generate_ai_response(system_prompt, user_prompt=None, params=None, timeout_seconds=DEFAULT_REQUEST_TIMEOUT):
     """
-    Sends the prompt to IBM Granite and handles API exceptions.
-    Uses the chat-completion endpoint for proper role separation.
+    Sends the prompt to IBM Watsonx via the chat-completion endpoint.
     Returns a tuple: (response_text, error_message)
     """
     try:
         model = get_watsonx_model()
-        response_text = _call_granite_with_retry(model, system_prompt, user_prompt)
+        response_text = _call_granite_with_retry(
+            model,
+            system_prompt,
+            user_prompt,
+            params=params,
+            timeout_seconds=timeout_seconds,
+        )
         return response_text, None
-    except TransientIBMError as e:
+    except TransientIBMError:
         return None, "IBM Lite Tier Limit or Server Error: Please wait a moment and try again."
     except PermanentIBMError as e:
         return None, str(e)

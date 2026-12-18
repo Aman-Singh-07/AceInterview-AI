@@ -7,9 +7,41 @@ zero scores, fallback flags, and downstream invalidation stay consistent across
 all pages.
 """
 
+from contextlib import contextmanager
 import secrets
+import threading
 import time
 from flask import session
+
+_submission_locks_guard = threading.Lock()
+_submission_locks = {}
+_MAX_SUBMISSION_LOCKS = 256
+
+
+@contextmanager
+def try_session_submission_lock(stage_name):
+    """
+    Non-blocking per-session, per-stage submission lock preventing concurrent
+    duplicate requests (e.g. double-clicks) from racing and advancing state twice.
+    Yields True if acquired, False if another request for this session/stage is active.
+    """
+    owner = get_or_create_job_owner_token()
+    lock_key = (owner, stage_name)
+    with _submission_locks_guard:
+        lock = _submission_locks.get(lock_key)
+        if lock is None:
+            lock = threading.Lock()
+            _submission_locks[lock_key] = lock
+        acquired = lock.acquire(blocking=False)
+
+    try:
+        yield acquired
+    finally:
+        if acquired:
+            lock.release()
+            with _submission_locks_guard:
+                if len(_submission_locks) > _MAX_SUBMISSION_LOCKS and not lock.locked():
+                    _submission_locks.pop(lock_key, None)
 
 DEFAULT_ROLE = "Software Engineer"
 
@@ -61,6 +93,8 @@ def save_resume_analysis(formatted_data, target_role, filename=None):
     quality = formatted_data.get('quality', 'valid')
     is_fallback = bool(formatted_data.get('is_fallback', False) or quality == 'fallback')
     is_partial = bool(formatted_data.get('is_partial', False) or quality == 'partial')
+    score_is_fallback = bool(formatted_data.get('score_is_fallback', False) or is_fallback)
+    missing_fields = set(formatted_data.get('missing_fields') or [])
 
     session['target_role'] = target_role
     session['technical_skills'] = formatted_data.get('technical_skills', [])
@@ -75,7 +109,8 @@ def save_resume_analysis(formatted_data, target_role, filename=None):
     session['analyzed_role'] = target_role
     session['resume_is_fallback'] = is_fallback
     session['resume_is_partial'] = is_partial
-    session['resume_missing_fields'] = formatted_data.get('missing_fields', [])
+    session['resume_score_is_fallback'] = score_is_fallback
+    session['resume_missing_fields'] = list(missing_fields)
 
     if is_fallback:
         session['resume_status'] = STATUS_FALLBACK
@@ -83,9 +118,15 @@ def save_resume_analysis(formatted_data, target_role, filename=None):
         session['resume_predicted_interview_score'] = None
     else:
         session['resume_status'] = STATUS_COMPLETED
-        session['ats_score'] = _safe_int(formatted_data.get('ats_score'), None)
-        session['resume_predicted_interview_score'] = _safe_int(
-            formatted_data.get('interview_score'), None
+        session['ats_score'] = (
+            None
+            if 'ats_score' in missing_fields or score_is_fallback
+            else _safe_int(formatted_data.get('ats_score'), None)
+        )
+        session['resume_predicted_interview_score'] = (
+            None
+            if 'interview_score' in missing_fields or score_is_fallback
+            else _safe_int(formatted_data.get('interview_score'), None)
         )
 
     invalidate_downstream_roadmap()
@@ -124,6 +165,7 @@ def get_full_resume_profile():
         'resume_status': summary['resume_status'],
         'is_fallback': summary['resume_is_fallback'],
         'is_partial': summary['resume_is_partial'],
+        'score_is_fallback': summary['resume_score_is_fallback'],
     }
 
 
@@ -163,7 +205,12 @@ def finalize_interview_score(results):
     any_partial = False
     for entry in results:
         feedback = entry.get('feedback', {})
-        if entry.get('is_fallback') or feedback.get('is_fallback'):
+        if (
+            entry.get('is_fallback')
+            or entry.get('score_is_fallback')
+            or feedback.get('is_fallback')
+            or feedback.get('score_is_fallback')
+        ):
             continue
         if entry.get('is_partial') or feedback.get('is_partial'):
             any_partial = True
@@ -208,16 +255,16 @@ def save_coding_score(score):
     session.modified = True
 
 
-def save_coding_result(review_data, code, is_fallback=False, is_partial=False):
+def save_coding_result(review_data, code, is_fallback=False, is_partial=False, score_is_fallback=False):
     """
     Persists code submission review results and synchronizes coding_score.
-    Full fallback results are flagged and never stored as official coding scores.
+    Full fallback or score-defaulted results are flagged and never stored as official coding scores.
     """
     session['last_review'] = review_data
     session['last_code'] = code
     session['coding_is_partial'] = bool(is_partial)
 
-    if is_fallback:
+    if is_fallback or score_is_fallback:
         session['coding_status'] = STATUS_FALLBACK
         session.pop('coding_score', None)
         invalidate_downstream_roadmap()
@@ -260,13 +307,13 @@ def save_overall_readiness(score):
     session.modified = True
 
 
-def save_roadmap_result(roadmap_data, cache_key, is_fallback=False, is_partial=False):
+def save_roadmap_result(roadmap_data, cache_key, is_fallback=False, is_partial=False, score_is_fallback=False):
     """Persists roadmap output and quality metadata."""
     session['roadmap_stale'] = False
-    if is_fallback:
+    if is_fallback or score_is_fallback:
         session['roadmap_status'] = STATUS_FALLBACK
-        session['roadmap_is_fallback'] = True
-        session['roadmap_is_partial'] = False
+        session['roadmap_is_fallback'] = bool(is_fallback or score_is_fallback)
+        session['roadmap_is_partial'] = bool(is_partial)
         session.pop('overall_readiness', None)
         session.pop('roadmap_data', None)
         session.pop('roadmap_cache_key', None)
@@ -337,11 +384,20 @@ def get_assessment_summary():
     if not roadmap_status:
         roadmap_status = STATUS_COMPLETED if readiness is not None else STATUS_NOT_ATTEMPTED
 
+    # Deterministic aggregate score over completed official stages only
+    completed_scores = [s for s in (ats_score, interview_score, coding_score) if s is not None]
+    deterministic_aggregate_score = (
+        round(sum(completed_scores) / len(completed_scores))
+        if completed_scores
+        else None
+    )
+
     return {
         'target_role': target_role,
         'resume_status': resume_status,
         'resume_is_fallback': bool(session.get('resume_is_fallback', False)),
         'resume_is_partial': bool(session.get('resume_is_partial', False)),
+        'resume_score_is_fallback': bool(session.get('resume_score_is_fallback', False)),
         'ats_score': ats_score,
         'resume_predicted_interview_score': predicted_interview,
         'interview_status': interview_status,
@@ -350,6 +406,7 @@ def get_assessment_summary():
         'coding_status': coding_status,
         'coding_is_partial': bool(session.get('coding_is_partial', False)),
         'coding_score': coding_score,
+        'deterministic_aggregate_score': deterministic_aggregate_score,
         'roadmap_status': roadmap_status,
         'roadmap_stale': bool(session.get('roadmap_stale', False)),
         'roadmap_is_fallback': bool(session.get('roadmap_is_fallback', False)),
@@ -410,7 +467,8 @@ def clear_pipeline_state():
     """
     keys_to_clear = [
         'target_role', 'ats_score', 'resume_predicted_interview_score',
-        'resume_status', 'resume_is_fallback', 'resume_is_partial', 'resume_missing_fields',
+        'resume_status', 'resume_is_fallback', 'resume_is_partial',
+        'resume_score_is_fallback', 'resume_missing_fields',
         'interview_score', 'interview_status', 'interview_is_partial',
         'technical_skills', 'missing_skills', 'strengths', 'candidate_summary',
         'improvements', 'recommended_topics', 'suggestions',
