@@ -2,7 +2,7 @@ import logging
 import os
 from flask import current_app
 from agents.resume.resume_agent import analyze_resume
-from agents.resume.resume_formatter import parse_granite_json
+from agents.resume.resume_formatter import parse_granite_json_with_meta
 from utils.file_validator import resolve_safe_resume_path
 from utils.job_manager import JobManager
 
@@ -21,9 +21,23 @@ def run_dashboard_analysis(app, filepath, role, job_id, filename):
                 JobManager.update_job(job_id, 'failed', error=analysis_result['message'])
             else:
                 raw_ai_text = analysis_result['data']['raw_markdown']
-                formatted_data = parse_granite_json(raw_ai_text)
+                formatted_data, quality, missing_fields = parse_granite_json_with_meta(raw_ai_text)
                 formatted_data['target_role'] = role
-                JobManager.update_job(job_id, 'completed', data=formatted_data, filename=filename, role=role)
+                formatted_data['quality'] = quality
+                formatted_data['is_fallback'] = (quality == 'fallback')
+                formatted_data['is_partial'] = (quality == 'partial')
+                formatted_data['missing_fields'] = missing_fields
+                JobManager.update_job(
+                    job_id,
+                    'completed',
+                    data=formatted_data,
+                    quality=quality,
+                    is_fallback=(quality == 'fallback'),
+                    is_partial=(quality == 'partial'),
+                    missing_fields=missing_fields,
+                    filename=filename,
+                    role=role,
+                )
         except Exception as e:
             logging.error(f"Resume analysis failed: {str(e)}")
             JobManager.update_job(job_id, 'failed', error="An unexpected error occurred during analysis.")

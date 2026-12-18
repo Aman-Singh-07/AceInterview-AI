@@ -18,7 +18,7 @@ field. This now routes through utils/json_cleaner.py, which recovers
 all of those partial-failure cases before ever calling json.loads().
 """
 
-from utils.json_cleaner import clean_and_parse_json, merge_with_fallback
+from utils.json_cleaner import clean_and_parse_json, merge_with_fallback_meta
 
 # The exact schema requested in agents/prompt_templates.py's
 # RESUME_ANALYSIS_PROMPT. Kept in sync with that prompt intentionally.
@@ -41,6 +41,31 @@ FALLBACK_DATA = {
 }
 
 
+def parse_granite_json_with_meta(raw_text):
+    """
+    Cleans and parses Granite's resume-analysis response and returns
+    `(data_dict, quality, missing_fields)` where `quality` is `'valid'`,
+    `'partial'`, or `'fallback'`.
+    """
+    import logging
+
+    if not raw_text:
+        logging.error("Error: AI returned empty text.")
+        return dict(FALLBACK_DATA), "fallback", list(FALLBACK_DATA.keys())
+
+    logging.debug("\n--- RAW AI RESUME ANALYSIS ---")
+    logging.debug(raw_text)
+    logging.debug("------------------------------\n")
+
+    parsed = clean_and_parse_json(raw_text, expected_keys=EXPECTED_KEYS)
+
+    if parsed is None or not isinstance(parsed, dict):
+        logging.error("Error: No recoverable JSON found in resume analysis.")
+        return dict(FALLBACK_DATA), "fallback", list(FALLBACK_DATA.keys())
+
+    return merge_with_fallback_meta(parsed, FALLBACK_DATA)
+
+
 def parse_granite_json(raw_text):
     """
     Cleans and parses Granite's resume-analysis response into a Python
@@ -49,26 +74,5 @@ def parse_granite_json(raw_text):
     backfilled from FALLBACK_DATA so the dashboard template never
     KeyErrors on a missing key.
     """
-    if not raw_text:
-        import logging
-        logging.error("Error: AI returned empty text.")
-        return dict(FALLBACK_DATA)
-
-    import logging
-    logging.debug("\n--- RAW AI RESUME ANALYSIS ---")
-    logging.debug(raw_text)
-    logging.debug("------------------------------\n")
-
-    parsed = clean_and_parse_json(raw_text, expected_keys=EXPECTED_KEYS)
-
-    if parsed is None:
-        import logging
-        logging.error("Error: No recoverable JSON found in resume analysis.")
-        return dict(FALLBACK_DATA)
-
-    if not isinstance(parsed, dict):
-        import logging
-        logging.error(f"Error: Parsed resume analysis was a {type(parsed).__name__}, not a dict.")
-        return dict(FALLBACK_DATA)
-
-    return merge_with_fallback(parsed, FALLBACK_DATA)
+    data, _, _ = parse_granite_json_with_meta(raw_text)
+    return data

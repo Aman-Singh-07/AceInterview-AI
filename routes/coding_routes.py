@@ -1,7 +1,12 @@
 from flask import Blueprint, render_template, request, jsonify, session
 from agents.coding.coding_agent import generate_coding_problem
 from agents.coding.code_review import review_code
-from utils.session_manager import get_skills_summary
+from utils.session_manager import (
+    get_skills_summary,
+    start_coding_session,
+    save_coding_result,
+    mark_coding_failed,
+)
 from schemas.fallback_defaults import FALLBACK_REVIEW
 
 coding_bp = Blueprint('coding', __name__)
@@ -43,9 +48,10 @@ def api_generate_coding():
     result = generate_coding_problem(role, skills, missing, difficulty)
 
     if result['status'] == 'success':
-        session['active_problem'] = result['data']
+        start_coding_session(result['data'])
         return jsonify(result)
-    return jsonify({"status": "error", "message": "Failed to generate problem"}), 500
+    mark_coding_failed()
+    return jsonify({"status": "error", "message": "Failed to generate coding problem. Please try again."}), 503
 
 
 @coding_bp.route('/api/coding/submit', methods=['POST'])
@@ -68,12 +74,18 @@ def api_submit_code():
     review_result = review_code(title, desc, code)
 
     if review_result['status'] == 'success':
-        # Store for the results page
-        session['last_review'] = review_result['data']
-        session['last_code'] = code
+        is_fallback = bool(review_result.get('is_fallback', False))
+        is_partial = bool(review_result.get('is_partial', False))
+        save_coding_result(
+            review_result['data'],
+            code,
+            is_fallback=is_fallback,
+            is_partial=is_partial,
+        )
         return jsonify({"status": "success", "redirect": "/coding/result"})
 
-    return jsonify({"status": "error", "message": "Failed to evaluate code"}), 500
+    mark_coding_failed()
+    return jsonify({"status": "error", "message": "Failed to evaluate code. Please try again."}), 503
 
 
 @coding_bp.route('/coding/result', methods=['GET'])

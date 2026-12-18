@@ -1,11 +1,11 @@
-from flask import Blueprint, render_template, request, jsonify
+from flask import Blueprint, render_template, request, jsonify, session
 from agents.roadmap.roadmap_agent import generate_personalized_roadmap, chat_with_coach
 from utils.session_manager import (
-    get_candidate_profile,
-    get_coding_score,
-    save_coding_score,
+    get_assessment_summary,
     get_overall_readiness,
-    save_overall_readiness,
+    save_roadmap_result,
+    mark_roadmap_failed,
+    STATUS_COMPLETED,
 )
 
 roadmap_bp = Blueprint('roadmap', __name__)
@@ -21,44 +21,56 @@ def roadmap_page():
 @roadmap_bp.route('/api/roadmap/generate', methods=['GET'])
 @limiter.limit("5 per minute")
 def api_generate_roadmap():
-    """Pulls REAL session data and triggers the AI roadmap generation."""
+    """Pulls centralized session assessment summary and generates/caches the 90-day roadmap."""
+    summary = get_assessment_summary()
 
-    # Pulls the candidate's actual resume/interview data instead of
-    # hardcoded defaults for role, ATS score, and interview score.
-    profile = get_candidate_profile()
-
-    # THE FIX: get_coding_score() is now the single source of truth for
-    # this value. It used to be computed inline here as
-    # `last_review.get('total_score', 85)` -- a DIFFERENT fallback (0)
-    # was independently duplicated in the /report route below, so a
-    # candidate who skipped the coding module could see two different
-    # coding scores depending on which page they viewed first.
-    coding = get_coding_score()
-    save_coding_score(coding)
-
-    # Use the real missing skills / strengths from the resume analysis,
-    # falling back to sensible generic text only if the candidate
-    # somehow skipped the resume upload stage.
-    missing = ", ".join(profile['missing_skills']) if profile['missing_skills'] else "Docker, CI/CD, System Design"
-    strengths = ", ".join(profile['strengths']) if profile['strengths'] else "Python, Java, Data Structures"
-
-    result = generate_personalized_roadmap(
-        profile['target_role'],
-        profile['ats_score'],
-        profile['interview_score'],
-        coding,
-        missing,
-        strengths
+    cache_key = (
+        f"{summary['target_role']}|{summary['ats_score']}|"
+        f"{summary['interview_score']}|{summary['coding_score']}"
     )
 
-    roadmap_data = result["data"]
+    if (
+        not summary['roadmap_stale']
+        and summary['roadmap_status'] == STATUS_COMPLETED
+        and session.get('roadmap_cache_key') == cache_key
+        and isinstance(session.get('roadmap_data'), dict)
+    ):
+        return jsonify({
+            "status": "success",
+            "data": session['roadmap_data'],
+            "is_fallback": False,
+            "is_partial": summary['roadmap_is_partial'],
+            "quality": "partial" if summary['roadmap_is_partial'] else "valid",
+            "cached": True,
+        })
 
-    # THE FIX: same centralization for readiness -- previously
-    # `session['overall_readiness'] = roadmap_data.get('overall_readiness', 80)`
-    # duplicated its default inline, separately from api_coach_chat()'s
-    # own inline default below.
-    save_overall_readiness(roadmap_data.get('overall_readiness', get_overall_readiness()))
+    missing = ", ".join(summary['missing_skills']) if summary['missing_skills'] else "Docker, CI/CD, System Design"
+    strengths = ", ".join(summary['strengths']) if summary['strengths'] else "Python, Java, Data Structures"
 
+    result = generate_personalized_roadmap(
+        summary['target_role'],
+        summary['ats_score'],
+        summary['interview_score'],
+        summary['coding_score'],
+        missing,
+        strengths,
+    )
+
+    if result.get('status') == 'error':
+        mark_roadmap_failed()
+        return jsonify({
+            "status": "error",
+            "message": "Unable to generate personalized roadmap right now. Please try again.",
+        }), 503
+
+    is_fallback = bool(result.get('is_fallback', False))
+    is_partial = bool(result.get('is_partial', False))
+    save_roadmap_result(
+        result['data'],
+        cache_key=cache_key,
+        is_fallback=is_fallback,
+        is_partial=is_partial,
+    )
     return jsonify(result)
 
 
@@ -76,10 +88,10 @@ def api_coach_chat():
     if len(user_message) > 2000:
         return jsonify({"status": "error", "message": "Message exceeds 2000 characters."}), 400
 
-    profile = get_candidate_profile()
+    summary = get_assessment_summary()
     readiness = get_overall_readiness()
 
-    reply = chat_with_coach(profile['target_role'], readiness, user_message.strip())
+    reply = chat_with_coach(summary['target_role'], readiness, user_message.strip())
     return jsonify({"status": "success", "reply": reply})
 
-
+

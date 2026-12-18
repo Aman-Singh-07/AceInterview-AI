@@ -66,20 +66,26 @@ def test_finalize_interview_score(app):
 
 def test_coding_score_precedence(app):
     with app.test_request_context():
-        # 3. Default
-        assert get_coding_score() == 85
-        
-        # 2. Last review
+        # Unattempted -> None (no fabricated default)
+        assert get_coding_score() is None
+
+        # Last review fallback when coding_score not set explicitly
         session['last_review'] = {'total_score': 90}
         assert get_coding_score() == 90
-        
-        # 1. Explicit save
+
+        # Explicit save (including legitimate 0)
+        save_coding_score(0)
+        assert get_coding_score() == 0
+
         save_coding_score(95)
         assert get_coding_score() == 95
 
+
 def test_overall_readiness(app):
     with app.test_request_context():
-        assert get_overall_readiness() == 80
+        assert get_overall_readiness() is None
+        save_overall_readiness(0)
+        assert get_overall_readiness() == 0
         save_overall_readiness(88)
         assert get_overall_readiness() == 88
 

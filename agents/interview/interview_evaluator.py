@@ -27,26 +27,25 @@ EXPECTED_KEYS = ["score", "strengths", "weaknesses", "improved_answer", "intervi
 
 
 def evaluate_answer(question: str, answer: str) -> InterviewEvaluationResult:
-    """Evaluates a single answer and returns structured feedback safely."""
+    """Evaluates a single answer and returns structured feedback + quality metadata."""
 
     fallback_data = dict(FALLBACK_EVALUATION)
 
     if not answer or len(answer.strip()) < 5:
         fallback_data["weaknesses"] = ["Answer was too short or empty."]
         fallback_data["score"] = 0
-        return {"status": "success", "data": fallback_data}
+        return {
+            "status": "success",
+            "data": fallback_data,
+            "is_fallback": False,
+            "is_partial": False,
+            "quality": "valid",
+        }
 
-    # 2. Safely construct prompt using string.Template
+    # Safely construct prompt using string.Template
     from prompts.interview_prompt import ANSWER_EVALUATION_SYSTEM_PROMPT, ANSWER_EVALUATION_USER_PROMPT
     system_prompt = ANSWER_EVALUATION_SYSTEM_PROMPT.safe_substitute()
     user_prompt = ANSWER_EVALUATION_USER_PROMPT.safe_substitute(question=question, answer=answer)
 
     result = call_granite_with_fallback(system_prompt, user_prompt, fallback_data, EXPECTED_KEYS)
-    
-    # If there was a true error (like API failure), it would return status="error", 
-    # but the previous behavior for this agent was to catch errors and return success+fallback.
-    # We will enforce the original behavior here so we don't break the frontend.
-    if result["status"] == "error":
-        return {"status": "success", "data": fallback_data}
-
     return result

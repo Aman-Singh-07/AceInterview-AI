@@ -45,9 +45,16 @@ def review_code(problem_title: str, problem_desc: str, code_submission: str) -> 
 
     if result["status"] == "success":
         parsed = result["data"]
+
         def _parse_score(key):
+            raw_val = parsed.get(key)
+            if raw_val is None or isinstance(raw_val, bool):
+                fallback_val = FALLBACK_REVIEW[key]
+                parsed[key] = fallback_val
+                return fallback_val
             try:
-                val = int(float(parsed.get(key, 0) or 0))
+                val = int(float(raw_val))
+                val = max(0, val)
                 parsed[key] = val
                 return val
             except (TypeError, ValueError):
@@ -62,7 +69,10 @@ def review_code(problem_title: str, problem_desc: str, code_submission: str) -> 
             _parse_score("complexity_score"),
             _parse_score("edge_cases_score"),
         ])
-        parsed["total_score"] = min(total_score, 100)
+        parsed["total_score"] = max(0, min(total_score, 100))
+        parsed["is_fallback"] = bool(result.get("is_fallback", False))
+        parsed["is_partial"] = bool(result.get("is_partial", False))
+        parsed["quality"] = result.get("quality", "valid")
         result["data"] = parsed
 
     return result
