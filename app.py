@@ -1,5 +1,5 @@
 import os
-from flask import Flask, render_template
+from flask import Flask, jsonify, render_template
 from config import Config
 from routes.upload_routes import upload_bp
 from routes.interview_routes import interview_bp  # <--- NEW IMPORT
@@ -10,6 +10,7 @@ from routes.report_routes import report_bp
 def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
+    Config.validate_for_runtime(app.config)
     
     os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
@@ -67,13 +68,23 @@ def create_app():
     def internal_server_error(e):
         return render_template('errors/500.html'), 500
 
+    @app.route('/health', methods=['GET'])
+    @limiter.exempt
+    def health_check():
+        """Lightweight liveness probe with no external AI calls or internal details."""
+        return jsonify({"status": "ok"}), 200
+
     @app.route('/')
     def index():
         return render_template('index.html')
 
     return app
-    
-app = create_app()
+
 
 if __name__ == '__main__':
-    app.run(host='127.0.0.1', port=5000, debug=app.config.get('DEBUG', False))
+    application = create_app()
+    application.run(
+        host='0.0.0.0' if os.environ.get('PORT') else '127.0.0.1',
+        port=int(os.environ.get('PORT') or '5000'),
+        debug=application.config.get('DEBUG', False),
+    )

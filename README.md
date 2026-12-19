@@ -209,9 +209,9 @@ AceInterview AI follows a **modular Flask Blueprint architecture** with clear se
 ### Infrastructure
 | Technology | Purpose |
 |:-----------|:--------|
-| **Docker** | Containerized deployment (non-root user, `--workers 1`) |
+| **Docker** | Containerized deployment (`.dockerignore`, non-root user, `gthread` `--workers 1 --threads 8`, `${PORT:-5000}`, `/health`) |
 | **GitHub Actions** | CI/CD (Lint → Test → Docker Build) |
-| **Pytest** | 104-test automated suite across 13 test modules |
+| **Pytest** | 119-test automated suite across 14 test modules |
 | **Flake8** | Python linting in CI |
 
 ### Utilities
@@ -229,8 +229,9 @@ AceInterview-AI/
 ├── app.py                      # Flask app factory + error handlers
 ├── config.py                   # Centralized configuration + model validation
 ├── extensions.py               # CSRF + Rate Limiter initialization
-├── Procfile                    # Heroku/Cloud deployment
-├── Dockerfile                  # Docker container definition
+├── Procfile                    # Heroku/Cloud deployment (gthread Gunicorn, ${PORT:-5000})
+├── Dockerfile                  # Docker container definition (non-root + /health)
+├── .dockerignore               # Excludes .git, .env, sessions, uploads, venv, caches
 ├── pytest.ini                  # Test runner configuration
 ├── .env.example                # Safe environment variable template
 ├── requirements.txt            # Python dependencies (77 pinned packages)
@@ -320,7 +321,7 @@ AceInterview-AI/
 │       ├── roadmap.js          # POST roadmap generation + AI coach chat
 │       └── report.js           # CSP-compliant Print button handler
 │
-├── tests/                      # Pytest test suite (104 tests across 13 modules)
+├── tests/                      # Pytest test suite (119 tests across 14 modules)
 │   ├── conftest.py             # Isolated app fixture + synthetic PDF helper
 │   ├── test_assessment_integrity.py # Cross-route scores, zero preservation, invalidation
 │   ├── test_job_manager.py     # Concurrent atomic job read/write stress tests
@@ -328,6 +329,7 @@ AceInterview-AI/
 │   ├── test_mock.py            # Mock infrastructure tests
 │   ├── test_phase2c_reliability.py # Timeouts, concurrency locks, scoring bounds, polling
 │   ├── test_phase2d_ui_accessibility.py # Dark theme, stepper, ARIA, print, tokens
+│   ├── test_phase3_prerelease_hardening.py # Prod config, cookies, /health, concurrency, .dockerignore
 │   ├── test_routes_coding.py   # Coding endpoint tests
 │   ├── test_routes_interview.py # Interview endpoint tests
 │   ├── test_routes_report.py   # Report endpoint tests
@@ -414,11 +416,12 @@ WATSONX_API_KEY=mock_key WATSONX_PROJECT_ID=mock_id SECRET_KEY=test_secret_key p
 # Build the image
 docker build -t aceinterview-ai .
 
-# Run the container
+# Run the container over local HTTP (pass SESSION_COOKIE_SECURE=0 only for plain HTTP localhost)
 docker run -p 5000:5000 \
   -e WATSONX_API_KEY=your_key \
   -e WATSONX_PROJECT_ID=your_id \
-  -e SECRET_KEY=your_secret \
+  -e SECRET_KEY=your_random_32_char_secret \
+  -e SESSION_COOKIE_SECURE=0 \
   aceinterview-ai
 ```
 
@@ -438,6 +441,7 @@ docker run -p 5000:5000 \
 | `GET` | `/coding/result` | IBM BOB code review results |
 | `GET` | `/roadmap` | Career roadmap + AI coach |
 | `GET` | `/report` | Printable summary report |
+| `GET` | `/health` | Lightweight liveness probe (`{"status": "ok"}`, rate-limit exempt) |
 
 ### API Endpoints
 
@@ -459,7 +463,7 @@ docker run -p 5000:5000 \
 - **Rate Limiting** — `5/min` on heavy AI endpoints, `30/min; 180/hr` on interview answers, `60/min; 600/hr` on status polling (`Flask-Limiter`)
 - **Security Headers** — Strict `CSP` (`script-src 'self' https://cdn.jsdelivr.net`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`
 - **File & Session Validation** — PDF-only (`<= 5 MB`, `%PDF-` signature + `pdfplumber` structure check), canonical path containment, temporary resume deletion post-analysis, session ownership tokens
-- **Non-root Docker** — Container runs Gunicorn (`--workers 1`) as unprivileged `myuser`
+- **Non-root Docker & Production Config** — `.dockerignore` excludes `.git/`, `.env`, `flask_session/`, `uploads/`, and caches; container runs `gthread` Gunicorn (`--workers 1 --threads 8 --timeout 180`, `${PORT:-5000}`) as unprivileged `myuser`; `FLASK_ENV=production` enforces strong `SECRET_KEY`, disabled `FLASK_DEBUG`, and `SESSION_COOKIE_SECURE=True` by default
 
 ---
 

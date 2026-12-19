@@ -79,8 +79,8 @@ AceInterview AI is a standalone, modular Python Flask web application backed by 
 - **Secondary Observers (Academic Evaluators / Mentors):** Reviewers verifying workflow outputs, rubric alignment, and printed candidate reports in a local or hosted browser.
 
 ### 2.4 Operating Environment
-- **Server Runtime:** Python 3.13 (`python:3.13-slim` in `Dockerfile`), Flask 3.1.3, Gunicorn 26.0.0 (`--workers 1`).
-- **OS / Hosting:** Cross-platform Linux/WSL/Windows locally; containerized Linux (`Docker`, `Procfile` for cloud PaaS such as Render).
+- **Server Runtime:** Python 3.13 (`python:3.13-slim` in `Dockerfile`), Flask 3.1.3, Gunicorn 26.0.0 (`--workers 1 --worker-class gthread --threads 8 --timeout 180 --graceful-timeout 30 --keep-alive 5`, binding `${PORT:-5000}`).
+- **OS / Hosting:** Cross-platform Linux/WSL/Windows locally; containerized Linux (`Docker` with `.dockerignore` and `/health` probe, `Procfile` for cloud PaaS such as Render).
 - **Client Environment:** Modern desktop/mobile web browsers supporting HTML5, CSS3, ES6 Fetch API, JavaScript, and print-to-PDF (`window.print()`).
 - **External Cloud Dependency:** IBM Watsonx.ai Chat Completions API (`https://us-south.ml.cloud.ibm.com` default).
 
@@ -384,8 +384,8 @@ The verified AceInterview AI architecture replaces fragmented prep tools and ina
 - **Status:** **[Implemented & Verified]** (`tests/test_security_hardening.py`, `tests/test_phase2d_ui_accessibility.py`, Chrome CDP E2E check).
 
 ### NFR-006 — Privacy & Runtime File Hygiene
-- **Statement:** Uploaded PDFs shall be stored under randomized canonical names and deleted immediately in `services/resume_service.py` `finally:`; session cookies shall be `HttpOnly`, signed, and non-permanent; `flask_session/` and `uploads/` shall be gitignored (`5aeedaa` untracked 72 legacy session files locally). Historical Git commit scrubbing and credential rotation for prior remote history remain a **Pending Operational Decision** outside local code edits.
-- **Status:** **[Implemented & Verified]** (runtime deletion, cookie flags, `.gitignore`) / **[Implemented — Partial Verification]** (historical remote-history cleanup deferred for user authorization).
+- **Statement:** Uploaded PDFs shall be stored under randomized canonical names and deleted immediately in `services/resume_service.py` `finally:`; session cookies shall be `HttpOnly`, `SameSite=Lax`, signed, non-permanent, and default to `SESSION_COOKIE_SECURE=True` when `FLASK_ENV=production` (`False` in local HTTP dev unless overridden); `flask_session/`, `uploads/`, `.env`, and `.git/` shall be excluded via `.gitignore` and `.dockerignore` (`5aeedaa` untracked 72 legacy session files locally). Historical Git commit scrubbing and credential rotation for prior remote history remain a **Pending Operational Decision** outside local code edits.
+- **Status:** **[Implemented & Verified]** (runtime deletion, cookie flags, `.gitignore`, `.dockerignore`) / **[Implemented — Partial Verification]** (historical remote-history cleanup deferred for user authorization).
 
 ### NFR-007 — Usability & Advisory Transparency
 - **Statement:** Every screen shall clearly communicate accepted inputs (`PDF <= 5 MB`), preserve user answers/code during transient errors, expose recovery actions, and display explicit notices distinguishing AI-estimated readiness, resume baselines, deterministic averages, and non-executing static code analysis.
@@ -400,16 +400,16 @@ The verified AceInterview AI architecture replaces fragmented prep tools and ina
 - **Status:** **[Implemented & Verified]** (Chrome CDP viewport sweep across 10 page states x 5 widths = 50 checks with `overflow: false`).
 
 ### NFR-010 — Scalability Constraints & Horizontal Scaling Path
-- **Statement:** Current deployment uses `--workers 1` Gunicorn (`Dockerfile`, `Procfile`) with in-memory `Flask-Limiter`, process-local `resume_cache` / locks, and local filesystem sessions (`Flask-Session`). Multi-worker horizontal scaling requires externalizing sessions, rate-limit storage, and job queues to shared backends (**Future Enhancement**: Redis + Celery/RQ).
-- **Status:** **[Implemented & Verified]** (single-worker safe concurrency) / **[Future Enhancement]** (Redis/multi-worker horizontal scaling).
+- **Statement:** Current deployment uses single-worker threaded Gunicorn (`--workers 1 --worker-class gthread --threads 8 --timeout 180`, binding `${PORT:-5000}` in `Dockerfile` and `Procfile`) leaving 4 spare threads for `/health` and job polling alongside the 4-worker Watsonx pool (`_CHAT_MAX_WORKERS = 4`), while in-memory `Flask-Limiter`, process-local `resume_cache` / locks, and local filesystem sessions (`Flask-Session`) remain host-scoped. Multi-worker horizontal scaling requires externalizing sessions, rate-limit storage, and job queues to shared backends (**Future Enhancement**: Redis + Celery/RQ).
+- **Status:** **[Implemented & Verified]** (single-worker threaded concurrency) / **[Future Enhancement]** (Redis/multi-worker horizontal scaling).
 
 ### NFR-011 — Maintainability & Separation of Concerns
 - **Statement:** Application layers shall remain cleanly separated across Flask routes (`routes/`), async services (`services/`), AI clients and domain agents (`agents/`), externalized `string.Template` prompts (`prompts/`), typed schemas/defaults (`schemas/`), and shared utilities (`utils/`).
 - **Status:** **[Implemented & Verified]**.
 
 ### NFR-012 — Portability & Container Security
-- **Statement:** The application shall package as a portable `python:3.13-slim` Docker image running Gunicorn as an unprivileged non-root user (`myuser`) with environment-driven configuration (`.env` / `.env.example`) and fail-fast checks (`FLASK_DEBUG=1` disallowed when `FLASK_ENV=production`).
-- **Status:** **[Implemented — Partial Verification]** (`config.py` production guard verified; `Dockerfile` inspected statically without local Docker daemon build execution).
+- **Statement:** The application shall package as a portable `python:3.13-slim` Docker image filtered by `.dockerignore` (excluding `.git/`, `.env`, `flask_session/`, `uploads/`, `venv/`, caches, logs, and keys), exposing `GET /health` (`{"status": "ok"}`, rate-limit exempt) for Docker `HEALTHCHECK`, running `gthread` Gunicorn as non-root `myuser`, and failing fast via `Config.validate_for_runtime()` when `FLASK_ENV=production` lacks a strong non-placeholder `SECRET_KEY` (`>= 16` chars) or enables `FLASK_DEBUG`. `ProxyFix` is intentionally omitted until trusted proxy hop count and forwarded headers are verified on the host.
+- **Status:** **[Implemented — Partial Verification]** (`config.py`, `/health`, `.dockerignore`, and `Dockerfile` verified via tests/static inspection; local Docker daemon unavailable for image build).
 
 ### NFR-013 — Compatibility (Browser & PDF Input)
 - **Statement:** Client UI targets standards-compliant desktop/mobile browsers (Chrome/Edge/Firefox/Safari ES6+ with Bootstrap 5.3 CDN assets), and resume ingestion supports standard text-readable PDF 1.x files up to `5 MB`.
@@ -428,8 +428,8 @@ The verified AceInterview AI architecture replaces fragmented prep tools and ina
 - **Status:** **[Implemented & Verified]** (`tests/test_job_manager.py`, `tests/test_security_hardening.py`).
 
 ### NFR-017 — Testability & CI Verification
-- **Statement:** All 104 pytest cases shall execute offline in isolated temporary storage (`tmp_path`) with mocked Watsonx inference, complemented by Python AST syntax checks, JavaScript `node --check`, and Git diff whitespace verification. CI pipeline (`.github/workflows/ci.yml`) additionally runs `flake8` and Docker build verification on GitHub Actions; `flake8` is not installed in the local virtual environment.
-- **Status:** **[Implemented & Verified]** (104 pytest cases + Python/JS syntax) / **[Implemented — Partial Verification]** (local `flake8` unavailable; Docker build runs in CI).
+- **Statement:** All 119 pytest cases shall execute offline in isolated temporary storage (`tmp_path`) with mocked Watsonx inference, complemented by Python AST syntax checks, JavaScript `node --check`, and Git diff whitespace verification. CI pipeline (`.github/workflows/ci.yml`) additionally runs `flake8` and Docker build verification on GitHub Actions; `flake8` is not installed in the local virtual environment.
+- **Status:** **[Implemented & Verified]** (119 pytest cases + Python/JS syntax) / **[Implemented — Partial Verification]** (local `flake8` unavailable; Docker build runs in CI).
 
 ---
 
@@ -777,18 +777,18 @@ sequenceDiagram
 | **NFR-003** | Job Atomicity | `utils/job_manager.py`, `utils/json_cleaner.py` | `/api/dashboard/*` | `test_job_manager.py`, `test_json_cleaner.py` | Concurrency Pytest | Implemented & Verified |
 | **NFR-004** | Rate Limits | `extensions.py`, `routes/*.py` | `/api/*` | `test_phase2c_reliability.py` | Pytest | Implemented & Verified |
 | **NFR-005** | Security/CSP | `app.py`, `extensions.py`, `static/js/*.js` | All HTTP | `test_security_hardening.py`, `test_phase2d_ui_accessibility.py` | Pytest / Chrome CDP | Implemented & Verified |
-| **NFR-006** | Privacy | `services/resume_service.py`, `config.py`, `.gitignore` | `/api/upload` | `test_security_hardening.py` | Pytest / Git audit | Runtime Verified (History pending) |
+| **NFR-006** | Privacy | `services/resume_service.py`, `config.py`, `.gitignore`, `.dockerignore` | `/api/upload` | `test_security_hardening.py`, `test_phase3_prerelease_hardening.py` | Pytest / Git audit | Runtime Verified (History pending) |
 | **NFR-007** | Usability | `templates/*.html`, `static/js/*.js` | UI views | `test_phase2d_ui_accessibility.py` | Pytest / Chrome | Implemented & Verified |
 | **NFR-008** | Accessibility | `static/css/*.css`, `templates/**/*.html` | UI views | `test_phase2d_ui_accessibility.py` | Contrast script / Pytest / Chrome | Partial (AT audit pending) |
 | **NFR-009** | Responsiveness | `static/css/*.css`, `templates/*.html` | UI views | *Browser CDP sweep* | Chrome (`320`–`1440`) | Implemented & Verified |
-| **NFR-010** | Scalability | `Dockerfile`, `Procfile`, `config.py` | WSGI | None (config inspection) | Config Review | Single-Worker / Future Redis |
+| **NFR-010** | Scalability | `Dockerfile`, `Procfile`, `config.py` | WSGI | `test_phase3_prerelease_hardening.py` | Threaded Pytest / Config Review | Single-Worker `gthread` / Future Redis |
 | **NFR-011** | Maintainability | `routes/`, `services/`, `agents/`, `prompts/`, `schemas/` | N/A | All module tests | Static Inspection | Implemented & Verified |
-| **NFR-012** | Portability | `Dockerfile`, `requirements.txt`, `config.py` | Container | `test_phase2c_reliability.py` (`DEBUG` check) | Config Check (CI builds Docker) | Partial locally |
+| **NFR-012** | Portability | `Dockerfile`, `.dockerignore`, `app.py`, `config.py` | `GET /health` | `test_phase2c_reliability.py`, `test_phase3_prerelease_hardening.py` | Pytest / Static (CI builds Docker) | Partial locally |
 | **NFR-013** | Compatibility | `templates/base.html`, `utils/file_validator.py` | UI + Upload | `test_security_hardening.py` | Pytest / Chrome `159` | Implemented & Verified |
 | **NFR-014** | Data Integrity | `utils/session_manager.py` | Cross-route | `test_assessment_integrity.py`, `test_session_manager.py` | Pytest | Implemented & Verified |
 | **NFR-015** | Score Bounds | `code_review.py`, `interview_evaluator.py`, `roadmap_agent.py` | AI scoring | `test_phase2c_reliability.py`, `test_assessment_integrity.py` | Pytest | Bounds Verified / Grading Target |
 | **NFR-016** | Resource Limits | `utils/file_validator.py`, `job_manager.py`, `session_manager.py` | APIs | `test_job_manager.py`, `test_security_hardening.py` | Pytest | Implemented & Verified |
-| **NFR-017** | Testability | `tests/*.py`, `pytest.ini`, `.github/workflows/ci.yml` | All | All 104 pytest cases | Pytest / AST / `node --check` | Pytest Verified (`flake8` not local) |
+| **NFR-017** | Testability | `tests/*.py`, `pytest.ini`, `.github/workflows/ci.yml` | All | All 119 pytest cases | Pytest / AST / `node --check` | Pytest Verified (`flake8` not local) |
 
 ---
 
