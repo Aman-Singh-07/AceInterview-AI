@@ -13,13 +13,13 @@ FALLBACK_REVIEW = {
     "edge_cases_score": 5,
     "total_score": 55,
     "syntax_feedback": "Code was submitted successfully.",
-    "logic_feedback": "IBM BOB encountered an error parsing the logic.",
+    "logic_feedback": "Unable to evaluate the solution logic from the AI response.",
     "readability_feedback": "Always use clear variable names.",
     "time_complexity": "Unknown", 
     "space_complexity": "Unknown",
     "bugs": ["Unable to run deep scan."],
     "improvements": ["Try submitting the code again."],
-    "explanation": "IBM BOB fallback triggered due to JSON parsing error."
+    "explanation": "Fallback response shown because the AI review output could not be parsed."
 }
 
 def get_fallback_problem(role, difficulty):
@@ -29,7 +29,7 @@ def get_fallback_problem(role, difficulty):
         "problem": (
             f"Given an array of integers, return indices of the two "
             f"numbers such that they add up to a specific target. "
-            f"(Fallback problem shown because IBM Watsonx.ai's response "
+            f"(Fallback problem shown because the AI response "
             f"couldn't be parsed for this {role} challenge -- try "
             f"generating again.)"
         ),
@@ -71,7 +71,7 @@ def get_fallback_questions(num_questions, difficulty, interview_type):
 
 FALLBACK_ROADMAP = {
     "overall_readiness": 0,
-    "summary": "IBM Watsonx.ai could not generate a personalized roadmap at this time. Please retry to generate a plan based on your actual assessment.",
+    "summary": "A personalized roadmap could not be generated at this time. Please retry to create a plan based on your assessments.",
     "motivation": "Keep preparing consistently and retry once the AI service responds cleanly.",
     "priority_skills": [],
     "day_30_plan": ["Retry roadmap generation to receive a personalized 30-day plan."],

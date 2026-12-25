@@ -101,7 +101,7 @@ def handle_upload():
             'filename': safe_filename,
             'role': target_role,
             'workflow': get_workflow_state(),
-            'message': 'Resume uploaded successfully. Ready for AI Analysis.'
+            'message': 'Resume uploaded successfully. Ready for analysis.'
         }), 200
 
     except Exception:
@@ -116,26 +116,32 @@ def handle_upload():
 @upload_bp.route('/dashboard', methods=['GET'])
 def render_dashboard():
     from flask import flash, redirect
-    filename = request.args.get('filename')
-    raw_role = request.args.get('role')
+    query_filename = request.args.get('filename')
+    query_role = request.args.get('role')
     force_refresh = request.args.get('refresh') == '1'
 
     check_session_expiration()
 
+    # Validate legacy query parameters defensively, never trusting them to select
+    # another session's resume or override the server-side target role.
+    if query_filename is not None:
+        legacy_path = resolve_safe_resume_path(current_app.config['UPLOAD_FOLDER'], query_filename)
+        if not legacy_path:
+            return render_template('errors/message.html', code=400, title="Invalid Resume Link", message="The resume identifier is invalid. Please upload your PDF again."), 400
+        session_role = session.get('analyzed_role') or session.get('uploaded_role') or 'Software Engineer'
+        if not owns_resume_file(query_filename) and not is_resume_already_analyzed(query_filename, session_role):
+            return render_template('errors/message.html', code=403, title="Access Denied", message="This resume does not belong to your current session. Please upload your own PDF."), 403
+        return redirect('/dashboard')
+
+    if query_role is not None:
+        return redirect('/dashboard')
+
+    filename = session.get('analyzed_filename') or session.get('uploaded_filename')
     if not filename:
-        session_filename = session.get('analyzed_filename') or session.get('uploaded_filename')
-        if session_filename:
-            filename = session_filename
-            if not raw_role:
-                raw_role = session.get('target_role')
-        else:
-            flash("Please upload and analyze your resume first.", "prereq_dashboard")
-            return redirect('/upload')
+        flash("Please upload and analyze your resume first.", "prereq_dashboard")
+        return redirect('/upload')
 
-    role, role_err = _normalize_role(raw_role)
-
-    if role_err:
-        return render_template('errors/message.html', code=400, title="Invalid Role", message=role_err), 400
+    role = session.get('uploaded_role') or session.get('target_role') or 'Software Engineer'
 
     safe_filepath = resolve_safe_resume_path(current_app.config['UPLOAD_FOLDER'], filename)
     if not safe_filepath:
@@ -161,7 +167,6 @@ def render_dashboard():
                 return render_template(
                     'dashboard.html',
                     data=None,
-                    filename=filename,
                     role=role,
                     initial_state='loading',
                     existing_job_id=existing_job_id,
@@ -177,12 +182,11 @@ def render_dashboard():
                 return render_template(
                     'dashboard.html',
                     data=None,
-                    filename=filename,
                     role=role,
                     initial_state='failed',
                     existing_job_id=existing_job_id,
                     can_retry=can_retry,
-                    error_message=existing_job.get('error') or 'Analysis could not be completed. Please try again.',
+                    error_message=existing_job.get('error') or 'We could not analyze your resume. Please try again.',
                     resume_expired=(not file_available),
                 )
 
@@ -197,7 +201,6 @@ def render_dashboard():
     return render_template(
         'dashboard.html',
         data=None,
-        filename=filename,
         role=role,
         initial_state='loading',
         existing_job_id='',
@@ -215,8 +218,10 @@ def api_dashboard_start():
         return jsonify({'status': 'error', 'message': 'Invalid or missing JSON object.'}), 400
 
     filename = data.get('filename')
+    if filename is None:
+        filename = session.get('uploaded_filename')
     if not isinstance(filename, str) or not filename.strip():
-        return jsonify({'status': 'error', 'message': 'Invalid or missing filename.'}), 400
+        return jsonify({'status': 'error', 'message': 'Invalid or missing resume reference.'}), 400
 
     _, role_err = _normalize_role(data.get('role'))
     if role_err:
@@ -303,7 +308,7 @@ def api_dashboard_start():
 
         thread = threading.Thread(
             target=run_dashboard_analysis,
-            args=(current_app._get_current_object(), safe_filepath, role, job_id, filename)
+            args=(current_app._get_current_object(), safe_filepath, role, job_id, filename, owner_token)
         )
         thread.start()
 

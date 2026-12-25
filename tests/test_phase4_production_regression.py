@@ -63,7 +63,7 @@ def test_error_classification_is_specific_and_safe():
 
     err_timeout = _classify_ibm_error(TimeoutError("read timed out"))
     assert isinstance(err_timeout, TransientIBMError)
-    assert "timed out" in str(err_timeout).lower()
+    assert "took too long" in str(err_timeout).lower()
 
     err_503 = _classify_ibm_error(FakeErr("Service unavailable", status_code=503))
     assert isinstance(err_503, TransientIBMError)
@@ -113,9 +113,10 @@ def test_invalid_credentials_exception_classified_as_auth_error():
 
 
 def test_missing_dashboard_resume_returns_styled_404_page(client):
+    missing_fn = "resume_" + "9" * 32 + ".pdf"
     with client.session_transaction() as sess:
-        sess["uploaded_filename"] = "resume_missing_12345678.pdf"
-    res = client.get("/dashboard?filename=resume_missing_12345678.pdf&role=Backend+Developer")
+        sess["uploaded_filename"] = missing_fn
+    res = client.get("/dashboard")
     assert res.status_code == 404
     html = res.get_data(as_text=True)
     assert "Resume Expired or Missing" in html
@@ -128,8 +129,10 @@ def test_design_recovery_single_nav_and_accurate_model_copy(client):
     assert "AI Evaluation Matrix" in landing
     assert "5. Roadmap &amp; Report" in landing
     assert "workflow-stepper" not in landing
-    assert Config.get_model_display_name() in landing
+    assert Config.get_model_display_name() not in landing
     assert "IBM Granite" not in landing
+    assert "IBM Watsonx" not in landing
+    assert "IBM BOB" not in landing
 
     with client.session_transaction() as sess:
         sess["analyzed_filename"] = "resume.pdf"
@@ -148,12 +151,15 @@ def test_design_recovery_single_nav_and_accurate_model_copy(client):
 
     report = client.get("/report").get_data(as_text=True)
     assert "IBM Granite" not in report
-    assert Config.get_model_display_name() in report
+    assert "IBM Watsonx" not in report
+    assert "IBM BOB" not in report
+    assert Config.get_model_display_name() not in report
 
     roadmap = client.get("/roadmap").get_data(as_text=True)
     assert '<span id="rm-readiness">0%</span>' in roadmap
     assert "workflow-stepper" not in roadmap
     assert "IBM Granite" not in roadmap
+    assert "IBM Watsonx" not in roadmap
 
 
 def test_coding_agent_rejects_non_algorithmic_prompt_and_clamps_time():
@@ -245,16 +251,21 @@ def test_shared_deadline_skips_json_retry_when_budget_exhausted():
     assert res["is_fallback"] is True
 
 
-def test_retired_legacy_model_fails_fast_with_actionable_error(monkeypatch):
+def test_retired_legacy_model_fails_fast_with_actionable_error(monkeypatch, caplog):
+    import logging
     from agents.clients import granite_client as gc
+    caplog.set_level(logging.ERROR)
     gc.reset_watsonx_model()
     monkeypatch.setenv("WATSONX_API_KEY", "fake_key")
     monkeypatch.setenv("WATSONX_PROJECT_ID", "fake_proj")
     monkeypatch.setattr(Config, "GRANITE_MODEL_ID", "ibm/granite-13b-chat-v2")
     text, err = gc.generate_ai_response("sys", "usr")
     assert text is None
-    assert "ibm/granite-13b-chat-v2" in err
-    assert "meta-llama/llama-3-3-70b-instruct" in err
+    assert "currently unavailable" in err.lower()
+    assert "ibm/granite-13b-chat-v2" not in err
+    logged = "\n".join(rec.getMessage() for rec in caplog.records)
+    assert "ibm/granite-13b-chat-v2" in logged
+    assert "meta-llama/llama-3-3-70b-instruct" in logged
     gc.reset_watsonx_model()
 
 
@@ -343,5 +354,5 @@ def test_report_states_fresh_incomplete_failed_and_completed(app, client):
     done = client.get("/report").get_data(as_text=True)
     assert "Not Attempted" not in done
     assert "78%" in done and "60%" in done and "90%" in done and "81%" in done
-    assert "Deterministic Stage Average: 76%" in done
+    assert "Assessment Average: 76%" in done
 

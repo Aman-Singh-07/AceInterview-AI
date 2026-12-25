@@ -87,7 +87,7 @@ def test_zero_and_boundary_scores_preserved_across_pipeline(client, mock_granite
             break
         time.sleep(0.05)
 
-    dash = client.get(f"/dashboard?filename={fn}&role=SWE")
+    dash = client.get("/dashboard")
     assert dash.status_code == 200
     assert b"0%" in dash.data
     assert b"100%" in dash.data
@@ -131,7 +131,7 @@ def test_zero_and_boundary_scores_preserved_across_pipeline(client, mock_granite
 
     rep = client.get("/report").get_data(as_text=True)
     assert rep.count('<div class="score-value">0%</div>') == 4
-    assert "Deterministic Stage Average: 0%" in rep
+    assert "Assessment Average: 0%" in rep
 
 
 def test_coding_score_sync_and_roadmap_invalidation(app, client, mock_granite_ai):
@@ -252,7 +252,7 @@ def test_fallback_partial_and_failed_ai_responses_handled_explicitly(client, moc
     assert st["is_fallback"] is True
     assert st["quality"] == "fallback"
 
-    dash_html = client.get(f"/dashboard?filename={fn}&role=SWE").get_data(as_text=True)
+    dash_html = client.get("/dashboard").get_data(as_text=True)
     assert "Fallback Result:" in dash_html
     assert "N/A" in dash_html
     # Fallback resume keeps Interview & Coding locked

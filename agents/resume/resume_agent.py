@@ -16,21 +16,29 @@ resume_cache = TTLCache(maxsize=32, ttl=900)
 from schemas.types import ResumeAnalysisResult
 
 
-def analyze_resume(pdf_path: str, job_role: str, correlation_id: str = None) -> ResumeAnalysisResult:
+def analyze_resume(
+    pdf_path: str,
+    job_role: str,
+    correlation_id: str = None,
+    owner_token: str = None,
+) -> ResumeAnalysisResult:
     """
     Main orchestration function for Resume Analysis.
     Takes a file path and a target role, returns a structured dictionary including
     sanitized retry metadata for recoverable failures.
     """
-    # 0. Check Cache (Task 6.6)
-    try:
-        with open(pdf_path, 'rb') as f:
-            file_hash = hashlib.sha256(f.read()).hexdigest()
-        cache_key = f"{file_hash}_{job_role}"
-        if cache_key in resume_cache:
-            return resume_cache[cache_key]
-    except Exception:
-        cache_key = None
+    # 0. Check session-scoped cache (never shares results across sessions)
+    cache_key = None
+    if owner_token and isinstance(owner_token, str):
+        try:
+            with open(pdf_path, 'rb') as f:
+                file_hash = hashlib.sha256(f.read()).hexdigest()
+            owner_hash = hashlib.sha256(owner_token.encode('utf-8')).hexdigest()[:16]
+            cache_key = f"{owner_hash}:{file_hash}:{job_role}"
+            if cache_key in resume_cache:
+                return resume_cache[cache_key]
+        except Exception:
+            cache_key = None
 
     # 1. Extract Text from PDF
     resume_text, error = extract_text_from_pdf(pdf_path)
@@ -86,7 +94,7 @@ def analyze_resume(pdf_path: str, job_role: str, correlation_id: str = None) -> 
             "target_role": job_role,
             "raw_markdown": ai_response
         },
-        "message": "Resume successfully analyzed via IBM Watsonx.ai."
+        "message": "Resume analyzed successfully."
     }
     
     if cache_key:

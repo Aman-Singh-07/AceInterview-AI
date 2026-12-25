@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}Coding Interview | AceInterview AI{% endblock %}
+{% block title %}Coding Challenge | AceInterview AI{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/coding.css') }}">
 {% endblock %}
@@ -11,7 +11,7 @@
         <div class="col-lg-6 col-md-8">
             <div class="card shadow-lg border-secondary rounded-4 p-4 p-md-5">
                 <h1 class="h2 text-center font-poppins fw-bold mb-2">Start Coding Challenge</h1>
-                <p class="text-center text-secondary small mb-4">AI-assisted static code review evaluates structure, logic, syntax, readability, and complexity without running untrusted code.</p>
+                <p class="text-center text-secondary small mb-4">Your code is reviewed for logic, syntax, readability and complexity without being executed.</p>
                 <form id="coding-form">
                     <div class="mb-3">
                         <label for="code-role" class="form-label text-secondary">Target Role</label>
@@ -41,7 +41,7 @@
             <div>
                 <h2 class="h3 font-poppins fw-bold mb-1" id="problem-title">Problem Title</h2>
                 <span class="badge bg-surface border border-secondary text-secondary">
-                    <i class="bi bi-shield-check text-ibm-blue me-1" aria-hidden="true"></i>Advisory Static Analysis (no code execution)
+                    <i class="bi bi-shield-check text-ibm-blue me-1" aria-hidden="true"></i>AI-assisted static review
                 </span>
             </div>
             <div class="d-flex flex-wrap align-items-center gap-2 gap-sm-3">
@@ -53,7 +53,7 @@
                     <option value="cpp">C++</option>
                     <option value="javascript">JavaScript</option>
                 </select>
-                <button id="submit-code-btn" class="btn btn-success fw-bold px-4">Submit to IBM BOB</button>
+                <button id="submit-code-btn" class="btn btn-success fw-bold px-4">Submit Solution</button>
             </div>
         </div>
 

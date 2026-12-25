@@ -11,7 +11,7 @@
             
             <div class="card shadow-lg border-secondary rounded-4 p-4 p-md-5" id="upload-card">
                 <h1 class="h2 text-center font-poppins fw-bold mb-2">Upload Your Resume</h1>
-                <p class="text-center text-secondary small mb-4">We parse your PDF locally and analyze skills with IBM Watsonx.ai.</p>
+                <p class="text-center text-secondary small mb-4">Upload your PDF resume for role-tailored analysis and interview preparation.</p>
 
                 <form id="upload-form" novalidate>
                     <div class="mb-4">
@@ -48,8 +48,11 @@
                         </div>
                     </div>
 
-                    <p class="text-center text-muted small mt-3 font-inter">
+                    <p class="text-center text-muted small mt-3 mb-2 font-inter">
                         <i class="bi bi-info-circle me-1" aria-hidden="true"></i> Accepted format: text-readable PDF only (Maximum 5 MB)
+                    </p>
+                    <p class="text-secondary small text-center mb-0 font-inter">
+                        <i class="bi bi-shield-check me-1 text-ibm-blue" aria-hidden="true"></i> Text is extracted from your PDF on our server and relevant content is sent to an external AI service for analysis. Your PDF is stored temporarily for up to 15 minutes only to support retries after transient errors and is removed after analysis completes, expires, or is replaced. Results are advisory estimates.
                     </p>
 
                     <div id="progress-container" class="d-none mt-4" aria-live="polite">
@@ -71,10 +74,10 @@
                 <i class="bi bi-check-circle-fill text-success display-2 mb-3" aria-hidden="true"></i>
                 <h2 class="h3 font-poppins fw-bold text-success">Upload Successful</h2>
                 <div class="bg-dark-slate rounded-3 p-3 my-4 border border-secondary text-start text-break">
-                    <p class="mb-1"><strong class="text-secondary">File:</strong> <span id="success-filename"></span></p>
-                    <p class="mb-0"><strong class="text-secondary">Role:</strong> <span id="success-role"></span></p>
+                    <p class="mb-1"><strong class="text-secondary">Reference ID:</strong> <span id="success-filename"></span></p>
+                    <p class="mb-0"><strong class="text-secondary">Target Role:</strong> <span id="success-role"></span></p>
                 </div>
-                <p class="text-light mb-4">Your resume is stored temporarily for this session and ready for AI analysis.</p>
+                <p class="text-light mb-4">Your PDF is stored temporarily for this session and will be removed after analysis completes, expires, or is replaced.</p>
                 <div class="d-flex flex-wrap justify-content-center gap-2">
                     <a href="#" id="analyze-resume-link" class="btn btn-ibm-blue rounded-pill px-4 disabled">Analyze Resume</a>
                     <button type="button" id="upload-another-btn" class="btn btn-outline-secondary rounded-pill px-4">Upload Another PDF</button>

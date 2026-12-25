@@ -1,15 +1,17 @@
 import io
 import os
 import re
-import uuid
+import secrets
 import pdfplumber
-from werkzeug.utils import secure_filename
 
 ALLOWED_EXTENSIONS = {'pdf'}
 MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
 RESUME_RETENTION_SECONDS = 900  # 15 minutes max retention for recoverable retry
 CLEANUP_INTERVAL_SECONDS = 60   # Periodic idle sweep cadence (max ~16 min on disk while running)
-SAFE_RESUME_FILENAME_RE = re.compile(r'^resume_[A-Za-z0-9_.-]+_[0-9a-f]{8}\.pdf$')
+SAFE_RESUME_FILENAME_RE = re.compile(r'^resume_[0-9a-f]{32}\.pdf$')
+# Cleanup-only pattern matching the pre-Phase-2 server-generated filename format.
+# Never accepted for uploads, dashboard routes, or ordinary file access.
+LEGACY_RESUME_FILENAME_RE = re.compile(r'^resume_[A-Za-z0-9_.-]+_[0-9a-f]{8}\.pdf$')
 
 
 def allowed_file(filename):
@@ -99,16 +101,9 @@ def validate_file(file):
     return True, None
 
 
-def generate_secure_filename(filename):
-    """Creates a unique, secure filename to prevent overwriting and injection."""
-    original_secure = secure_filename(filename)
-    unique_id = uuid.uuid4().hex[:8]
-    name, ext = os.path.splitext(original_secure)
-    if not name:
-        name = "document"
-    if not ext or ext.lower() != ".pdf":
-        ext = ".pdf"
-    return f"resume_{name}_{unique_id}{ext}"
+def generate_secure_filename(filename=None):
+    """Creates an opaque, collision-resistant PDF identifier with no original filename."""
+    return f"resume_{secrets.token_hex(16)}.pdf"
 
 
 def is_resume_within_retention(filepath, max_age_seconds=RESUME_RETENTION_SECONDS):
@@ -122,8 +117,48 @@ def is_resume_within_retention(filepath, max_age_seconds=RESUME_RETENTION_SECOND
         return False
 
 
+def _is_cleanup_eligible_resume_filename(filename):
+    """True for current opaque IDs or pre-Phase-2 legacy generated PDF names."""
+    if not isinstance(filename, str) or not filename:
+        return False
+    if '/' in filename or '\\' in filename or '..' in filename or '\x00' in filename:
+        return False
+    if os.path.basename(filename) != filename:
+        return False
+    return bool(SAFE_RESUME_FILENAME_RE.match(filename) or LEGACY_RESUME_FILENAME_RE.match(filename))
+
+
+def _resolve_cleanup_resume_path(upload_folder, filename):
+    """
+    Cleanup-only canonical path resolver allowing opaque or legacy server-generated
+    PDF names strictly inside `<upload_folder>/resumes` with no symlink escape.
+    Never used for uploads or request-time file access.
+    """
+    if not upload_folder or not _is_cleanup_eligible_resume_filename(filename):
+        return None
+
+    resumes_dir = os.path.join(upload_folder, 'resumes')
+    resumes_real = os.path.realpath(resumes_dir)
+    candidate_path = os.path.join(resumes_dir, filename)
+
+    if os.path.islink(candidate_path):
+        return None
+
+    candidate_real = os.path.realpath(candidate_path)
+    try:
+        if os.path.commonpath([resumes_real, candidate_real]) != resumes_real:
+            return None
+    except ValueError:
+        return None
+
+    if os.path.dirname(candidate_real) != resumes_real:
+        return None
+
+    return candidate_real
+
+
 def _get_active_job_filenames(upload_folder, job_timeout_seconds=300):
-    """Returns server-validated filenames currently owned by non-expired queued/running jobs."""
+    """Returns server-generated (opaque or legacy) filenames owned by active jobs."""
     import glob
     import json
     import time
@@ -144,7 +179,7 @@ def _get_active_job_filenames(upload_folder, job_timeout_seconds=300):
                 created_at = data.get('created_at', 0)
                 if isinstance(created_at, (int, float)) and (now - created_at) <= job_timeout_seconds:
                     fn = data.get('filename')
-                    if is_valid_resume_filename(fn):
+                    if _is_cleanup_eligible_resume_filename(fn):
                         active.add(fn)
         except Exception:
             continue
@@ -169,9 +204,11 @@ def delete_resume_if_inactive(upload_folder, filename):
 
 def cleanup_abandoned_resumes(upload_folder, max_age_seconds=RESUME_RETENTION_SECONDS):
     """
-    Removes abandoned validated PDF files older than max_age_seconds that are
-    not referenced by any active queued/running job. Never touches symlinks,
-    unrelated files, or files outside <upload_folder>/resumes.
+    Removes expired abandoned PDF files (both current opaque IDs and pre-Phase-2
+    legacy server-generated names) older than max_age_seconds that are not
+    referenced by any active queued/running job. Never touches symlinks,
+    unrelated files, or files outside <upload_folder>/resumes, and never logs
+    legacy filenames.
     """
     import time
     if not upload_folder:
@@ -183,9 +220,9 @@ def cleanup_abandoned_resumes(upload_folder, max_age_seconds=RESUME_RETENTION_SE
     now = time.time()
     removed = 0
     for name in os.listdir(resumes_dir):
-        if not is_valid_resume_filename(name) or name in active_filenames:
+        if not _is_cleanup_eligible_resume_filename(name) or name in active_filenames:
             continue
-        safe_path = resolve_safe_resume_path(upload_folder, name)
+        safe_path = _resolve_cleanup_resume_path(upload_folder, name)
         if not safe_path or os.path.islink(safe_path) or not os.path.isfile(safe_path):
             continue
         try:

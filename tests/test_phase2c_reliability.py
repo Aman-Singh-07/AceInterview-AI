@@ -65,7 +65,7 @@ def test_watsonx_timeout_classified_as_transient_and_retried(monkeypatch):
         text, err = granite_client.generate_ai_response("sys", "usr")
         assert text is None
         assert mock_inv.call_count == 2
-        assert "timed out" in err.lower()
+        assert "took too long" in err.lower()
 
 
 def test_env_example_uses_valid_model_and_app_respects_debug_config():
@@ -192,7 +192,7 @@ def test_coding_language_propagated_and_invalid_language_rejected(client, mock_g
     assert "Language: Java" in res_html
     assert "Clean Java syntax." in res_html
     assert "Good naming." in res_html
-    assert "Advisory Static Analysis" in res_html
+    assert "AI-assisted static review" in res_html
 
     # Duplicate submission of identical completed code returns 409
     dup = client.post("/api/coding/submit", json={"code": "class Solution { void rev(int[] a) {} }", "language": "java"})
@@ -313,7 +313,7 @@ def test_deterministic_aggregate_distinct_from_ai_readiness(client, mock_granite
     rep_html = client.get("/report").get_data(as_text=True)
     assert "AI-Estimated Readiness" in rep_html
     assert "84%" in rep_html
-    assert "Deterministic Stage Average: 70%" in rep_html
+    assert "Assessment Average: 70%" in rep_html
 
 
 # ---------------------------------------------------------------------------
@@ -323,11 +323,12 @@ def test_deterministic_aggregate_distinct_from_ai_readiness(client, mock_granite
 def test_dashboard_polling_supports_high_frequency_without_429(app, client):
     from utils.job_manager import JobManager
 
+    poll_fn = "resume_" + "f" * 32 + ".pdf"
     with app.app_context():
-        job_id = JobManager.create_job(filename="resume_poll_1234abcd.pdf", role="SWE", owner_token="tok")
+        job_id = JobManager.create_job(filename=poll_fn, role="SWE", owner_token="tok")
 
     with client.session_transaction() as sess:
-        sess["uploaded_filename"] = "resume_poll_1234abcd.pdf"
+        sess["uploaded_filename"] = poll_fn
         sess["active_job_id"] = job_id
         sess["job_owner_token"] = "tok"
 
@@ -355,7 +356,7 @@ def test_roadmap_generate_requires_post_and_csrf_and_js_controls_present(app, cl
     assert "MAX_POLLS" in dash_js
     assert "retry-analysis-btn" in dash_js
     assert "proceed-to-coding-btn" in interview_js
-    assert "Sample Stronger Answer" in interview_js
+    assert "How to Improve Your Answer" in interview_js
     assert "languageSelect" in coding_js
     assert "method: 'POST'" in roadmap_js
     for js_content in (coding_js, dash_js, interview_js, roadmap_js):

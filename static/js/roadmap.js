@@ -152,7 +152,10 @@ document.addEventListener("DOMContentLoaded", () => {
         const skillsContainer = document.getElementById('rm-skills');
         skillsContainer.replaceChildren();
         const safeSkills = Array.isArray(data.priority_skills)
-            ? data.priority_skills.filter(s => String(s || '').trim().length > 0)
+            ? data.priority_skills.filter(s => {
+                const t = String(s || '').trim();
+                return t.length > 0 && t !== '-';
+            })
             : [];
         if (safeSkills.length === 0) {
             const emptyMsg = document.createElement('span');
@@ -262,7 +265,10 @@ document.addEventListener("DOMContentLoaded", () => {
         const ul = document.getElementById(elementId);
         if (!ul) return;
         const safeItems = Array.isArray(items)
-            ? items.filter(item => String(item || '').trim().length > 0)
+            ? items.filter(item => {
+                const t = String(item || '').trim();
+                return t.length > 0 && t !== '-';
+            })
             : [];
         ul.replaceChildren();
         if (safeItems.length === 0) {

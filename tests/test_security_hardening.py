@@ -51,7 +51,7 @@ def test_symlink_escape_rejected_and_target_preserved(app, client):
 
     resumes_dir = Path(app.config["UPLOAD_FOLDER"]) / "resumes"
     resumes_dir.mkdir(parents=True, exist_ok=True)
-    symlink_name = "resume_symlink_deadbeef.pdf"
+    symlink_name = "resume_" + "0" * 32 + ".pdf"
     symlink_path = resumes_dir / symlink_name
 
     try:
@@ -81,7 +81,7 @@ def test_background_cleanup_only_deletes_authorized_resume_files(app):
     outside_file.write_text("important", encoding="utf-8")
 
     with app.app_context():
-        job_id = JobManager.create_job(filename="resume_valid_1234abcd.pdf", role="SWE")
+        job_id = JobManager.create_job(filename="resume_" + "3" * 32 + ".pdf", role="SWE")
 
     run_dashboard_analysis(
         app,
@@ -205,9 +205,9 @@ def test_legitimate_upload_and_dashboard_analysis_workflow(app, client, mock_gra
     assert up_res.status_code == 200
     filename = up_res.get_json()["filename"]
 
-    loading_page = client.get(f"/dashboard?filename={filename}&role=Backend+Developer")
+    loading_page = client.get("/dashboard")
     assert loading_page.status_code == 200
-    assert b"Analyzing your resume with IBM Watsonx.ai" in loading_page.data
+    assert b"Analyzing your resume..." in loading_page.data
 
     start_res = client.post(
         "/api/dashboard/start",
@@ -231,7 +231,7 @@ def test_legitimate_upload_and_dashboard_analysis_workflow(app, client, mock_gra
     assert status_data["status"] == "completed"
 
     # Reload dashboard renders cached analysis
-    rendered = client.get(f"/dashboard?filename={filename}&role=Backend+Developer")
+    rendered = client.get("/dashboard")
     assert rendered.status_code == 200
     assert b"Strong Python backend developer." in rendered.data
     assert b"91%" in rendered.data

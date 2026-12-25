@@ -1,12 +1,10 @@
 document.addEventListener("DOMContentLoaded", async () => {
-    const filenameInput = document.getElementById('filename-data');
+    const initialStateInput = document.getElementById('initial-state-data');
     const roleInput = document.getElementById('role-data');
 
     // Only run pipeline controls when we are NOT on the completed analysis dashboard
-    if (filenameInput && roleInput) {
-        const filename = filenameInput.value;
-        const role = roleInput.value;
-        const initialState = document.getElementById('initial-state-data')?.value || 'loading';
+    if (initialStateInput && roleInput) {
+        const initialState = initialStateInput.value || 'loading';
         const existingJobId = document.getElementById('existing-job-data')?.value || '';
         const statusText = document.getElementById('polling-status');
         const loadingActive = document.getElementById('loading-active');
@@ -147,7 +145,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                         'Content-Type': 'application/json',
                         'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
                     },
-                    body: JSON.stringify({ filename, role, retry: Boolean(isRetry) })
+                    body: JSON.stringify({ retry: Boolean(isRetry) })
                 });
                 const startData = await window.parseJsonSafe(startRes);
 

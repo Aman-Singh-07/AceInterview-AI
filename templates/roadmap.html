@@ -20,7 +20,7 @@
                     {% elif roadmap_summary and roadmap_summary.roadmap_status == 'fallback' %}
                     The previous attempt returned fallback defaults without an official readiness score. Retry to generate your personalized roadmap.
                     {% else %}
-                    All prerequisite assessments are complete. Click below to generate your personalized 90-day study plan with IBM Watsonx.ai ({{ model_display_name }}).
+                    All prerequisite assessments are complete. Click below to create your personalized 90-day career roadmap.
                     {% endif %}
                 </p>
 
@@ -28,25 +28,25 @@
                 <div class="row g-3 mb-4 text-center">
                     <div class="col-6 col-md-3">
                         <div class="bg-dark-slate border border-secondary rounded-3 p-3 h-100">
-                            <span class="d-block small text-secondary">ATS Score</span>
+                            <span class="d-block small text-secondary">Resume Match</span>
                             <strong class="fs-5 text-light">{{ (roadmap_summary.ats_score ~ '%') if roadmap_summary.ats_score is not none else 'N/A' }}</strong>
                         </div>
                     </div>
                     <div class="col-6 col-md-3">
                         <div class="bg-dark-slate border border-secondary rounded-3 p-3 h-100">
-                            <span class="d-block small text-secondary">Interview</span>
+                            <span class="d-block small text-secondary">Mock Interview</span>
                             <strong class="fs-5 text-light">{{ (roadmap_summary.interview_score ~ '%') if roadmap_summary.interview_score is not none else 'N/A' }}</strong>
                         </div>
                     </div>
                     <div class="col-6 col-md-3">
                         <div class="bg-dark-slate border border-secondary rounded-3 p-3 h-100">
-                            <span class="d-block small text-secondary">Coding</span>
+                            <span class="d-block small text-secondary">Coding Assessment</span>
                             <strong class="fs-5 text-light">{{ (roadmap_summary.coding_score ~ '%') if roadmap_summary.coding_score is not none else 'N/A' }}</strong>
                         </div>
                     </div>
                     <div class="col-6 col-md-3">
                         <div class="bg-dark-slate border border-ibm-blue rounded-3 p-3 h-100">
-                            <span class="d-block small text-secondary">Stage Avg</span>
+                            <span class="d-block small text-secondary">Assessment Average</span>
                             <strong class="fs-5 text-ibm-blue">{{ (roadmap_summary.deterministic_aggregate_score ~ '%') if roadmap_summary.deterministic_aggregate_score is not none else 'N/A' }}</strong>
                         </div>
                     </div>
@@ -70,11 +70,10 @@
 
     <div id="loading-overlay" class="text-center py-5 d-none" aria-live="polite">
         <div class="spinner-border text-ibm-blue mb-3" style="width: 3rem; height: 3rem;" role="status">
-            <span class="visually-hidden">Generating personalized career roadmap...</span>
+            <span class="visually-hidden">Creating your personalized career roadmap...</span>
         </div>
-        <h2 class="h3 font-poppins text-light">Generating your personalized career roadmap...</h2>
-        <p class="text-secondary small mb-1">Powered by IBM Watsonx.ai ({{ model_display_name }})</p>
-        <p class="text-secondary">Analyzing resume, interview, and coding scores.</p>
+        <h2 class="h3 font-poppins text-light">Creating your personalized career roadmap...</h2>
+        <p class="text-secondary">Reviewing your resume, interview performance and coding assessment.</p>
     </div>
 
     <div id="roadmap-dashboard" class="{{ '' if has_current_roadmap else 'd-none' }}">
@@ -82,14 +81,14 @@
         
         <div class="row mb-4 mb-md-5 align-items-center">
             <div class="col-md-8">
-                <h1 class="font-poppins fw-bold text-light mb-2"><i class="bi bi-map-fill text-ibm-blue me-2" aria-hidden="true"></i> Your 90-Day Master Plan</h1>
+                <h1 class="font-poppins fw-bold text-light mb-2"><i class="bi bi-map-fill text-ibm-blue me-2" aria-hidden="true"></i> Your 90-Day Career Roadmap</h1>
                 <p class="text-secondary fs-5 mb-0" id="rm-summary">Loading summary...</p>
             </div>
             <div class="col-md-4 text-start text-md-end mt-3 mt-md-0">
                 <div class="card bg-dark-slate border-secondary p-3 text-center shadow">
                     <h2 class="h5 text-secondary mb-2">AI-Estimated Readiness</h2>
                     <p class="display-6 fw-bold text-ibm-blue mb-1"><span id="rm-readiness">0%</span></p>
-                    <small class="text-secondary">Stage Average: <span id="rm-deterministic" class="text-light">Not yet assessed</span></small>
+                    <small class="text-secondary">Assessment Average: <span id="rm-deterministic" class="text-light">Not yet assessed</span></small>
                 </div>
             </div>
         </div>
@@ -97,7 +96,7 @@
         <div class="row g-4">
             <div class="col-12">
                 <div class="card bg-surface border-secondary p-4 shadow">
-                    <h2 class="h4 font-poppins text-warning mb-3"><i class="bi bi-lightning-charge-fill" aria-hidden="true"></i> Priority Skills to Master</h2>
+                    <h2 class="h4 font-poppins text-warning mb-3"><i class="bi bi-lightning-charge-fill" aria-hidden="true"></i> Priority Skills</h2>
                     <div class="d-flex flex-wrap gap-2" id="rm-skills">
                         </div>
                 </div>
@@ -105,24 +104,24 @@
 
             <div class="col-md-4">
                 <div class="card bg-dark-slate border-danger h-100 p-4 shadow timeline-card border-2">
-                    <h2 class="h4 font-poppins fw-bold mb-1 text-light">Phase 1: 30 Days</h2>
-                    <p class="small text-danger fw-semibold mb-3"><i class="bi bi-1-circle me-1" aria-hidden="true"></i>Foundation &amp; Core Gaps</p>
+                    <h2 class="h4 font-poppins fw-bold mb-1 text-light">Days 1&ndash;30</h2>
+                    <p class="small text-danger fw-semibold mb-3"><i class="bi bi-1-circle me-1" aria-hidden="true"></i>Foundation and Skill Development</p>
                     <ul class="list-unstyled text-secondary mb-0" id="rm-30-day"></ul>
                 </div>
             </div>
             
             <div class="col-md-4">
                 <div class="card bg-dark-slate border-warning h-100 p-4 shadow timeline-card border-2">
-                    <h2 class="h4 font-poppins fw-bold mb-1 text-light">Phase 2: 60 Days</h2>
-                    <p class="small text-warning fw-semibold mb-3"><i class="bi bi-2-circle me-1" aria-hidden="true"></i>Applied Projects &amp; Practice</p>
+                    <h2 class="h4 font-poppins fw-bold mb-1 text-light">Days 31&ndash;60</h2>
+                    <p class="small text-warning fw-semibold mb-3"><i class="bi bi-2-circle me-1" aria-hidden="true"></i>Practical Projects and Applied Learning</p>
                     <ul class="list-unstyled text-secondary mb-0" id="rm-60-day"></ul>
                 </div>
             </div>
 
             <div class="col-md-4">
                 <div class="card bg-dark-slate border-success h-100 p-4 shadow timeline-card border-2">
-                    <h2 class="h4 font-poppins fw-bold mb-1 text-light">Phase 3: 90 Days</h2>
-                    <p class="small text-success fw-semibold mb-3"><i class="bi bi-3-circle me-1" aria-hidden="true"></i>Mock Mastery &amp; Readiness</p>
+                    <h2 class="h4 font-poppins fw-bold mb-1 text-light">Days 61&ndash;90</h2>
+                    <p class="small text-success fw-semibold mb-3"><i class="bi bi-3-circle me-1" aria-hidden="true"></i>Interview Preparation and Career Readiness</p>
                     <ul class="list-unstyled text-secondary mb-0" id="rm-90-day"></ul>
                 </div>
             </div>
@@ -130,14 +129,14 @@
             <div class="col-md-6">
                 <div class="card bg-dark-slate border-secondary h-100 p-4 shadow">
                     <h2 class="h5 font-poppins text-ibm-blue"><i class="bi bi-laptop" aria-hidden="true"></i> Recommended Projects</h2>
-                    <ul class="text-secondary mt-3 mb-0" id="rm-projects"></ul>
+                    <ul class="list-unstyled text-secondary mt-3 mb-0" id="rm-projects"></ul>
                 </div>
             </div>
 
             <div class="col-md-6">
                 <div class="card bg-dark-slate border-secondary h-100 p-4 shadow">
-                    <h2 class="h5 font-poppins text-ibm-blue"><i class="bi bi-award" aria-hidden="true"></i> Certifications &amp; Resources</h2>
-                    <ul class="text-secondary mt-3 mb-0" id="rm-certs"></ul>
+                    <h2 class="h5 font-poppins text-ibm-blue"><i class="bi bi-award" aria-hidden="true"></i> Learning Resources</h2>
+                    <ul class="list-unstyled text-secondary mt-3 mb-0" id="rm-certs"></ul>
                 </div>
             </div>
             
@@ -150,7 +149,7 @@
             <div class="col-lg-8">
                 <div class="card bg-dark-slate border-secondary shadow-lg">
                     <div class="card-header border-secondary bg-surface p-3">
-                        <h2 class="h5 mb-0 font-poppins"><i class="bi bi-robot text-ibm-blue me-2" aria-hidden="true"></i> Ask Your AI Career Coach</h2>
+                        <h2 class="h5 mb-0 font-poppins"><i class="bi bi-robot text-ibm-blue me-2" aria-hidden="true"></i> AI Career Coach</h2>
                     </div>
                     <div class="card-body custom-scrollbar coach-chat-box" id="coach-chat-history" aria-live="polite" aria-relevant="additions">
                         <div class="chat-bubble ai-msg mb-3 p-3 rounded coach-welcome-msg">
@@ -160,7 +159,7 @@
                     <div class="card-footer border-secondary bg-surface p-3">
                         <form id="coach-form" class="d-flex gap-2">
                             <label for="coach-input" class="visually-hidden">Ask your AI Career Coach</label>
-                            <input type="text" id="coach-input" class="form-control border-secondary form-dark" placeholder="E.g., How should I prepare for an Amazon interview?" autocomplete="off" required{% if not (workflow and workflow.coach_unlocked) %} disabled{% endif %}>
+                            <input type="text" id="coach-input" class="form-control border-secondary form-dark" placeholder="Ask about your roadmap, interview prep, or project ideas..." autocomplete="off" required{% if not (workflow and workflow.coach_unlocked) %} disabled{% endif %}>
                             <button type="submit" id="coach-send-btn" class="btn btn-ibm-blue px-4" aria-label="Send Message"{% if not (workflow and workflow.coach_unlocked) %} disabled{% endif %}><i class="bi bi-send" aria-hidden="true"></i></button>
                         </form>
                     </div>

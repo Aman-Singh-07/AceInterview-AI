@@ -276,7 +276,7 @@ def get_watsonx_model(deadline=None):
         lock_timeout = deadline - time.monotonic()
         if lock_timeout <= 0.1:
             raise TransientIBMError(
-                "Analysis is temporarily unavailable because the AI service is busy. Please try again shortly.",
+                "AI service is temporarily busy. Please try again shortly.",
                 category="timeout",
                 retryable=True,
                 auto_retry=False,
@@ -284,7 +284,7 @@ def get_watsonx_model(deadline=None):
         acquired = _model_lock.acquire(timeout=lock_timeout)
         if not acquired:
             raise TransientIBMError(
-                "Analysis is temporarily unavailable because the AI service is busy. Please try again shortly.",
+                "AI service is temporarily busy. Please try again shortly.",
                 category="local_concurrency_limit",
                 retryable=True,
                 auto_retry=False,
@@ -299,7 +299,7 @@ def get_watsonx_model(deadline=None):
         remaining = (deadline - time.monotonic()) if deadline is not None else float(DEFAULT_REQUEST_TIMEOUT)
         if deadline is not None and remaining <= 0.5:
             raise TransientIBMError(
-                "IBM Watsonx request timed out before initialization completed. Please try again shortly.",
+                "The AI request timed out before initialization completed. Please try again shortly.",
                 category="timeout",
                 retryable=True,
                 auto_retry=False,
@@ -314,16 +314,19 @@ def get_watsonx_model(deadline=None):
 
         if not api_key or not project_id:
             raise PermanentIBMError(
-                "IBM Watsonx authentication failed: verify API key and project configuration.",
+                "AI service authentication failed. Please contact the administrator.",
                 category="auth_error",
                 retryable=False,
             )
 
         if model_id not in Config.ACTIVE_MODELS:
-            active_list = ", ".join(Config.ACTIVE_MODELS)
+            logging.error(
+                "ai_model_unavailable configured=%s active=%s",
+                model_id,
+                ",".join(Config.ACTIVE_MODELS),
+            )
             raise PermanentIBMError(
-                f"Configured model '{model_id}' is retired or unavailable on IBM Watsonx.ai us-south. "
-                f"Set GRANITE_MODEL_ID to an active model: {active_list}.",
+                "The configured AI model is currently unavailable. Please contact the administrator.",
                 category="model_unavailable",
                 retryable=False,
             )
@@ -373,7 +376,7 @@ def _invoke_chat_with_timeout(model, messages, params=None, timeout_seconds=DEFA
     """
     if not _chat_slots.acquire(blocking=False):
         raise TransientIBMError(
-            "Analysis is temporarily unavailable because the AI service is busy. Please try again shortly.",
+            "AI service is temporarily busy. Please try again shortly.",
             category="local_concurrency_limit",
             retryable=True,
             auto_retry=False,
@@ -397,7 +400,7 @@ def _invoke_chat_with_timeout(model, messages, params=None, timeout_seconds=DEFA
         return future.result(timeout=timeout_seconds)
     except FuturesTimeoutError as exc:
         raise TransientIBMError(
-            "IBM Watsonx request timed out. Please try again.",
+            "The AI service took too long to respond. Please try again.",
             category="timeout",
             retryable=True,
             auto_retry=True,
@@ -416,7 +419,7 @@ def _classify_ibm_error(exc):
 
     if isinstance(exc, (TimeoutError, FuturesTimeoutError, httpx.TimeoutException)):
         return TransientIBMError(
-            "IBM Watsonx request timed out. Please try again.",
+            "The AI service took too long to respond. Please try again.",
             category="timeout",
             retryable=True,
             auto_retry=True,
@@ -452,7 +455,7 @@ def _classify_ibm_error(exc):
         or (provider_code in ("unauthorized", "authentication_error", "invalid_api_key"))
     ):
         return PermanentIBMError(
-            "IBM Watsonx authentication failed: verify API key configuration.",
+            "AI service authentication failed. Please contact the administrator.",
             category="auth_error",
             retryable=False,
             auto_retry=False,
@@ -462,7 +465,7 @@ def _classify_ibm_error(exc):
     # 403 Authorization / project permission failure
     if status_code == 403 or provider_code in ("forbidden", "not_authorized", "access_denied"):
         return PermanentIBMError(
-            "IBM Watsonx access denied: verify project permissions.",
+            "AI service access was denied. Please contact the administrator.",
             category="authorization_error",
             retryable=False,
             auto_retry=False,
@@ -477,7 +480,7 @@ def _classify_ibm_error(exc):
         or "model_not_supported" in provider_msg_lower
     ):
         return PermanentIBMError(
-            "Configured IBM Watsonx model is unavailable or withdrawn in this region.",
+            "The configured AI model is currently unavailable. Please contact the administrator.",
             category="model_unavailable",
             retryable=False,
             auto_retry=False,
@@ -505,7 +508,7 @@ def _classify_ibm_error(exc):
 
         if is_concurrent:
             return TransientIBMError(
-                "Analysis is temporarily unavailable because the AI service is busy. Please try again shortly.",
+                "AI service is temporarily busy. Please try again shortly.",
                 category="concurrency_limit",
                 retryable=True,
                 auto_retry=False,  # Avoid immediate retry amplification during capacity saturation
@@ -513,7 +516,7 @@ def _classify_ibm_error(exc):
             )
         if is_monthly_quota:
             return PermanentIBMError(
-                "IBM Watsonx monthly usage quota has been exhausted. Wait for quota reset or check your IBM Cloud plan.",
+                "AI service usage quota has been exhausted for the current period.",
                 category="monthly_quota_exhausted",
                 retryable=False,
                 auto_retry=False,
@@ -521,7 +524,7 @@ def _classify_ibm_error(exc):
             )
         if is_rate_limit:
             return TransientIBMError(
-                "IBM Watsonx rate limit reached temporarily. Please wait a moment and try again.",
+                "AI service rate limit reached temporarily. Please wait a moment and try again.",
                 category="rate_limit",
                 retryable=True,
                 auto_retry=True,
@@ -539,7 +542,7 @@ def _classify_ibm_error(exc):
     # 5xx Provider temporarily unavailable
     if status_code in (500, 502, 503, 504):
         return TransientIBMError(
-            "IBM Watsonx service is temporarily unavailable. Please try again shortly.",
+            "The AI service is temporarily unavailable. Please try again shortly.",
             category="provider_unavailable",
             retryable=True,
             auto_retry=True,
@@ -581,7 +584,7 @@ def _call_granite_with_retry(
         remaining = effective_deadline - attempt_start
         if remaining <= 0.5:
             err = TransientIBMError(
-                "IBM Watsonx request timed out within the allowed time budget. Please try again.",
+                "The AI service took too long to respond. Please try again.",
                 category="timeout",
                 retryable=True,
                 auto_retry=False,
@@ -681,7 +684,7 @@ def _call_granite_with_retry(
                 time.sleep(backoff)
 
     raise last_exc or TransientIBMError(
-        "IBM Watsonx request failed temporarily. Please try again.",
+        "The AI service could not complete this request right now. Please try again.",
         category="provider_unavailable",
         retryable=True,
     )
@@ -745,7 +748,7 @@ def generate_ai_response(
                 "elapsed_ms": int(elapsed_ms),
                 "remaining_ms": int(max(0, remaining_ms)),
             })
-        return None, str(e) or "IBM Watsonx request failed temporarily. Please try again."
+        return None, str(e) or "The AI service could not complete this request right now. Please try again."
     except Exception as e:
         classified = _classify_ibm_error(e)
         elapsed_ms = (time.monotonic() - start_ts) * 1000

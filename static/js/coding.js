@@ -90,7 +90,7 @@ document.addEventListener("DOMContentLoaded", () => {
             clearInterval(timerIntervalId);
             timerIntervalId = null;
         }
-        setButtonLoading(submitBtn, "IBM BOB Reviewing...");
+        setButtonLoading(submitBtn, "Reviewing solution...");
         submitBtn.disabled = true;
 
         try {
@@ -114,19 +114,19 @@ document.addEventListener("DOMContentLoaded", () => {
                 return;
             } else {
                 window.showToast("Error: " + (data.message || "Failed to review code."));
-                submitBtn.textContent = 'Submit to IBM BOB';
+                submitBtn.textContent = 'Submit Solution';
                 submitBtn.disabled = false;
                 isSubmittingCode = false;
             }
         } catch (err) {
             window.showToast("Network error submitting code. Please try again.");
-            submitBtn.textContent = 'Submit to IBM BOB';
+            submitBtn.textContent = 'Submit Solution';
             submitBtn.disabled = false;
             isSubmittingCode = false;
         }
     }
 
-    // Submit Code to BOB
+    // Submit code solution for AI-assisted static review
     submitBtn.addEventListener("click", () => submitSolution(false));
 
     function populateWorkspace(prob) {

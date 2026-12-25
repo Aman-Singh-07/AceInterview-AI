@@ -319,7 +319,7 @@ def start_coding_session(problem):
 
 
 def save_coding_score(score):
-    """Persists a verified IBM BOB coding score (preserving legitimate 0 scores)."""
+    """Persists a verified coding assessment score (preserving legitimate 0 scores)."""
     session['coding_score'] = _safe_int(score, 0)
     session['coding_status'] = STATUS_COMPLETED
     invalidate_downstream_roadmap()
@@ -662,24 +662,24 @@ def get_workflow_state():
     elif not resume_completed:
         roadmap_reason = "Complete your resume analysis, mock interview, and coding challenge to unlock your roadmap."
     elif not interview_completed and not coding_completed:
-        roadmap_reason = "Complete both the mock interview and coding challenge to unlock your personalized roadmap."
+        roadmap_reason = "Complete both assessments to unlock your roadmap."
     elif not interview_completed:
-        roadmap_reason = "Complete the mock interview to unlock your personalized roadmap."
+        roadmap_reason = "Complete the mock interview to unlock your roadmap."
     else:
-        roadmap_reason = "Complete the coding challenge to unlock your personalized roadmap."
+        roadmap_reason = "Complete the coding challenge to unlock your roadmap."
 
     if report_unlocked:
         report_reason = ""
     elif not roadmap_unlocked:
-        report_reason = f"{roadmap_reason} Then generate your roadmap to unlock the final report."
+        report_reason = f"{roadmap_reason} Then generate your roadmap to unlock your report."
     elif summary['roadmap_stale']:
-        report_reason = "Your assessments changed. Re-generate your roadmap to unlock the updated final report."
+        report_reason = "Your assessments changed. Re-generate your roadmap to unlock your updated report."
     elif summary['roadmap_status'] == STATUS_FAILED:
-        report_reason = "Roadmap generation failed. Retry generating your roadmap to unlock the final report."
+        report_reason = "Roadmap generation failed. Retry generating your roadmap to unlock your report."
     elif summary['roadmap_status'] == STATUS_FALLBACK:
-        report_reason = "The roadmap used fallback defaults without an official readiness score. Retry generating your roadmap to unlock the final report."
+        report_reason = "The roadmap used fallback defaults without an official readiness score. Retry generating your roadmap to unlock your report."
     else:
-        report_reason = "Generate your personalized 90-day roadmap first to unlock the final report."
+        report_reason = "Generate your roadmap to unlock your report."
 
     if coach_unlocked:
         coach_reason = ""
@@ -692,7 +692,7 @@ def get_workflow_state():
     elif summary['roadmap_status'] == STATUS_FALLBACK:
         coach_reason = "The roadmap used fallback defaults without an official readiness score. Retry generating your roadmap to unlock the AI Career Coach."
     else:
-        coach_reason = "Generate your personalized 90-day roadmap first to unlock the AI Career Coach."
+        coach_reason = "Generate your roadmap to unlock the AI Career Coach."
 
     return {
         'state_number': state_number,

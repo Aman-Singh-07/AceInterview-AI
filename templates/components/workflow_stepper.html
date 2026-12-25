@@ -11,7 +11,7 @@
             </a>
 
             {% if pipeline_nav.resume_filename %}
-            <a href="/dashboard?filename={{ pipeline_nav.resume_filename | urlencode }}&role={{ s.target_role | urlencode }}"
+            <a href="/dashboard"
                class="stepper-pill {{ 'is-current' if active_stage == 'dashboard' else ('is-completed' if s.resume_status == 'completed' else ('is-warning' if s.resume_status in ['in_progress', 'fallback', 'failed'] else '')) }}"
                {% if active_stage == 'dashboard' %}aria-current="step"{% endif %}>
                 <i class="bi {{ 'bi-check-circle-fill text-success' if s.resume_status == 'completed' else ('bi-exclamation-triangle-fill text-warning' if s.resume_status in ['fallback', 'failed'] else 'bi-2-circle') }}" aria-hidden="true"></i>
