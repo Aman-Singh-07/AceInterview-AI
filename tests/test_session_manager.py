@@ -51,18 +51,31 @@ def test_save_resume_analysis_and_retrieval(app):
 
 def test_finalize_interview_score(app):
     with app.test_request_context():
-        results = [
+        # Mixed results with missing/unscored entry must NOT count as completed
+        mixed = [
             {"feedback": {"score": 8}},
             {"feedback": {"score": "7"}},
             {"feedback": {"score": 9}},
-            {"feedback": {"invalid": "missing"}}, # Should be ignored or count as 0? Let's check session_manager.py: gets 0
+            {"feedback": {"invalid": "missing"}},
         ]
-        
-        # In session_manager.py:
-        # scores = [] -> for each entry get score or 0.
-        # 8 + 7 + 9 + 0 = 24 / 4 = 6. 6 * 10 = 60.
-        finalize_interview_score(results)
+        finalize_interview_score(mixed)
+        assert session.get('interview_status') == 'fallback'
+        assert session.get('interview_score') is None
+        assert session.get('interview_scored_count') == 3
+        assert session.get('interview_unscored_count') == 1
+        assert session.get('interview_partial_average') == 80
+
+        # Fully valid results (including genuine 0) keep exact formula: (8+7+9+0)/4 * 10 = 60
+        valid = [
+            {"feedback": {"score": 8}},
+            {"feedback": {"score": "7"}},
+            {"feedback": {"score": 9}},
+            {"feedback": {"score": 0}},
+        ]
+        finalize_interview_score(valid)
+        assert session.get('interview_status') == 'completed'
         assert session.get('interview_score') == 60
+        assert session.get('interview_unscored_count') == 0
 
 def test_coding_score_precedence(app):
     with app.test_request_context():
@@ -91,9 +104,10 @@ def test_overall_readiness(app):
 
 def test_get_skills_summary(app):
     with app.test_request_context():
-        # Default state
+        # Default state must be truthful, never inventing generic skills
         skills, missing = get_skills_summary()
-        assert "General programming" in skills
+        assert "Not identified" in skills
+        assert "General programming" not in skills
         assert "Not yet identified" in missing
         
         # Populated state

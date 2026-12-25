@@ -70,14 +70,14 @@ def get_fallback_questions(num_questions, difficulty, interview_type):
     }
 
 FALLBACK_ROADMAP = {
-    "overall_readiness": 50,
-    "summary": "IBM Watsonx.ai could not generate a personalized roadmap at this time. Please focus on core computer science fundamentals.",
-    "motivation": "Keep pushing forward, you can do this!",
-    "priority_skills": ["Data Structures", "Algorithms", "System Design"],
-    "day_30_plan": ["Review foundational concepts", "Practice LeetCode Easy problems"],
-    "day_60_plan": ["Move on to LeetCode Medium problems", "Build a small side project"],
-    "day_90_plan": ["Practice mock interviews", "Study system design patterns"],
-    "projects": ["Build a CRUD app"],
-    "certifications": ["AWS Cloud Practitioner (Optional)"],
-    "resources": ["LeetCode", "System Design Primer"]
+    "overall_readiness": 0,
+    "summary": "IBM Watsonx.ai could not generate a personalized roadmap at this time. Please retry to generate a plan based on your actual assessment.",
+    "motivation": "Keep preparing consistently and retry once the AI service responds cleanly.",
+    "priority_skills": [],
+    "day_30_plan": ["Retry roadmap generation to receive a personalized 30-day plan."],
+    "day_60_plan": ["Retry roadmap generation to receive a personalized 60-day plan."],
+    "day_90_plan": ["Retry roadmap generation to receive a personalized 90-day plan."],
+    "projects": [],
+    "certifications": [],
+    "resources": []
 }

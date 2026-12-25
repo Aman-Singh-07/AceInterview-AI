@@ -1,4 +1,6 @@
+import logging
 import os
+import threading
 from flask import Flask, jsonify, render_template, request
 from flask_wtf.csrf import CSRFError
 from werkzeug.exceptions import HTTPException
@@ -9,12 +11,60 @@ from routes.coding_routes import coding_bp
 from routes.roadmap_routes import roadmap_bp
 from routes.report_routes import report_bp
 
+_cleanup_sweeper_lock = threading.Lock()
+_cleanup_sweepers = {}
+
+
+def _run_retention_sweep(app):
+    """Runs one safe sweep of expired temp resumes and stale job metadata."""
+    from utils.file_validator import cleanup_abandoned_resumes
+    from utils.job_manager import JobManager
+    with app.app_context():
+        try:
+            JobManager.cleanup_stale_jobs()
+            cleanup_abandoned_resumes(app.config['UPLOAD_FOLDER'])
+        except Exception as exc:
+            logging.warning("retention_sweep_error type=%s", type(exc).__name__)
+
+
+def _ensure_cleanup_sweeper(app):
+    """
+    Starts at most ONE lightweight daemon cleanup thread per canonical
+    UPLOAD_FOLDER so abandoned PDFs and stale job files are deleted even
+    with zero incoming traffic. Never spawns duplicate workers.
+    """
+    from utils.file_validator import CLEANUP_INTERVAL_SECONDS
+    key = os.path.realpath(app.config['UPLOAD_FOLDER'])
+    with _cleanup_sweeper_lock:
+        existing = _cleanup_sweepers.get(key)
+        if existing is not None and existing["thread"].is_alive():
+            return False
+        stop_event = threading.Event()
+
+        def _loop():
+            while not stop_event.wait(CLEANUP_INTERVAL_SECONDS):
+                _run_retention_sweep(app)
+
+        t = threading.Thread(
+            target=_loop,
+            name="ace-retention-sweeper",
+            daemon=True,
+        )
+        _cleanup_sweepers[key] = {"thread": t, "stop": stop_event}
+        t.start()
+        return True
+
+
 def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
     Config.validate_for_runtime(app.config)
     
     os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+    # Clean expired abandoned resumes & stale jobs immediately on startup/restart
+    _run_retention_sweep(app)
+    if not app.config.get('TESTING') and not os.environ.get('PYTEST_CURRENT_TEST'):
+        _ensure_cleanup_sweeper(app)
 
     # Register Blueprints
     app.register_blueprint(upload_bp)
@@ -42,17 +92,28 @@ def create_app():
         response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src 'self' data:"
         return response
 
+    @app.before_request
+    def enforce_session_expiration():
+        if request.path == '/health' or request.path.startswith('/static/'):
+            return None
+        from utils.session_manager import check_session_expiration
+        check_session_expiration()
+        return None
+
     @app.context_processor
     def utility_processor():
         from flask import has_request_context, session
         from utils.score_calculator import get_score_color_class, get_readiness_label
-        from utils.session_manager import get_assessment_summary
+        from utils.session_manager import get_assessment_summary, get_workflow_state
 
         pipeline_nav = None
+        workflow = None
         if has_request_context():
             summary = get_assessment_summary()
+            workflow = get_workflow_state()
             pipeline_nav = {
                 "summary": summary,
+                "workflow": workflow,
                 "resume_filename": session.get("analyzed_filename") or session.get("uploaded_filename"),
                 "has_coding_result": isinstance(session.get("last_review"), dict),
             }
@@ -60,6 +121,7 @@ def create_app():
             get_score_color_class=get_score_color_class,
             get_readiness_label=get_readiness_label,
             pipeline_nav=pipeline_nav,
+            workflow=workflow,
             model_display_name=Config.get_model_display_name(),
         )
 

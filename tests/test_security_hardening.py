@@ -302,6 +302,20 @@ def test_oversized_pdf_rejected(client):
     ],
 )
 def test_invalid_inputs_return_400(client, endpoint, body, content_type):
+    if endpoint.startswith(("/api/interview/", "/api/coding/", "/api/roadmap/")):
+        with client.session_transaction() as sess:
+            sess["analyzed_filename"] = "resume.pdf"
+            sess["uploaded_filename"] = "resume.pdf"
+            sess["resume_status"] = "completed"
+            sess["ats_score"] = 80
+            sess["interview_status"] = "completed"
+            sess["interview_score"] = 75
+            sess["coding_status"] = "completed"
+            sess["coding_score"] = 80
+            if endpoint == "/api/roadmap/chat":
+                sess["roadmap_status"] = "completed"
+                sess["roadmap_stale"] = False
+                sess["overall_readiness"] = 78
     res = client.post(endpoint, data=body, content_type=content_type)
     assert res.status_code == 400
     assert res.get_json()["status"] == "error"
@@ -312,6 +326,16 @@ def test_invalid_inputs_return_400(client, endpoint, body, content_type):
 # ---------------------------------------------------------------------------
 
 def test_report_csp_preserved_and_no_inline_handlers(client):
+    with client.session_transaction() as sess:
+        sess["analyzed_filename"] = "resume.pdf"
+        sess["resume_status"] = "completed"
+        sess["ats_score"] = 80
+        sess["interview_status"] = "completed"
+        sess["interview_score"] = 75
+        sess["coding_status"] = "completed"
+        sess["coding_score"] = 80
+        sess["roadmap_status"] = "completed"
+        sess["overall_readiness"] = 79
     res = client.get("/report")
     assert res.status_code == 200
 

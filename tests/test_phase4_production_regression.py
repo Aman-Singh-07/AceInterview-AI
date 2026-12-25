@@ -59,7 +59,7 @@ def test_error_classification_is_specific_and_safe():
 
     err_429 = _classify_ibm_error(FakeErr("Quota exceeded", status_code=429))
     assert isinstance(err_429, TransientIBMError)
-    assert "rate limit" in str(err_429).lower()
+    assert "rate or usage limit" in str(err_429).lower()
 
     err_timeout = _classify_ibm_error(TimeoutError("read timed out"))
     assert isinstance(err_timeout, TransientIBMError)
@@ -71,6 +71,11 @@ def test_error_classification_is_specific_and_safe():
 
 
 def test_routes_surface_sanitized_provider_error(client, mock_granite_ai):
+    with client.session_transaction() as sess:
+        sess["analyzed_filename"] = "resume.pdf"
+        sess["uploaded_filename"] = "resume.pdf"
+        sess["resume_status"] = "completed"
+        sess["ats_score"] = 80
     mock_granite_ai.return_value = (None, "IBM Watsonx request timed out. Please try again.")
     r_int = client.post("/api/interview/start", json={"role": "Backend Engineer", "type": "Technical", "difficulty": "Easy", "num_questions": 2})
     assert r_int.status_code == 503
@@ -80,10 +85,19 @@ def test_routes_surface_sanitized_provider_error(client, mock_granite_ai):
     assert r_code.status_code == 503
     assert "timed out" in r_code.get_json()["message"].lower()
 
+    with client.session_transaction() as sess:
+        sess["interview_status"] = "completed"
+        sess["interview_score"] = 75
+        sess["coding_status"] = "completed"
+        sess["coding_score"] = 82
     r_rm = client.post("/api/roadmap/generate", json={})
     assert r_rm.status_code == 503
     assert "timed out" in r_rm.get_json()["message"].lower()
 
+    with client.session_transaction() as sess:
+        sess["roadmap_status"] = "completed"
+        sess["roadmap_stale"] = False
+        sess["overall_readiness"] = 78
     r_chat = client.post("/api/roadmap/chat", json={"message": "hello"})
     assert r_chat.status_code == 503
     assert "timed out" in r_chat.get_json()["message"].lower()
@@ -116,6 +130,21 @@ def test_design_recovery_single_nav_and_accurate_model_copy(client):
     assert "workflow-stepper" not in landing
     assert Config.get_model_display_name() in landing
     assert "IBM Granite" not in landing
+
+    with client.session_transaction() as sess:
+        sess["analyzed_filename"] = "resume.pdf"
+        sess["target_role"] = "Software Engineer"
+        sess["resume_status"] = "completed"
+        sess["ats_score"] = 80
+        sess["interview_status"] = "completed"
+        sess["interview_score"] = 75
+        sess["coding_status"] = "completed"
+        sess["coding_score"] = 85
+        sess["roadmap_status"] = "completed"
+        sess["roadmap_stale"] = False
+        sess["overall_readiness"] = 80
+        sess["roadmap_status"] = "completed"
+        sess["overall_readiness"] = 80
 
     report = client.get("/report").get_data(as_text=True)
     assert "IBM Granite" not in report
@@ -168,6 +197,9 @@ def test_coding_agent_rejects_non_algorithmic_prompt_and_clamps_time():
 
 def test_coding_submit_passes_full_problem_context_to_review(client):
     with client.session_transaction() as sess:
+        sess["analyzed_filename"] = "resume.pdf"
+        sess["resume_status"] = "completed"
+        sess["ats_score"] = 80
         sess["active_problem"] = {
             "title": "Rate Limiter",
             "problem": "Check if requests fit limit K in W seconds.",
@@ -232,6 +264,18 @@ def test_https_csrf_enforced_and_valid_referer_accepted(app):
     app.config["SESSION_COOKIE_SECURE"] = True
     c = app.test_client()
 
+    with c.session_transaction(base_url="https://aceinterview-ai.example") as sess:
+        sess["analyzed_filename"] = "resume.pdf"
+        sess["resume_status"] = "completed"
+        sess["ats_score"] = 80
+        sess["interview_status"] = "completed"
+        sess["interview_score"] = 75
+        sess["coding_status"] = "completed"
+        sess["coding_score"] = 85
+        sess["roadmap_status"] = "completed"
+        sess["roadmap_stale"] = False
+        sess["overall_readiness"] = 80
+
     # Fetch page over simulated HTTPS to obtain CSRF token
     pg = c.get("/roadmap", base_url="https://aceinterview-ai.example")
     assert pg.status_code == 200
@@ -261,33 +305,33 @@ def test_https_csrf_enforced_and_valid_referer_accepted(app):
     assert ok.get_json()["status"] == "success"
 
 
-def test_report_states_fresh_incomplete_failed_and_completed(client):
-    # 1. Fresh session
-    fresh = client.get("/report").get_data(as_text=True)
-    assert fresh.count("Not Attempted") == 4
-    assert "Deterministic Stage Average:" not in fresh
+def test_report_states_fresh_incomplete_failed_and_completed(app, client):
+    from utils.session_manager import get_assessment_summary, get_workflow_state
 
-    # 2. Incomplete (resume only)
+    # 1. Fresh session: report locked & no fabricated scores
+    assert client.get("/report", follow_redirects=False).status_code == 302
+    with app.test_request_context():
+        fresh_summary = get_assessment_summary()
+        assert fresh_summary["ats_score"] is None
+        assert fresh_summary["deterministic_aggregate_score"] is None
+        assert get_workflow_state()["report_unlocked"] is False
+
+    # 2. Incomplete (resume only): report still locked
     with client.session_transaction() as sess:
         sess["target_role"] = "Backend Engineer"
         sess["resume_status"] = "completed"
         sess["ats_score"] = 78
         sess["resume_predicted_interview_score"] = 72
         sess["interview_status"] = "in_progress"
-    inc = client.get("/report").get_data(as_text=True)
-    assert "78%" in inc
-    assert "In Progress" in inc
-    assert "Deterministic Stage Average: 78%" in inc
+    assert client.get("/report", follow_redirects=False).status_code == 302
 
-    # 3. Failed coding & fallback roadmap
+    # 3. Failed coding & fallback roadmap: report still locked
     with client.session_transaction() as sess:
         sess["coding_status"] = "failed"
         sess["roadmap_status"] = "fallback"
-    fail = client.get("/report").get_data(as_text=True)
-    assert "Failed" in fail
-    assert "Fallback Result (Not Scored)" in fail
+    assert client.get("/report", follow_redirects=False).status_code == 302
 
-    # 4. Fully completed
+    # 4. Fully completed (State 6): report unlocked with exact scores
     with client.session_transaction() as sess:
         sess["interview_status"] = "completed"
         sess["interview_score"] = 60

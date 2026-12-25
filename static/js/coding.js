@@ -58,6 +58,9 @@ document.addEventListener("DOMContentLoaded", () => {
                     parsedMins = 20;
                 }
                 startTimer(parsedMins * 60);
+            } else if (res.status === 403 && data.redirect) {
+                window.location.href = data.redirect;
+                return;
             } else {
                 window.showToast("Error: " + (data.message || "Failed to generate challenge."));
                 generateBtn.textContent = 'Generate Personal Challenge';
@@ -106,6 +109,9 @@ document.addEventListener("DOMContentLoaded", () => {
             
             if (res.ok && data.status === 'success') {
                 window.location.href = data.redirect;
+            } else if (res.status === 403 && data.redirect) {
+                window.location.href = data.redirect;
+                return;
             } else {
                 window.showToast("Error: " + (data.message || "Failed to review code."));
                 submitBtn.textContent = 'Submit to IBM BOB';
