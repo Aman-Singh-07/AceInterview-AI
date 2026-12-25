@@ -52,7 +52,10 @@ def api_generate_coding():
         start_coding_session(result['data'])
         return jsonify(result)
     mark_coding_failed()
-    return jsonify({"status": "error", "message": "Failed to generate coding problem. Please try again."}), 503
+    return jsonify({
+        "status": "error",
+        "message": result.get('message') or "Failed to generate coding problem. Please try again."
+    }), 503
 
 
 SUPPORTED_LANGUAGES = {
@@ -106,8 +109,16 @@ def api_submit_code():
         problem = session.get('active_problem', {})
         title = problem.get('title', 'Unknown Problem')
         desc = problem.get('problem', 'No description available.')
+        examples = problem.get('examples') if isinstance(problem.get('examples'), list) else []
+        constraints = problem.get('constraints') if isinstance(problem.get('constraints'), list) else []
+        desc_parts = [desc]
+        if examples:
+            desc_parts.append("Examples:\n" + "\n".join(f"- {e}" for e in examples))
+        if constraints:
+            desc_parts.append("Constraints:\n" + "\n".join(f"- {c}" for c in constraints))
+        full_problem_desc = "\n\n".join(desc_parts)
 
-        review_result = review_code(title, desc, code, language=language_label)
+        review_result = review_code(title, full_problem_desc, code, language=language_label)
 
         if review_result['status'] == 'success':
             is_fallback = bool(review_result.get('is_fallback', False))
@@ -124,7 +135,10 @@ def api_submit_code():
             return jsonify({"status": "success", "redirect": "/coding/result"})
 
         mark_coding_failed()
-        return jsonify({"status": "error", "message": "Failed to evaluate code. Please try again."}), 503
+        return jsonify({
+            "status": "error",
+            "message": review_result.get('message') or "Failed to evaluate code. Please try again."
+        }), 503
 
 
 @coding_bp.route('/coding/result', methods=['GET'])

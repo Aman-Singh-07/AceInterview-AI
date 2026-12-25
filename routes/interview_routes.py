@@ -70,7 +70,7 @@ def start_interview():
         mark_interview_failed()
         return jsonify({
             "status": "error",
-            "message": "Unable to generate interview questions right now. Please try again."
+            "message": result.get('message') or "Unable to generate interview questions right now. Please try again."
         }), 503
 
     # Store questions and progress in Flask Session and reset prior interview score
@@ -135,7 +135,7 @@ def submit_answer():
         if eval_result['status'] == 'error':
             return jsonify({
                 "status": "error",
-                "message": "AI evaluation service is temporarily unavailable. Please retry submitting your answer."
+                "message": eval_result.get('message') or "AI evaluation service is temporarily unavailable. Please retry submitting your answer."
             }), 503
 
         feedback = dict(eval_result['data'])

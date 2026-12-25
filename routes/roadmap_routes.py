@@ -1,5 +1,5 @@
 from flask import Blueprint, render_template, request, jsonify, session
-from agents.roadmap.roadmap_agent import generate_personalized_roadmap, chat_with_coach
+from agents.roadmap.roadmap_agent import generate_personalized_roadmap, chat_with_coach_result
 from utils.session_manager import (
     get_assessment_summary,
     get_overall_readiness,
@@ -68,7 +68,7 @@ def api_generate_roadmap():
         mark_roadmap_failed()
         return jsonify({
             "status": "error",
-            "message": "Unable to generate personalized roadmap right now. Please try again.",
+            "message": result.get('message') or "Unable to generate personalized roadmap right now. Please try again.",
         }), 503
 
     is_fallback = bool(result.get('is_fallback', False))
@@ -102,7 +102,9 @@ def api_coach_chat():
     summary = get_assessment_summary()
     readiness = get_overall_readiness()
 
-    reply = chat_with_coach(summary['target_role'], readiness, user_message.strip())
+    reply, error = chat_with_coach_result(summary['target_role'], readiness, user_message.strip())
+    if error:
+        return jsonify({"status": "error", "message": error}), 503
     return jsonify({"status": "success", "reply": reply})
 
 

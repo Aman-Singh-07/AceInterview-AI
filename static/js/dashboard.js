@@ -11,7 +11,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         const MAX_POLLS = 45;
         let pollTimer = null;
 
-        function showRetryState(message) {
+        function showRetryState(message, mode = 'upload') {
             if (pollTimer !== null) {
                 clearTimeout(pollTimer);
                 pollTimer = null;
@@ -20,13 +20,22 @@ document.addEventListener("DOMContentLoaded", async () => {
             statusText.classList.remove('text-secondary');
             statusText.classList.add('text-danger');
             if (loadingOverlay && !document.getElementById('dashboard-retry-btn')) {
-                const retryBtn = document.createElement('button');
-                retryBtn.type = 'button';
-                retryBtn.id = 'dashboard-retry-btn';
-                retryBtn.className = 'btn btn-outline-light rounded-pill px-4 mt-3';
-                retryBtn.textContent = 'Retry Analysis';
-                retryBtn.addEventListener('click', () => window.location.reload());
-                loadingOverlay.appendChild(retryBtn);
+                if (mode === 'upload') {
+                    const uploadLink = document.createElement('a');
+                    uploadLink.href = '/upload';
+                    uploadLink.id = 'dashboard-retry-btn';
+                    uploadLink.className = 'btn btn-ibm-blue rounded-pill px-4 mt-3';
+                    uploadLink.textContent = 'Upload Resume to Retry';
+                    loadingOverlay.appendChild(uploadLink);
+                } else {
+                    const retryBtn = document.createElement('button');
+                    retryBtn.type = 'button';
+                    retryBtn.id = 'dashboard-retry-btn';
+                    retryBtn.className = 'btn btn-outline-light rounded-pill px-4 mt-3';
+                    retryBtn.textContent = 'Retry Polling';
+                    retryBtn.addEventListener('click', () => window.location.reload());
+                    loadingOverlay.appendChild(retryBtn);
+                }
             }
         }
 
@@ -40,7 +49,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 },
                 body: JSON.stringify({ filename, role })
             });
-            const startData = await startRes.json();
+            const startData = await window.parseJsonSafe(startRes);
             
             if (!startRes.ok || startData.status !== 'success') {
                 throw new Error(startData.message || 'Failed to start job');
@@ -52,7 +61,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             async function pollOnce() {
                 attempt += 1;
                 if (attempt > MAX_POLLS) {
-                    showRetryState('Analysis timed out while waiting for AI response. Please try again.');
+                    showRetryState('Analysis timed out while waiting for AI response. Please try again.', 'poll');
                     return;
                 }
                 try {
@@ -63,7 +72,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                         pollTimer = setTimeout(pollOnce, backoffDelay);
                         return;
                     }
-                    const statusData = await statusRes.json();
+                    const statusData = await window.parseJsonSafe(statusRes);
                     if (!statusRes.ok) {
                         throw new Error(statusData.message || 'Failed to fetch status');
                     }
@@ -81,7 +90,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     const delay = Math.min(1500 * Math.pow(1.15, attempt), 5000);
                     pollTimer = setTimeout(pollOnce, delay);
                 } catch (e) {
-                    showRetryState('Error polling status: ' + e.message);
+                    showRetryState('Error polling status: ' + e.message, 'poll');
                 }
             }
 

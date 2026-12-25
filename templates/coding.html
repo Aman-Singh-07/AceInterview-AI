@@ -4,11 +4,6 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/coding.css') }}">
 {% endblock %}
 
-{% block workflow_bar %}
-{% set active_stage = 'coding' %}
-{% include 'components/workflow_stepper.html' %}
-{% endblock %}
-
 {% block content %}
 <div class="container-fluid py-4 px-3 px-md-4">
 

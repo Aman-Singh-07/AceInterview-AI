@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block title %}{{ title }} | AceInterview AI{% endblock %}
+
+{% block content %}
+<div class="container text-center py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-7 col-lg-6 mt-4 mt-md-5">
+            <div class="card bg-surface border-secondary rounded-4 p-4 p-md-5 shadow-lg">
+                <h1 class="display-4 fw-bold text-ibm-blue mb-2">{{ code }}</h1>
+                <h2 class="h4 font-poppins mb-3">{{ title }}</h2>
+                <p class="text-secondary mb-4">{{ message }}</p>
+                <div class="d-flex flex-wrap justify-content-center gap-3">
+                    <a href="/upload" class="btn btn-ibm-blue rounded-pill px-4 py-2">Upload Resume</a>
+                    <a href="/" class="btn btn-outline-light rounded-pill px-4 py-2">Return Home</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

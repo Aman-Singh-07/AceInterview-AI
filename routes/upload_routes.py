@@ -58,13 +58,13 @@ def handle_upload():
     if role_err:
         return jsonify({'status': 'error', 'message': role_err}), 400
 
-    # Clear any stale data from previous pipeline runs
-    clear_pipeline_state()
-
-    # 1. Validate File (extension, size, PDF header, PDF structure)
+    # 1. Validate File (extension, size, PDF header, PDF structure) BEFORE clearing session state
     is_valid, error_message = validate_file(file)
     if not is_valid:
         return jsonify({'status': 'error', 'message': error_message}), 400
+
+    # Clear stale data from previous pipeline runs only after confirming valid PDF
+    clear_pipeline_state()
 
     # 2. Secure and Save within canonical resumes directory
     try:
@@ -113,21 +113,21 @@ def render_dashboard():
     role, role_err = _normalize_role(raw_role)
 
     if role_err:
-        return f"Error: {role_err}", 400
+        return render_template('errors/message.html', code=400, title="Invalid Role", message=role_err), 400
 
     safe_filepath = resolve_safe_resume_path(current_app.config['UPLOAD_FOLDER'], filename)
     if not safe_filepath:
-        return "Error: Invalid resume filename.", 400
+        return render_template('errors/message.html', code=400, title="Invalid Resume Link", message="The resume identifier is invalid. Please upload your PDF again."), 400
 
     if not owns_resume_file(filename) and not is_resume_already_analyzed(filename, role):
-        return "Error: Unauthorized access to resume.", 403
+        return render_template('errors/message.html', code=403, title="Access Denied", message="This resume does not belong to your current session. Please upload your own PDF."), 403
 
     if not force_refresh and is_resume_already_analyzed(filename, role):
         cached_data = get_full_resume_profile()
         return render_template('dashboard.html', data=cached_data)
 
     if not os.path.isfile(safe_filepath):
-        return "Error: Resume file not found on the server.", 404
+        return render_template('errors/message.html', code=404, title="Resume Expired or Missing", message="For privacy, temporary PDF files are removed after analysis. Please upload your PDF again to run a fresh analysis."), 404
 
     # Render loading state. The JS will call /api/dashboard/start
     return render_template('dashboard.html', data=None, filename=filename, role=role)

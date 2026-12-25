@@ -52,8 +52,8 @@ document.addEventListener("DOMContentLoaded", () => {
     let currentFile = null;
 
     function handleFiles(files) {
-        errorAlert.classList.add('d-none');
         if (!files || files.length === 0) return;
+        errorAlert.classList.add('d-none');
 
         currentFile = files[0];
         const isPdfType = currentFile.type === "application/pdf";

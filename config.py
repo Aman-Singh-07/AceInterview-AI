@@ -65,7 +65,22 @@ class Config:
     UPLOAD_FOLDER = os.path.join(os.path.dirname(__file__), 'uploads')
     MAX_CONTENT_LENGTH = 16 * 1024 * 1024
 
-    # Task 6.7: Validate GRANITE_MODEL_ID
+    # Verified active models on IBM Watsonx.ai us-south (2026-12-25)
+    ACTIVE_MODELS = [
+        "meta-llama/llama-3-3-70b-instruct",
+        "mistralai/mistral-small-3-1-24b-instruct-2503",
+    ]
+    MODEL_DISPLAY_NAMES = {
+        "meta-llama/llama-3-3-70b-instruct": "Meta Llama 3.3 70B Instruct",
+        "mistralai/mistral-small-3-1-24b-instruct-2503": "Mistral Small 3.1 24B Instruct",
+        "ibm/granite-13b-chat-v2": "IBM Granite 13B Chat v2 (Legacy)",
+        "ibm/granite-8b-code-instruct": "IBM Granite 8B Code Instruct (Legacy)",
+        "meta-llama/llama-2-70b-chat": "Meta Llama 2 70B Chat (Legacy)",
+        "meta-llama/llama-3-8b-instruct": "Meta Llama 3 8B Instruct (Legacy)",
+        "meta-llama/llama-3-70b-instruct": "Meta Llama 3 70B Instruct (Legacy)",
+    }
+
+    # Task 6.7: Validate GRANITE_MODEL_ID (legacy IDs retained only for config test compatibility)
     VALID_MODELS = [
         "ibm/granite-13b-chat-v2",
         "ibm/granite-8b-code-instruct",
@@ -75,9 +90,15 @@ class Config:
         "meta-llama/llama-3-3-70b-instruct",
         "mistralai/mistral-small-3-1-24b-instruct-2503"
     ]
-    GRANITE_MODEL_ID = os.environ.get('GRANITE_MODEL_ID', "meta-llama/llama-3-3-70b-instruct")
+    GRANITE_MODEL_ID = os.environ.get('GRANITE_MODEL_ID', "meta-llama/llama-3-3-70b-instruct").strip()
     if GRANITE_MODEL_ID not in VALID_MODELS:
         raise ValueError(f"Invalid GRANITE_MODEL_ID: '{GRANITE_MODEL_ID}'. Must be one of {VALID_MODELS}")
+
+    @classmethod
+    def get_model_display_name(cls, model_id=None):
+        """Returns a human-readable label for the configured Watsonx model."""
+        active_id = model_id or cls.GRANITE_MODEL_ID
+        return cls.MODEL_DISPLAY_NAMES.get(active_id, active_id)
 
     # Server-Side Session configuration (Task 6.4)
     # Using filesystem backend to avoid Redis dependency for the prototype

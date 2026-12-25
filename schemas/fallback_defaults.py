@@ -29,7 +29,7 @@ def get_fallback_problem(role, difficulty):
         "problem": (
             f"Given an array of integers, return indices of the two "
             f"numbers such that they add up to a specific target. "
-            f"(Fallback problem shown because IBM Granite's response "
+            f"(Fallback problem shown because IBM Watsonx.ai's response "
             f"couldn't be parsed for this {role} challenge -- try "
             f"generating again.)"
         ),
@@ -71,7 +71,7 @@ def get_fallback_questions(num_questions, difficulty, interview_type):
 
 FALLBACK_ROADMAP = {
     "overall_readiness": 50,
-    "summary": "IBM Granite could not generate a personalized roadmap at this time. Please focus on core computer science fundamentals.",
+    "summary": "IBM Watsonx.ai could not generate a personalized roadmap at this time. Please focus on core computer science fundamentals.",
     "motivation": "Keep pushing forward, you can do this!",
     "priority_skills": ["Data Structures", "Algorithms", "System Design"],
     "day_30_plan": ["Review foundational concepts", "Practice LeetCode Easy problems"],
