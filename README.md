@@ -1,500 +1,314 @@
-<p align="center">
-  <img src="https://img.shields.io/badge/Python-3.13-3776AB?style=for-the-badge&logo=python&logoColor=white" />
-  <img src="https://img.shields.io/badge/Flask-3.1-000000?style=for-the-badge&logo=flask&logoColor=white" />
-  <img src="https://img.shields.io/badge/IBM_Watsonx-AI-052FAD?style=for-the-badge&logo=ibm&logoColor=white" />
-  <img src="https://img.shields.io/badge/Granite_LLM-Enterprise-0F62FE?style=for-the-badge&logo=ibm&logoColor=white" />
-  <img src="https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white" />
-  <img src="https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white" />
-  <img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black" />
-  <img src="https://img.shields.io/badge/Bootstrap-5.3-7952B3?style=for-the-badge&logo=bootstrap&logoColor=white" />
-  <img src="https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white" />
-  <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" />
-</p>
+# AceInterview AI
 
-<h1 align="center">🎯 AceInterview AI</h1>
+**End-to-end AI interview preparation and career readiness platform built with Python, Flask, and IBM Watsonx.ai.**
 
-<p align="center">
-  <strong>AI-powered interview preparation platform powered by IBM watsonx and Granite LLMs</strong>
-</p>
+AceInterview AI guides candidates from a PDF resume to a tailored mock interview, a timed coding challenge with advisory static code review, a 90-day career roadmap, a context-aware AI Career Coach, and a printable evaluation report—all connected through centralized server-side session state.
 
-<p align="center">
-  Upload your resume, practice AI mock interviews, solve coding challenges with AI code review,<br/>
-  and receive a personalized 90-day career roadmap — all in one seamless, end-to-end pipeline.
-</p>
-
-<p align="center">
-  <a href="#-features">Features</a> •
-  <a href="#-ai-workflow">AI Workflow</a> •
-  <a href="#-architecture">Architecture</a> •
-  <a href="#-technology-stack">Tech Stack</a> •
-  <a href="#-getting-started">Get Started</a> •
-  <a href="#-docker">Docker</a> •
-  <a href="#-api-routes">API</a> •
-  <a href="#-license">License</a>
-</p>
+[![CI/CD](https://github.com/Aman-Singh-07/AceInterview-AI/actions/workflows/ci.yml/badge.svg)](https://github.com/Aman-Singh-07/AceInterview-AI/actions/workflows/ci.yml)
+![Python 3.13](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
+![Flask 3.1](https://img.shields.io/badge/Flask-3.1-000000?logo=flask&logoColor=white)
+![IBM Watsonx.ai](https://img.shields.io/badge/IBM_Watsonx-AI-0F62FE)
+![Bootstrap 5.3](https://img.shields.io/badge/Bootstrap-5.3-7952B3?logo=bootstrap&logoColor=white)
+![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
 
 ---
 
-## 🌐 Live Demo
+## Live Demo
 
-Experience the full capabilities of AceInterview AI live!
+- **Current Hosted Deployment:** [https://aceinterview-ai-26i2.onrender.com/](https://aceinterview-ai-26i2.onrender.com/)
 
-<img width="540" height="540" alt="aceinterview_qr" src="https://github.com/user-attachments/assets/f9135534-a517-4d9e-a3b7-8e2607bae191" />
-
-
-[![Live Demo](https://img.shields.io/badge/Live_Demo-Visit_App-0F62FE?style=for-the-badge&logo=render&logoColor=white)](https://aceinterview-ai-26i2.onrender.com)
----
-
-## 📸 Screenshots
-
-| Landing Page | Resume Dashboard | Live Interview |
-|:---:|:---:|:---:|
-| <img src="docs/images/landing.png" width="300" alt="Landing Page"> | <img src="docs/images/dashboard.png" width="300" alt="Resume Dashboard"> | <img src="docs/images/interview.png" width="300" alt="Live AI Interview"> |
-| *Homepage with hero section* | *ATS score & skill analysis* | *Real-time AI interview chat* |
-
-| Coding Challenge | Code Review | Career Roadmap |
-|:---:|:---:|:---:|
-| <img src="docs/images/coding.png" width="300" alt="Coding Workspace"> | <img src="docs/images/review.png" width="300" alt="IBM BOB Code Review"> | <img src="docs/images/roadmap.png" width="300" alt="Career Roadmap"> |
-| *Timed coding workspace* | *IBM BOB detailed review* | *90-day personalized plan* |
+> **Release Status Note:** The live Render deployment currently serves the earlier `main` commit (`5c3915a`). The hardened architecture, accessibility redesign, `app:create_app()` Gunicorn configuration, `/health` endpoint, tests, and preview screenshots documented below represent the **improved local release branch (`fix/security-privacy-hardening`)**, awaiting final approval and deployment.
 
 ---
 
-## ✨ Features
+## Overview & Problem Statement
 
-### 🔬 Resume Intelligence
-Upload a PDF resume and receive a comprehensive AI-powered analysis including ATS compatibility score, technical skills extraction, missing skills gap analysis, strengths identification, and personalized improvement suggestions.
+Interview preparation is often fragmented across disconnected tools: static question banks ignore a candidate's actual resume, standalone ATS checkers provide no structured follow-up practice, and coding judges check outputs without explaining code readability, complexity, or career skill gaps.
 
-### 💬 AI Mock Interview
-Configure interview type (HR/Technical/Mixed), difficulty level, and question count. The AI generates role-specific questions personalized to your resume, evaluates each answer in real-time with scores, strengths, weaknesses, and pro tips.
-
-### 💻 Timed Coding Challenge
-Receive an AI-generated coding problem tailored to your target role. Solve it in a built-in code editor with a 20-minute countdown timer, tab support, and auto-submit on timeout.
-
-### 🤖 IBM BOB Code Review
-Your submitted code is reviewed by "IBM BOB" — a prompt-engineered AI persona powered by IBM Granite. Receive granular scores across Logic (40pts), Syntax (20pts), Readability (15pts), Complexity (15pts), and Edge Cases (10pts), plus Big-O analysis, bug detection, and improvement suggestions.
-
-### 🗺️ 90-Day Career Roadmap
-Based on your resume analysis, interview performance, and coding scores, the AI generates a phased 30/60/90-day learning plan with priority skills, recommended projects, certifications, and a motivational message.
-
-### 💬 AI Career Coach Chat
-After generating your roadmap, engage in a live conversation with an AI Career Coach that has full context of your performance across all pipeline stages.
-
-### 📊 Comprehensive Report
-View a consolidated summary report with all scores (ATS, Interview, Coding, Overall Readiness) in a single printable page.
+**AceInterview AI** unifies these stages into one session-coordinated web workflow powered by IBM Watsonx.ai foundation models (`meta-llama/llama-3-3-70b-instruct` by default, swappable across IBM Granite and Mistral models via environment configuration).
 
 ---
 
-## 🧠 AI Workflow
+## Core Features
+
+- **Resume Intelligence & ATS Gap Analysis** — Validates PDF uploads (`<= 5 MB`, `%PDF-` signature, parseable structure), extracts text locally via `pdfplumber`, runs asynchronous background analysis via `JobManager`, deletes temporary PDFs immediately afterward, and visualizes ATS compatibility, resume-predicted baseline readiness, detected skills, and skill gaps.
+- **Personalized Mock Interviews** — Configures `HR`, `Technical`, or `Mixed` interviews grounded in the candidate's target role and resume skills. Evaluates each response on a `0–10` scale with strengths, areas to improve, sample stronger answers, and interview tips, concluding with an explicit completion summary before advancing.
+- **Timed Coding Challenge (`Python`, `Java`, `C++`, `JavaScript`)** — Generates algorithmic coding problems tailored to the candidate's role and difficulty level, with a countdown timer, tab indentation, duplicate submission protection, and failure recovery.
+- **IBM BOB Advisory Static Code Review** — A prompt-engineered review persona powered by IBM Watsonx.ai evaluates code statically across five bounded scoring axes (`Logic 40`, `Syntax 20`, `Readability 15`, `Complexity 15`, `Edge Cases 10`), returning Big-O estimates, feedback, potential bugs, and improvements **without compiling or executing user code**.
+- **90-Day Career Roadmap & AI Career Coach** — Synthesizes official stage scores and skill gaps into a cached 30/60/90-day learning plan, automatically invalidating outdated roadmaps when upstream assessments change, alongside a context-aware chat coach.
+- **Printable Candidate Evaluation Report** — Summarizes ATS, Interview, Coding, Deterministic Stage Average, and AI-Estimated Readiness with explicit status labels (`Completed`, `In Progress`, `Not Attempted`, `Fallback Result`, `Outdated`) and CSP-safe browser Print / Save-as-PDF support.
+
+---
+
+## Screenshots (Improved Local Release Preview)
+
+> Captured locally from the improved release candidate (`fix/security-privacy-hardening`) using a synthetic PDF resume, isolated temporary sessions, and mocked AI responses. The currently hosted Render URL still reflects the earlier `main` version until deployed.
+
+| Landing Page | Resume Analysis Dashboard |
+|:---:|:---:|
+| ![Landing Page](docs/images/preview/landing.png) | ![Resume Analysis Dashboard](docs/images/preview/dashboard.png) |
+| *5-stage readiness overview and locked nav state* | *ATS score, baseline estimate, skills, and progress stepper* |
+
+| AI Mock Interview | Coding Challenge Workspace |
+|:---:|:---:|
+| ![AI Mock Interview](docs/images/preview/interview.png) | ![Coding Challenge Workspace](docs/images/preview/coding.png) |
+| *Structured feedback, sample answer, and explicit next step* | *Timed editor, language selector, and static-analysis notice* |
+
+| IBM BOB Code Review | Candidate Evaluation Report |
+|:---:|:---:|
+| ![IBM BOB Code Review](docs/images/preview/review.png) | ![Candidate Evaluation Report](docs/images/preview/report.png) |
+| *5-axis static breakdown, Big-O, and advisory feedback* | *Print-ready grid separating stage average vs. AI readiness* |
+
+| 90-Day Career Roadmap & AI Coach | Mobile Interface (`390x844`) |
+|:---:|:---:|
+| ![Career Roadmap and AI Coach](docs/images/preview/roadmap.png) | ![Mobile Dashboard Interface](docs/images/preview/mobile.png) |
+| *Phased 30/60/90-day plan and contextual coach chat* | *Responsive dark layout with zero horizontal overflow* |
+
+*(Original earlier-release screenshots remain preserved under `docs/images/` for historical reference.)*
+
+---
+
+## User Workflow
+
+1. **Upload Resume (`/upload`)** — Select a target role and upload a text-readable PDF (`<= 5 MB`).
+2. **Analyze Dashboard (`/dashboard`)** — Poll background analysis job to view ATS compatibility, baseline estimate, detected/missing skills, and suggestions.
+3. **Mock Interview (`/interview`)** — Complete tailored HR/Technical/Mixed questions, review per-answer feedback, and explicitly choose to proceed.
+4. **Coding Challenge (`/coding` -> `/coding/result`)** — Solve an algorithmic prompt in Python, Java, C++, or JavaScript and inspect IBM BOB's 5-axis static review.
+5. **Career Roadmap & Coach (`/roadmap`)** — Generate the cached 30/60/90-day plan and ask follow-up questions to the AI Career Coach.
+6. **Evaluation Report (`/report`)** — Review consolidated stage statuses and save/print to PDF via browser print dialog.
+
+---
+
+## System Architecture
 
 ```mermaid
-graph LR
-    A["📄 Upload Resume"] --> B["🔬 AI Resume Analysis"]
-    B --> C["📊 Dashboard + ATS Score"]
-    C --> D["💬 AI Mock Interview"]
-    D --> E["📝 Real-time Evaluation"]
-    E --> F["💻 Coding Challenge"]
-    F --> G["🤖 IBM BOB Code Review"]
-    G --> H["📋 Full Report"]
-    G --> I["🗺️ 90-Day Roadmap"]
-    I --> J["💬 AI Career Coach"]
+flowchart TB
+    Browser["Candidate Browser (Bootstrap 5.3 + Vanilla JS)"]
+    Flask["Flask App Factory & 5 Blueprints (CSRF, Rate Limiter, CSP)"]
+    State["session_manager.py & JobManager (Atomic UUIDv4 JSON + RLock)"]
+    Agents["Domain Agents & string.Template Prompts"]
+    Repair["json_cleaner.py (7-Stage Repair) + Typed Fallbacks"]
+    Client["granite_client.py (Thread-Safe Singleton, 4-Worker Pool, Tenacity)"]
+    Watsonx["IBM Watsonx.ai Chat Completions API"]
+    Disk["Local Filesystem (flask_session/, transient uploads/)"]
 
-    style A fill:#0F62FE,color:#fff
-    style B fill:#1E293B,color:#fff
-    style C fill:#1E293B,color:#fff
-    style D fill:#0F62FE,color:#fff
-    style E fill:#1E293B,color:#fff
-    style F fill:#0F62FE,color:#fff
-    style G fill:#1E293B,color:#fff
-    style H fill:#0F62FE,color:#fff
-    style I fill:#0F62FE,color:#fff
-    style J fill:#1E293B,color:#fff
+    Browser --> Flask
+    Flask --> State
+    State --> Disk
+    Flask --> Agents
+    Agents --> Repair
+    Repair --> Client
+    Client --> Watsonx
 ```
 
-### Pipeline Detail
+### AI Agent & Assessment Pipeline
 
-| Stage | AI Agent | Prompt Module | Output |
-|:------|:---------|:--------------|:-------|
-| Resume Analysis | `agents/resume/resume_agent.py` | `prompts/prompt_templates.py` | ATS score, skills, gaps, suggestions |
-| Interview Generation | `agents/interview/interview_agent.py` | `prompts/interview_prompt.py` | Role-specific questions |
-| Answer Evaluation | `agents/interview/interview_evaluator.py` | `prompts/interview_prompt.py` | Score, strengths, weaknesses, tips |
-| Coding Problem | `agents/coding/coding_agent.py` | `prompts/coding_prompt.py` | Problem, examples, constraints, hints |
-| Code Review | `agents/coding/code_review.py` | `prompts/coding_prompt.py` | 5-axis scoring, bugs, Big-O |
-| Roadmap Generation | `agents/roadmap/roadmap_agent.py` | `prompts/roadmap_prompt.py` | 30/60/90 day plan, projects, certs |
+| Stage | Agent Module | Prompt Module | Key Output |
+|:---|:---|:---|:---|
+| **Resume Analysis** | `agents/resume/resume_agent.py` | `prompts/prompt_templates.py` | ATS score, baseline estimate, skills, gaps, recommendations |
+| **Question Generation** | `agents/interview/interview_agent.py` | `prompts/interview_prompt.py` | Validated list of role/difficulty-tailored questions |
+| **Answer Evaluation** | `agents/interview/interview_evaluator.py` | `prompts/interview_prompt.py` | Clamped `0–10` score, strengths, weaknesses, sample answer, tip |
+| **Coding Problem** | `agents/coding/coding_agent.py` | `prompts/coding_prompt.py` | Structured algorithmic problem, examples, constraints, hints |
+| **Code Review (IBM BOB)** | `agents/coding/code_review.py` | `prompts/coding_prompt.py` | Bounded 5-axis static scores (`0–100`), Big-O, bugs, suggestions |
+| **Roadmap & Coach** | `agents/roadmap/roadmap_agent.py` | `prompts/roadmap_prompt.py` | Cached 30/60/90-day milestones and context-aware chat replies |
 
 ---
 
-## 🏗️ Architecture
+## Technical Highlights & Design Decisions
 
-AceInterview AI follows a **modular Flask Blueprint architecture** with clear separation of concerns:
-
-```
-┌─────────────────────────────────────────────────────────┐
-│                    Flask Application                     │
-│  ┌─────────────┐  ┌──────────────┐  ┌──────────────┐   │
-│  │   Routes     │  │  Templates   │  │   Static     │   │
-│  │  (Blueprints)│  │  (Jinja2)    │  │  (CSS/JS)    │   │
-│  └──────┬───────┘  └──────────────┘  └──────────────┘   │
-│         │                                                │
-│  ┌──────▼───────┐  ┌──────────────┐  ┌──────────────┐   │
-│  │  Services    │  │   Schemas    │  │    Utils      │   │
-│  │  (Business)  │  │  (TypedDict) │  │ (JSON/PDF/   │   │
-│  └──────┬───────┘  └──────────────┘  │  Session)     │   │
-│         │                             └──────────────┘   │
-│  ┌──────▼───────────────────────────────────────────┐   │
-│  │              AI Agent Layer                       │   │
-│  │  ┌────────┐ ┌───────────┐ ┌────────┐ ┌────────┐ │   │
-│  │  │ Resume │ │ Interview │ │ Coding │ │Roadmap │ │   │
-│  │  └────┬───┘ └─────┬─────┘ └────┬───┘ └────┬───┘ │   │
-│  │       └────────┬───┴────────┬───┘          │     │   │
-│  │         ┌──────▼────────────▼──────────────▼┐    │   │
-│  │         │    Granite Client (Singleton)      │    │   │
-│  │         │    + BOB Client (Persona Layer)    │    │   │
-│  │         └──────────────┬────────────────────┘    │   │
-│  └────────────────────────┼─────────────────────────┘   │
-│                           │                              │
-└───────────────────────────┼──────────────────────────────┘
-                            │
-                   ┌────────▼────────┐
-                   │  IBM Watsonx.ai │
-                   │  (Chat API)     │
-                   └─────────────────┘
-```
-
-### Design Patterns
-
-| Pattern | Implementation |
-|:--------|:---------------|
-| **App Factory** | `create_app()` in `app.py` |
-| **Blueprint** | Separate route modules per feature |
-| **Singleton** | Thread-safe Granite model client |
-| **Service Layer** | `services/resume_service.py` for background processing |
-| **Centralized Session** | `utils/session_manager.py` — single source of truth |
-| **Crash-proof JSON** | `utils/json_cleaner.py` — 7-stage LLM output repair |
-| **Retry with Backoff** | `tenacity` exponential retry on transient IBM errors |
-| **Fallback Merge** | Every AI response merges with typed fallback defaults |
+- **App Factory Entry Point (`app:create_app()`):** Eliminated duplicate import-time initialization so Gunicorn and `pytest` construct isolated application instances cleanly.
+- **Bounded AI Concurrency & Fault Tolerance:** `granite_client.py` uses a thread-safe singleton, `httpx.Timeout` (`read=45s`), `tenacity` retries (up to 3 attempts with exponential backoff), and a non-blocking 4-worker chat slot pool so hung calls fail fast without leaking threads.
+- **7-Stage JSON Repair & Fallback Integrity:** `utils/json_cleaner.py` strips fences/preambles, extracts balanced JSON blocks, fixes trailing commas/truncations, and unwraps single-key envelopes; explicit `is_fallback`, `is_partial`, and `score_is_fallback` flags guarantee fallback defaults are never stored as official scores, while legitimate `0` scores are preserved.
+- **Brace-Safe Prompts:** Code review prompts use `string.Template` rather than `str.format()` so Java, C++, and JavaScript braces pass verbatim to IBM BOB.
+- **Revision-Aware Caching & Sync:** Upstream score updates automatically invalidate cached roadmaps so the dashboard, roadmap, Career Coach, and final report always stay synchronized.
 
 ---
 
-## 🛠️ Technology Stack
+## Security, Privacy & Reliability
 
-### Backend
-| Technology | Purpose |
-|:-----------|:--------|
-| **Python 3.13** | Core runtime |
-| **Flask 3.1** | Web framework |
-| **Gunicorn** | Production WSGI server |
-| **Flask-Session** | Server-side session (filesystem backend) |
-| **Flask-WTF** | CSRF protection |
-| **Flask-Limiter** | API rate limiting |
-| **Tenacity** | Exponential retry logic |
-
-### AI / ML
-| Technology | Purpose |
-|:-----------|:--------|
-| **IBM Watsonx.ai** | Foundation model inference platform |
-| **Meta Llama 3.3 70B** | Default LLM (via Watsonx) |
-| **IBM Granite** | Supported model family |
-| **Chat Completions API** | System/User role separation |
-
-### Frontend
-| Technology | Purpose |
-|:-----------|:--------|
-| **HTML5 / Jinja2** | Templating with component includes |
-| **Bootstrap 5.3** | Responsive UI framework |
-| **Bootstrap Icons** | Icon library |
-| **Vanilla JavaScript** | Dynamic UI, AJAX, polling |
-| **CSS3** | Custom design system (dark theme) |
-| **Google Fonts** | Inter + Poppins typography |
-
-### Infrastructure
-| Technology | Purpose |
-|:-----------|:--------|
-| **Docker** | Containerized deployment |
-| **GitHub Actions** | CI/CD (Lint → Test → Build) |
-| **Pytest** | 36-test automated suite |
-| **Flake8** | Python linting |
-
-### Utilities
-| Technology | Purpose |
-|:-----------|:--------|
-| **pdfplumber + PyPDF2** | PDF resume text extraction |
-| **python-dotenv** | Environment variable management |
+- **CSRF & Rate Limiting:** All `POST` endpoints enforce `X-CSRFToken` via `Flask-WTF`; `Flask-Limiter` applies `5/min` on heavy AI endpoints, `30/min; 180/hr` on interview answers, `60/min; 600/hr` on job status polling, and exempts `/health`.
+- **Upload & Path Containment:** Validates `.pdf` extension, `5 MB` max size, `%PDF-` signature, and `pdfplumber` structure; enforces canonical path containment, rejects symlinks, binds resumes/jobs to per-session owner tokens (`403` on cross-session access), and deletes temporary PDFs in `finally:` immediately after analysis.
+- **Browser Hardening & Accessibility:** Enforces `CSP` (`script-src 'self' https://cdn.jsdelivr.net; img-src 'self' data:`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, safe DOM APIs (zero `.innerHTML` / `onclick=`), dark-mode WCAG 2.2 AA contrast tokens (`#0F172A`, `#1E293B`, `#78A9FF`), skip links, ARIA live regions, and `prefers-reduced-motion`.
+- **Production Config Guards:** `FLASK_ENV=production` enforces `SESSION_COOKIE_SECURE=True` by default, rejects weak/missing `SECRET_KEY` (`< 16` chars or placeholder), and blocks `FLASK_DEBUG=1`.
 
 ---
 
-## 📁 Project Structure
+## Technology Stack
 
-```
+| Layer | Technologies |
+|:---|:---|
+| **Backend** | Python 3.13, Flask 3.1.3, Gunicorn 26.0.0 (`gthread`), Flask-Session 0.8.0, Flask-WTF 1.2.1, Flask-Limiter 3.8.0 |
+| **AI & Parsing** | IBM Watsonx.ai (`ibm_watsonx_ai 1.5.14`), Meta Llama 3.3 70B Instruct (default, Granite/Mistral swappable), `tenacity`, `pydantic`, `pdfplumber` |
+| **Frontend** | HTML5, Jinja2, CSS3 (custom dark design system), Bootstrap 5.3.2, Bootstrap Icons, Vanilla JS (ES6 Fetch) |
+| **Testing & CI/CD** | `pytest` 8.0.2 (`119` tests across `14` modules), `flake8` (CI), Docker (`python:3.13-slim`, `.dockerignore`), GitHub Actions |
+
+---
+
+## Repository Structure
+
+```text
 AceInterview-AI/
-├── app.py                      # Flask app factory + error handlers
-├── config.py                   # Centralized configuration + model validation
-├── extensions.py               # CSRF + Rate Limiter initialization
-├── Procfile                    # Heroku/Cloud deployment
-├── Dockerfile                  # Docker container definition
-├── pytest.ini                  # Test runner configuration
-├── requirements.txt            # Python dependencies (78 packages)
-│
-├── agents/                     # AI Agent Layer
-│   ├── clients/                # IBM Watsonx integration
-│   │   ├── granite_client.py   # Singleton model + chat API + retry logic
-│   │   ├── granite_helper.py   # Centralized call-parse-fallback helper
-│   │   └── bob_client.py       # IBM BOB persona wrapper
-│   ├── resume/                 # Resume analysis pipeline
-│   │   ├── resume_agent.py     # PDF → AI analysis orchestrator
-│   │   └── resume_formatter.py # Raw text → structured JSON parser
-│   ├── interview/              # Interview pipeline
-│   │   ├── interview_agent.py  # Question generation agent
-│   │   └── interview_evaluator.py  # Answer evaluation agent
-│   ├── coding/                 # Coding challenge pipeline
-│   │   ├── coding_agent.py     # Problem generation agent
-│   │   └── code_review.py      # IBM BOB code review agent
-│   └── roadmap/                # Career roadmap pipeline
-│       └── roadmap_agent.py    # 90-day plan generation agent
-│
-├── prompts/                    # AI Prompt Templates (separated from agents)
-│   ├── prompt_templates.py     # Resume analysis prompts
-│   ├── interview_prompt.py     # Interview question + evaluation prompts
-│   ├── coding_prompt.py        # Coding problem + review prompts
-│   └── roadmap_prompt.py       # Roadmap generation + coach prompts
-│
-├── routes/                     # Flask Blueprints
-│   ├── upload_routes.py        # /upload, /dashboard, /api/upload, /api/dashboard/*
-│   ├── interview_routes.py     # /interview, /api/interview/*
-│   ├── coding_routes.py        # /coding, /api/coding/*
-│   ├── roadmap_routes.py       # /roadmap, /api/roadmap/*
-│   └── report_routes.py        # /report
-│
-├── schemas/                    # Type definitions + fallback defaults
-│   ├── types.py                # TypedDict schemas for all AI responses
-│   └── fallback_defaults.py    # Guaranteed-safe default values
-│
-├── services/                   # Business logic layer
-│   └── resume_service.py       # Background resume analysis orchestrator
-│
-├── utils/                      # Shared utilities
-│   ├── json_cleaner.py         # 7-stage LLM JSON repair pipeline
-│   ├── session_manager.py      # Centralized session state management
-│   ├── job_manager.py          # Async job tracking for background tasks
-│   ├── pdf_parser.py           # PDF text extraction
-│   ├── file_validator.py       # Upload security validation
-│   └── score_calculator.py     # Score color coding + readiness labels
-│
-├── templates/                  # Jinja2 HTML Templates
-│   ├── base.html               # Root layout (navbar, footer, meta)
-│   ├── index.html              # Landing page
-│   ├── upload.html             # Resume upload with drag-and-drop
-│   ├── dashboard.html          # AI analysis dashboard
-│   ├── interview.html          # Live interview chat interface
-│   ├── coding.html             # Coding workspace with timer
-│   ├── coding_result.html      # IBM BOB review results
-│   ├── roadmap.html            # 90-day roadmap + AI coach
-│   ├── report.html             # Printable summary report
-│   ├── components/             # Reusable UI components
-│   │   ├── navbar.html         # Global navigation bar
-│   │   ├── footer.html         # Social links footer
-│   │   ├── hero.html           # Landing hero section
-│   │   ├── features.html       # Feature cards
-│   │   ├── workflow.html       # How-it-works flow
-│   │   └── techstack.html      # Technology badges
-│   └── errors/                 # Custom error pages
-│       ├── 404.html
-│       └── 500.html
-│
-├── static/
-│   ├── css/                    # Stylesheets
-│   │   ├── main.css            # Design system (variables, buttons, cards)
-│   │   ├── animations.css      # Keyframe animations
-│   │   ├── upload.css           # Upload page styles
-│   │   ├── dashboard.css        # Dashboard styles
-│   │   ├── interview.css        # Interview chat styles
-│   │   ├── coding.css           # Coding workspace styles
-│   │   └── roadmap.css          # Roadmap styles
-│   └── js/                     # Client-side JavaScript
-│       ├── main.js             # Global utilities + toast notifications
-│       ├── upload.js           # Drag-drop + AJAX upload + progress bar
-│       ├── dashboard.js        # Async polling + circular progress bars
-│       ├── interview.js        # Chat UI + typing indicators + evaluation
-│       ├── coding.js           # Timer + tab support + auto-submit
-│       └── roadmap.js          # Roadmap rendering + AI coach chat
-│
-├── tests/                      # Pytest test suite (36 tests)
-│   ├── conftest.py             # App factory fixture + test config
-│   ├── test_json_cleaner.py    # JSON repair pipeline tests
-│   ├── test_session_manager.py # Session state management tests
-│   ├── test_routes_upload.py   # Upload endpoint tests
-│   ├── test_routes_interview.py # Interview endpoint tests
-│   ├── test_routes_coding.py   # Coding endpoint tests
-│   ├── test_routes_roadmap.py  # Roadmap endpoint tests
-│   ├── test_routes_report.py   # Report endpoint tests
-│   └── test_mock.py            # Mock infrastructure tests
-│
-├── .github/workflows/
-│   └── ci.yml                  # GitHub Actions: Lint → Test → Docker Build
-│
-└── docs/                       # Project documentation
-    ├── SRS.md                  # Software Requirements Specification
-    ├── Architecture/           # Architecture design documents
-    ├── DesignSystem/           # UI/UX design specifications
-    └── Requirements/           # Functional requirements
+├── app.py                  # Flask app factory, security headers, /health
+├── config.py               # Environment config, model allowlist, prod checks
+├── extensions.py           # CSRFProtect and Flask-Limiter initialization
+├── Dockerfile / Procfile   # Single-worker gthread Gunicorn deployment
+├── .dockerignore           # Excludes .git, .env, sessions, uploads, caches
+├── .env.example            # Safe environment variable template
+├── agents/                 # Resume, interview, coding, review, roadmap agents
+├── prompts/                # Separated string.Template prompt definitions
+├── routes/                 # Five Flask Blueprints (upload, interview, coding, roadmap, report)
+├── schemas/                # TypedDict response contracts & fallback defaults
+├── services/               # Async background resume analysis service
+├── utils/                  # File/PDF validation, JSON repair, JobManager, session_manager
+├── templates/ & static/    # Jinja2 SSR views, accessible CSS tokens, CSP-safe JS
+├── tests/                  # 119 isolated pytest tests across 14 modules
+├── .github/workflows/      # CI/CD pipeline (flake8 -> pytest -> Docker build)
+└── docs/                   # Canonical SRS, MMMUT Practical 01, preview screenshots, historical docs
 ```
 
 ---
 
-## 🚀 Getting Started
-
-### Prerequisites
-
-- Python 3.13+
-- IBM Cloud account with [Watsonx.ai](https://www.ibm.com/products/watsonx-ai) access
-- IBM Watsonx API Key and Project ID
-
-### Installation
+## Local Setup (Windows / WSL / Linux)
 
 ```bash
-# Clone the repository
+# 1. Clone the repository
 git clone https://github.com/Aman-Singh-07/AceInterview-AI.git
 cd AceInterview-AI
 
-# Create and activate virtual environment
-python -m venv venv
-source venv/bin/activate        # macOS/Linux
-# venv\Scripts\activate         # Windows
+# 2. Create and activate a virtual environment
+python3 -m venv venv
+source venv/bin/activate          # Linux / WSL / macOS
+# venv\Scripts\Activate.ps1       # Windows PowerShell
 
-# Install dependencies
+# 3. Install dependencies
 pip install -r requirements.txt
-```
 
-### Environment Variables
+# 4. Configure environment variables (copy safe template and fill locally)
+cp .env.example .env
+# Generate a strong SECRET_KEY:
+python3 -c "import secrets; print(secrets.token_hex(32))"
 
-Create a `.env` file in the project root (use `.env.example` as reference):
-
-```env
-FLASK_APP=app.py
-FLASK_DEBUG=0
-SECRET_KEY=your_random_secret_key_here
-WATSONX_API_KEY=your_ibm_api_key_here
-WATSONX_PROJECT_ID=your_project_id_here
-WATSONX_URL=https://us-south.ml.cloud.ibm.com
-GRANITE_MODEL_ID=<YOUR_MODEL_ID>
-```
-
-> **Supported Models:** `meta-llama/llama-3-3-70b-instruct` (recommended), `ibm/granite-13b-chat-v2`, `meta-llama/llama-3-8b-instruct`, and more. See `config.py` for the full list.
-
-> **Tip:** Generate a secure `SECRET_KEY` with: `python -c "import secrets; print(secrets.token_hex(32))"`
-
-### Run the Application
-
-```bash
+# 5. Run the development server
 python app.py
 ```
 
-Then open [http://127.0.0.1:5000](http://127.0.0.1:5000) in your browser.
+Open `http://127.0.0.1:5000` in your browser. *(On local HTTP, leave `FLASK_ENV=development` so session cookies do not require HTTPS.)*
 
-### Run Tests
+### Environment Variables
 
-```bash
-pytest tests/ -v
-```
+| Variable | Required in Prod | Default / Example Placeholder | Purpose |
+|:---|:---:|:---|:---|
+| `WATSONX_API_KEY` | Yes | `your_ibm_api_key_here` | IBM Cloud Watsonx.ai API key |
+| `WATSONX_PROJECT_ID` | Yes | `your_project_id_here` | IBM Watsonx.ai project identifier |
+| `WATSONX_URL` | No | `https://us-south.ml.cloud.ibm.com` | Watsonx service region URL |
+| `GRANITE_MODEL_ID` | No | `meta-llama/llama-3-3-70b-instruct` | Allowlisted model (`config.py: VALID_MODELS`) |
+| `SECRET_KEY` | Yes (`>= 16` chars) | `<random-64-hex-chars>` | Signs Flask session cookies & CSRF tokens |
+| `FLASK_ENV` | Yes (`production`) | `development` | Enables strict production checks & `Secure` cookies |
+| `FLASK_DEBUG` | Yes (`0`) | `0` | Disallowed when `FLASK_ENV=production` |
+| `SESSION_COOKIE_SECURE` | No | `True` in prod / `False` in dev | Set `0` only for local plain-HTTP Docker runs |
+| `PORT` | No | `5000` | Listening port (injected automatically by Render) |
 
 ---
 
-## 🐳 Docker
+## Deployment
+
+### Native Python (Render Production Service)
+
+- **Build Command:** `pip install --upgrade pip && pip install -r requirements.txt`
+- **Start Command:** *(Replaces legacy `gunicorn app:app`, which is incompatible with the app-factory entry point)*
+  ```bash
+  gunicorn --workers 1 --worker-class gthread --threads 8 --timeout 180 --graceful-timeout 30 --keep-alive 5 --bind 0.0.0.0:${PORT:-5000} "app:create_app()"
+  ```
+- **Python Version:** `3.13` (set via Render `PYTHON_VERSION` env var)
+- **Health Check Path:** `/health` (returns HTTP `200`, `{"status": "ok"}`, rate-limit exempt)
+
+### Docker
 
 ```bash
-# Build the image
 docker build -t aceinterview-ai .
-
-# Run the container
 docker run -p 5000:5000 \
-  -e WATSONX_API_KEY=your_key \
-  -e WATSONX_PROJECT_ID=your_id \
-  -e SECRET_KEY=your_secret \
+  -e WATSONX_API_KEY=your_ibm_api_key_here \
+  -e WATSONX_PROJECT_ID=your_project_id_here \
+  -e SECRET_KEY=your_random_64_hex_secret \
+  -e SESSION_COOKIE_SECURE=0 \
   aceinterview-ai
 ```
 
+*(Pass `SESSION_COOKIE_SECURE=0` only when accessing a local Docker container over plain HTTP.)*
+
 ---
 
-## 🔌 API Routes
+## Testing
 
-### Pages
+All tests use isolated temporary directories and mocked IBM Watsonx inference (no live API calls required):
 
-| Method | Route | Description |
-|:-------|:------|:------------|
+```bash
+WATSONX_API_KEY=mock_key WATSONX_PROJECT_ID=mock_id SECRET_KEY=test_secret_key \
+  pytest tests/ -v
+```
+
+Latest verified result on the local release candidate: **`119 passed, 348 warnings`** (`Flask-Session 0.8.0` deprecation notices and `Flask-Limiter` in-memory warning), plus Python `py_compile`, JavaScript `node --check`, `git diff --check`, and headless Chrome CDP checks across `320px`–`1440px` viewports.
+
+---
+
+## API & Page Routes
+
+### HTML Pages & Probe
+| Method | Path | Description |
+|:---|:---|:---|
 | `GET` | `/` | Landing page |
 | `GET` | `/upload` | Resume upload interface |
-| `GET` | `/dashboard` | AI analysis dashboard |
-| `GET` | `/interview` | Interview configuration + chat |
-| `GET` | `/coding` | Coding challenge workspace |
-| `GET` | `/coding/result` | IBM BOB code review results |
-| `GET` | `/roadmap` | Career roadmap + AI coach |
-| `GET` | `/report` | Printable summary report |
+| `GET` | `/dashboard` | AI resume analysis dashboard (redirects to `/upload` if no session resume) |
+| `GET` | `/interview` | Mock interview setup & chat |
+| `GET` | `/coding` | Timed coding challenge workspace |
+| `GET` | `/coding/result` | IBM BOB 5-axis static code review results |
+| `GET` | `/roadmap` | 90-day career roadmap & AI Career Coach |
+| `GET` | `/report` | Printable candidate evaluation report |
+| `GET` | `/health` | Lightweight liveness probe (`{"status": "ok"}`, rate-limit exempt) |
 
-### API Endpoints
-
-| Method | Route | Description |
-|:-------|:------|:------------|
-| `POST` | `/api/upload` | Upload resume (PDF, max 5MB) |
-| `POST` | `/api/dashboard/start` | Start async resume analysis |
-| `GET` | `/api/dashboard/status/<job_id>` | Poll analysis job status |
-| `POST` | `/api/interview/start` | Generate interview questions |
-| `POST` | `/api/interview/answer` | Submit answer for AI evaluation |
-| `POST` | `/api/coding/generate` | Generate coding problem |
-| `POST` | `/api/coding/submit` | Submit code for IBM BOB review |
-| `GET` | `/api/roadmap/generate` | Generate 90-day career roadmap |
-| `POST` | `/api/roadmap/chat` | Chat with AI career coach |
-
-### Security
-
-- **CSRF Protection** — All POST endpoints require `X-CSRFToken` header
-- **Rate Limiting** — Upload and analysis endpoints limited to 5 requests/minute
-- **Security Headers** — CSP, X-Frame-Options, X-XSS-Protection, Referrer-Policy
-- **File Validation** — PDF-only, 5MB max, secure filename generation
-- **Non-root Docker** — Container runs as unprivileged user
+### JSON APIs *(all `POST` endpoints require `X-CSRFToken`)*
+| Method | Endpoint | Rate Limit | Description |
+|:---|:---|:---|:---|
+| `POST` | `/api/upload` | `5/min` | Upload & validate PDF resume (`multipart/form-data`) |
+| `POST` | `/api/dashboard/start` | `5/min` | Start async resume analysis job |
+| `GET` | `/api/dashboard/status/<job_id>` | `60/min; 600/hr` | Poll analysis job state (`owner_token` redacted) |
+| `POST` | `/api/interview/start` | `5/min` | Generate role-tailored interview questions |
+| `POST` | `/api/interview/answer` | `30/min; 180/hr` | Submit & evaluate answer (`409` duplicate lock) |
+| `POST` | `/api/coding/generate` | `5/min` | Generate algorithmic coding problem |
+| `POST` | `/api/coding/submit` | `5/min` | Submit code (`Python`/`Java`/`C++`/`JavaScript`) for static review |
+| `POST` | `/api/roadmap/generate` | `5/min` | Generate & cache 90-day career roadmap |
+| `POST` | `/api/roadmap/chat` | `5/min` | Chat with context-aware AI Career Coach |
 
 ---
 
-## 🔮 Future Enhancements
+## Documentation & Academic Records
 
-- [ ] 🔐 User authentication and persistent profiles
-- [ ] 🎙️ Voice interview mode
-- [ ] 📹 Video interview simulation
-- [ ] 📄 Multiple resume format support (DOCX, TXT)
-- [ ] 📥 PDF report export and download
-- [ ] 📊 Analytics dashboard with interview history
-- [ ] 🏢 Company-specific interview modes (Google, Amazon, etc.)
-- [ ] 🏆 Leaderboard and progress tracking
-- [ ] 🌐 Multi-language interview support
-- [ ] ⚡ WebSocket-based real-time chat (replace polling)
-- [ ] 🗄️ Redis session backend for horizontal scaling
+- **Canonical SRS:** [docs/SRS.md](docs/SRS.md) — Full IEEE-style specification (`FR-001`–`FR-022`, `NFR-001`–`NFR-017`, 9 Mermaid diagrams, Requirement Traceability Matrix).
+- **MMMUT BCS-355 Practical No. 1:** [docs/practicals/Practical_01_System_Analysis_and_SRS.md](docs/practicals/Practical_01_System_Analysis_and_SRS.md) — Concise, viva-ready laboratory record.
+- **Preserved Project Materials:** [AceInterview AI Problem Statement.pdf](AceInterview%20AI%20Problem%20Statement.pdf) and [AceInterview AI Project Submission.pptx](AceInterview%20AI%20Project%20Submission.pptx).
 
 ---
 
-## 📄 License
+## Known Limitations & Future Enhancements
 
-This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
+**Current Limitations**
+- Dependent on external IBM Watsonx.ai availability and credentials; outages trigger non-scored fallback states.
+- IBM BOB performs advisory **static** code analysis only—candidate code is never compiled or executed against unit tests.
+- Single-worker Gunicorn (`--workers 1 --threads 8`) is required due to filesystem sessions (`Flask-Session`), in-memory rate limits (`Flask-Limiter`), and process-local locks/caches.
+- ATS, baseline readiness, interview scores, and roadmap readiness are LLM-generated formative estimates, not certified hiring evaluations.
+- No persistent user accounts or database; sessions expire after 24 hours of inactivity.
+- Render's edge proxy enforces its own HTTP timeout externally, and full manual screen-reader/axe-core audits remain pending.
 
----
-
-## 👤 Author
-
-**Aman Singh**
-
-- GitHub: [@Aman-Singh-07](https://github.com/Aman-Singh-07)
-- LinkedIn: [Aman Singh](https://www.linkedin.com/in/aman-singh-3a4a06327/)
-
----
-
-## 🙏 Acknowledgements
-
-- [IBM SkillsBuild](https://skillsbuild.org/) — Platform and learning resources
-- [IBM Watsonx.ai](https://www.ibm.com/products/watsonx-ai) — Foundation model inference
-- [Meta Llama 3.3](https://ai.meta.com/llama/) — Open-source LLM
-- [Flask](https://flask.palletsprojects.com/) — Python web framework
-- [Bootstrap](https://getbootstrap.com/) — Frontend UI framework
+**Future Enhancements**
+- Externalize sessions, rate limits, and job queues to Redis / Celery for horizontal scaling.
+- Optional user authentication and persistent assessment history.
+- Sandboxed code execution alongside static review.
+- Voice/video interview simulation and company-specific tracks.
 
 ---
 
-<p align="center">
-  <strong>Built with ❤️ for IBM SkillsBuild Internship</strong><br/>
-  <sub>If this project helped you, please ⭐ the repository!</sub>
-</p>
+## License, Author & Acknowledgements
+
+- **License:** [MIT License](LICENSE) — © 2026 Aman Singh.
+- **Author:** **Aman Singh** — [GitHub (@Aman-Singh-07)](https://github.com/Aman-Singh-07) · [LinkedIn](https://www.linkedin.com/in/aman-singh-3a4a06327/)
+- **Acknowledgements:** IBM SkillsBuild & AICTE Internship program, IBM Watsonx.ai, Meta Llama 3.3, Flask, and Bootstrap.

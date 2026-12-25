@@ -1,104 +1,810 @@
 # Software Requirements Specification (SRS)
-## Project Name: AceInterview AI
-**Document Version:** 1.0
-**Project Context:** IBM SkillsBuild AICTE Internship
+## Project Title: AceInterview AI — Multi-Agent Interview Preparation & Career Readiness Platform
+
+- **Document Status:** Canonical Verified Specification (Phase 2E Baseline)
+- **Academic Context:** B.Tech CSE Software Engineering Laboratory (BCS-355), Madan Mohan Malaviya University of Technology (MMMUT)
+- **Industry Engagement Context:** IBM SkillsBuild / AICTE Project
+- **Repository:** [https://github.com/Aman-Singh-07/AceInterview-AI](https://github.com/Aman-Singh-07/AceInterview-AI)
+- **Source Baseline Commit:** Phase 2D checkpoint `2257d1f` (branch `fix/security-privacy-hardening`)
 
 ---
 
-### 1. Executive Summary
-AceInterview AI is an enterprise-grade, AI-driven interview preparation platform designed to bridge the gap between academic learning and industry readiness. Leveraging the power of IBM Granite models via IBM Watsonx.ai, and integrated with IBM BOB for code review, this system provides a comprehensive, end-to-end simulated interview experience. By analyzing candidate resumes and simulating both technical and HR interview rounds, AceInterview AI delivers actionable feedback, identifies specific skill gaps, and generates personalized learning roadmaps, ultimately enhancing a candidate's employability.
+## 1. Introduction
 
-### 2. Problem Statement
-Job candidates, particularly fresh graduates and placement-seeking students, often struggle with the transition from theoretical knowledge to practical interview scenarios. Existing platforms either provide generic, static question banks or lack deep, contextual evaluation of both verbal responses and functional code. There is a critical need for an intelligent system that can tailor the interview experience to an individual's specific background (via their resume) and provide expert-level, real-time feedback on both logical reasoning and coding proficiency.
+### 1.1 Project Title
+**AceInterview AI** — AI-Powered Multi-Agent Interview Preparation & Career Readiness Platform.
 
-### 3. Objectives
-* **Automated Profiling:** Accurately parse and analyze PDF resumes to extract candidate skills, experience, and domain focus.
-* **Dynamic Simulation:** Generate highly personalized HR, technical, and coding interview questions based on the candidate's profile using IBM Granite.
-* **Intelligent Evaluation:** Assess candidate responses for accuracy, depth, and relevance.
-* **Advanced Code Review:** Utilize IBM BOB to evaluate submitted coding solutions, providing syntax debugging, optimization suggestions, and logical corrections.
-* **Actionable Feedback:** Synthesize interview performance to identify precise skill gaps and formulate a targeted, step-by-step learning roadmap.
+### 1.2 Purpose
+This Software Requirements Specification (SRS) defines the implemented functional requirements, non-functional requirements, external interfaces, system architecture, data model, system models, and requirement traceability for **AceInterview AI**. It serves both as the authoritative engineering specification aligned with the verified codebase and as the reference baseline for MMMUT Course **BCS-355 (Software Engineering)** Practical No. 1.
 
-### 4. Stakeholders
-* **Primary Users:** Students, freshers, and experienced professionals preparing for job interviews.
-* **Administrators/Mentors:** Academic staff or placement cells monitoring student readiness.
-* **Sponsors:** IBM SkillsBuild and AICTE (overseeing the project's educational and technical standards).
-* **Development Team:** Software architects, AI engineers, and UI/UX designers building the platform.
+### 1.3 Problem Statement
+Placement-seeking students and early-career software candidates commonly prepare across disconnected tools: static interview question banks that ignore their actual background, standalone ATS checkers with little follow-through, and coding platforms that verify syntax without evaluating code structure, complexity, or career skill gaps. Candidates lack a single guided workflow that links resume screening, adaptive HR/technical mock interviews, coding evaluation, and prioritized post-assessment remediation.
 
-### 5. Functional Requirements
-* **FR-1 Resume Processing:** The system shall accept standard PDF file uploads and extract text utilizing optical/text parsing libraries.
-* **FR-2 Skill Extraction:** The system shall utilize NLP/LLMs to map extracted text against industry-standard skill taxonomies.
-* **FR-3 Question Generation:** The system shall generate a minimum of 3 HR and 3 Technical questions specifically tailored to the extracted skills.
-* **FR-4 Coding Challenge Module:** The system shall present dynamic coding problems corresponding to the user's stated programming proficiencies.
-* **FR-5 Code Evaluation & Debugging:** The system shall send user-submitted code to IBM BOB, returning structured feedback encompassing bug identification, logic flaws, and optimization hints.
-* **FR-6 Performance Scoring:** The system shall evaluate text/verbal responses using IBM Granite, assigning a proficiency score and qualitative feedback.
-* **FR-7 Roadmap Generation:** Post-interview, the system shall aggregate performance data to generate a prioritized, module-based learning roadmap.
+### 1.4 Project Objectives
+1. Parse candidate PDF resumes locally and extract structured technical skills, strengths, missing skills, and AI-estimated baseline metrics (`ats_score`, `interview_score`).
+2. Conduct personalized HR, Technical, or Mixed mock interviews grounded in the candidate's target role and detected/missing skills, returning per-answer evaluation scores and stronger sample answers.
+3. Generate self-contained algorithmic coding challenges with a configurable language selector (`Python`, `Java`, `C++`, `JavaScript`) and timed workspace, evaluated via IBM BOB advisory static code review across five bounded scoring axes.
+4. Compute deterministic stage averages alongside AI-estimated career readiness, invalidate stale roadmaps when upstream scores change, and generate a 30/60/90-day career roadmap with a contextual AI Career Coach.
+5. Present a printable, CSP-compliant Candidate Evaluation Report that explicitly distinguishes completed scores, fallback results, unattempted stages, and AI-estimated vs. deterministic metrics.
 
-### 6. Non-Functional Requirements
-* **NFR-1 Scalability:** The backend (Python Flask) must handle concurrent API requests to IBM Watsonx asynchronously to prevent bottlenecking.
-* **NFR-2 Latency:** AI question generation and evaluation responses should return within 3-5 seconds to maintain conversational flow.
-* **NFR-3 Security:** Uploaded resumes (PDFs) must be temporarily stored in memory or immediately purged from the server after parsing to ensure data privacy.
-* **NFR-4 Usability:** The user interface (Bootstrap) must be fully responsive, ensuring accessibility across desktop and mobile devices.
-* **NFR-5 Accuracy:** RAG implementations using FAISS must maintain a high retrieval accuracy to ensure LLM context is strictly limited to accepted coding standards and interview best practices.
+### 1.5 Scope
+**In Scope (Implemented):**
+- Multi-stage Flask web application (`/` -> `/upload` -> `/dashboard` -> `/interview` -> `/coding` -> `/coding/result` -> `/roadmap` -> `/report`).
+- PDF upload security validation (`validate_file`, canonical path containment, temporary file deletion post-analysis).
+- Local text extraction (`pdfplumber` via `utils/pdf_parser.py`).
+- Prompt-engineered LLM orchestration through `ibm_watsonx_ai` (`ModelInference.chat`) with 7-stage JSON repair (`utils/json_cleaner.py`), bounded retries (`tenacity`), thread-pool timeouts, and typed fallback schemas.
+- Server-side filesystem session persistence (`Flask-Session`), CSRF protection (`Flask-WTF`), rate limiting (`Flask-Limiter`), and browser security headers.
+- WCAG 2.2 AA-oriented dark UI design system (`#0F172A`, `#1E293B`, `#0F62FE`/`#78A9FF`), workflow stepper, and print-friendly evaluation report.
 
-### 7. Assumptions
-* Users will upload resumes in standard, text-readable PDF formats (not scanned images).
-* IBM Watsonx.ai and IBM BOB API endpoints will remain stable and accessible throughout the development and deployment lifecycle.
-* Users possess a stable internet connection capable of handling continuous asynchronous requests.
+**Out of Scope (Not Implemented):**
+- LangChain orchestration, FAISS vector databases, or Retrieval-Augmented Generation (RAG).
+- Arbitrary user code compilation or sandboxed program execution (coding assessment is advisory LLM static analysis only).
+- User registration, password authentication, OAuth login, relational/NoSQL databases, Redis session stores, voice/video interviews, or payment processing.
 
-### 8. Constraints
-* **Model Lock-in:** The system is constrained to utilizing IBM Granite models and IBM BOB, preventing the substitution of third-party LLMs for core logic.
-* **Timeline:** The project must be developed, tested, and documented within the strict timeframe of the AICTE internship schedule.
-* **Compute Limits:** Reliance on free-tier or educational-tier IBM cloud resources may impose rate limits on API calls.
+### 1.6 Intended Audience
+- Course faculty and evaluators for **BCS-355 (Software Engineering)** at **MMMUT**.
+- Student developers and maintainers working on AceInterview AI.
+- Academic reviewers assessing requirement traceability, security controls, and software quality.
 
-### 9. User Personas
-* **Rahul (The Fresher):** Final-year B.Tech student needing to translate academic projects into strong interview answers. Lacks confidence in HR rounds.
-* **Priya (The Coder):** Preparing for product-based company technical rounds. Needs rigorous algorithmic challenges and specific, line-by-line code review to optimize her logic.
-* **Arjun (The Career Transitioner):** Experienced QA engineer moving to a full-stack role. Needs the AI to recognize his existing experience while aggressively testing his newly acquired development skills.
+### 1.7 Definitions and Abbreviations
+| Term / Acronym | Definition |
+|---|---|
+| **ATS** | Applicant Tracking System compatibility estimate generated by AI resume analysis |
+| **CSP** | Content Security Policy HTTP response header enforcing script/resource origins |
+| **CSRF** | Cross-Site Request Forgery token protection (`Flask-WTF`) |
+| **DFD** | Data Flow Diagram |
+| **IBM BOB** | Prompt-engineered static code review persona built atop `granite_client.generate_ai_response` |
+| **LLM** | Large Language Model accessed via IBM Watsonx.ai (`ModelInference`) |
+| **RTM** | Requirement Traceability Matrix |
+| **SRS** | Software Requirements Specification |
+| **STAR** | Situation, Task, Action, Result behavioral interview answering method |
 
-### 10. User Stories
-* *As a user, I want to upload my PDF resume so that the system understands my current skill set without manual entry.*
-* *As a user, I want to receive tailored coding questions so that I can practice problems relevant to the jobs I am applying for.*
-* *As a user, I want my submitted code reviewed by IBM BOB so that I can learn industry-standard debugging and optimization techniques.*
-* *As a user, I want a post-interview learning roadmap so that I know exactly which topics to study before my real interview.*
+---
 
-### 11. Use Cases
-* **UC-01: Initialization:** User uploads a resume; system parses it and displays a recognized skill profile.
-* **UC-02: HR Interview:** System asks behavioral questions; user types responses; system scores the STAR (Situation, Task, Action, Result) format alignment.
-* **UC-03: Technical Interview:** System generates a coding problem; user inputs code; system queries IBM BOB; system displays debugged code and optimization tips.
-* **UC-04: Debrief:** User completes the session; system aggregates FAISS retrieved data and LLM evaluations to render a final dashboard and roadmap.
+## 2. Overall Description
 
-### 12. Module Breakdown
-* **Module 1: User Interface (UI):** Built with HTML/CSS and Bootstrap for responsive design.
-* **Module 2: Application Server:** Python Flask routing, state management, and API bridging.
-* **Module 3: Document Processing:** PDF ingestion and text normalization engine.
-* **Module 4: Orchestration Engine:** LangChain managing prompt templates, LLM chains, and context passing.
-* **Module 5: Knowledge Retrieval (RAG):** FAISS vector database storing coding standards, interview patterns, and HR rubrics.
-* **Module 6: Evaluation & Feedback:** Integration layers specifically for IBM Watsonx.ai (Granite) and IBM BOB.
+### 2.1 Product Perspective
+AceInterview AI is a standalone, modular Python Flask web application backed by server-side filesystem storage (`uploads/`, `flask_session/`) and external generative AI inference hosted on **IBM Watsonx.ai**. There is no external database server; all per-candidate pipeline state is scoped to signed server-side sessions and temporary UUIDv4 job status files.
 
-### 13. High-Level Architecture
-1.  **Client Tier:** Web browser rendering Bootstrap UI.
-2.  **Application Tier:** Python Flask server exposing RESTful APIs.
-3.  **Orchestration Tier:** LangChain routing requests to either the RAG subsystem or directly to the LLMs.
-4.  **Data/Retrieval Tier:** FAISS vector store providing semantic context.
-5.  **Cognitive Tier:** IBM Watsonx.ai (hosting Granite models for NLP/generation) and IBM BOB (for code-specific evaluation).
+### 2.2 Product Functions
+1. **Landing & Pipeline Navigation:** Introduces the 5-stage readiness workflow and provides stage navigation with prerequisite locking.
+2. **Resume Upload & Async ATS Analysis:** Validates PDF uploads, extracts text locally, runs background Watsonx analysis via `JobManager`, and renders ATS/skill gap cards.
+3. **Adaptive Mock Interview:** Generates 1–10 UI-selectable (1–20 API-supported) HR, Technical, or Mixed questions and evaluates each response on a 0–10 scale.
+4. **Timed Coding Workspace & IBM BOB Review:** Generates algorithmic problems, provides a 20-minute default countdown editor with language selection, and performs 5-axis static code scoring (0–100).
+5. **90-Day Career Roadmap & Career Coach:** Synthesizes verified scores and skill gaps into 30/60/90-day milestones and supports context-aware chat Q&A.
+6. **Printable Evaluation Report:** Summarizes ATS, Interview, Coding, Deterministic Stage Average, and AI-Estimated Readiness for client-side Print / Save-as-PDF.
 
-### 14. Technology Justification
-* **IBM Granite & Watsonx.ai:** Provides enterprise-grade, secure, and highly capable generative AI models tailored for business and technical logic.
-* **IBM BOB:** Specifically optimized for code analysis, offering superior contextual debugging compared to generic text LLMs.
-* **Python Flask:** Lightweight, unopinionated micro-framework ideal for rapidly building AI middleware and APIs without unnecessary overhead.
-* **Bootstrap:** Ensures a clean, professional, and accessible user interface with minimal front-end development time.
-* **LangChain & FAISS:** Essential for orchestrating complex AI workflows and grounding the LLM's responses in factual, retrieved context (RAG) to prevent hallucination.
+### 2.3 User Characteristics
+- **Primary End Users (Candidates):** Undergraduate engineering students, fresh graduates, and software job seekers possessing a text-readable PDF resume and basic browser/coding literacy. No account creation is required.
+- **Secondary Observers (Academic Evaluators / Mentors):** Reviewers verifying workflow outputs, rubric alignment, and printed candidate reports in a local or hosted browser.
 
-### 15. Risks
-* **Risk:** Hallucinations by the LLM providing incorrect technical feedback.
-    * *Mitigation:* Strict prompt engineering, temperature control, and grounding responses heavily via the FAISS vector database.
-* **Risk:** IBM API rate limiting causing application timeouts.
-    * *Mitigation:* Implement exponential backoff, retry logic, and caching of common responses.
-* **Risk:** Poor resume parsing leading to irrelevant question generation.
-    * *Mitigation:* Implement a fallback UI allowing the user to manually edit or confirm extracted skills before the interview starts.
+### 2.4 Operating Environment
+- **Server Runtime:** Python 3.13 (`python:3.13-slim` in `Dockerfile`), Flask 3.1.3, Gunicorn 26.0.0 (`--workers 1 --worker-class gthread --threads 8 --timeout 180 --graceful-timeout 30 --keep-alive 5`, binding `${PORT:-5000}`).
+- **OS / Hosting:** Cross-platform Linux/WSL/Windows locally; containerized Linux (`Docker` with `.dockerignore` and `/health` probe, `Procfile` for cloud PaaS such as Render).
+- **Client Environment:** Modern desktop/mobile web browsers supporting HTML5, CSS3, ES6 Fetch API, JavaScript, and print-to-PDF (`window.print()`).
+- **External Cloud Dependency:** IBM Watsonx.ai Chat Completions API (`https://us-south.ml.cloud.ibm.com` default).
 
-### 16. Future Scope
-* Integration of WebRTC for live audio/video interview analysis (sentiment and tone).
-* Implementation of user accounts and PostgreSQL database to track progress over multiple sessions.
-* Creation of a mock-interviewer voice using Text-to-Speech (TTS) models.
-* Peer-to-peer interview mode facilitated by the AI.
+### 2.5 Design and Implementation Constraints
+1. **External LLM Inference:** Core intelligence depends on valid `WATSONX_API_KEY`, `WATSONX_PROJECT_ID`, and an allowlisted `GRANITE_MODEL_ID` in `Config.VALID_MODELS`.
+2. **Single-Worker Filesystem State:** `Dockerfile` and `Procfile` bind Gunicorn with `--workers 1` because rate limiting (`Flask-Limiter` in-memory storage), `JobManager` threading locks, `_submission_locks`, and `Flask-Session` filesystem state reside on a single host filesystem/process.
+3. **No Server-Side Code Execution:** Arbitrary candidate code is never compiled or executed for security and sandbox isolation; IBM BOB performs static LLM inspection only.
+4. **Strict Security Headers:** `script-src 'self' https://cdn.jsdelivr.net` prohibits inline JavaScript handlers (`onclick=`) and unsafe DOM HTML sinks (`.innerHTML`).
+
+### 2.6 Assumptions and Dependencies
+- Candidate resumes are text-readable PDFs containing at least 50 extracted characters (`agents/resume/resume_agent.py`); image-only scanned PDFs without OCR text are rejected cleanly.
+- Outbound HTTPS connectivity from the server to IBM Watsonx.ai is available in live operation; unit/integration tests isolate all external inference using mocks.
+- Client browsers keep cookies enabled for Flask session continuity and CSRF validation.
+
+### 2.7 System Boundaries
+- **Inside System Boundary:** Browser UI, Flask Blueprints, `services/resume_service.py`, `agents/*`, `prompts/*`, `schemas/*`, `utils/*`, temporary resume/job files, and filesystem sessions.
+- **Outside System Boundary:** Candidate device & PDF creation tools, browser native PDF print driver, CDN assets (`cdn.jsdelivr.net`, `fonts.googleapis.com`), and IBM Watsonx.ai inference endpoints.
+
+---
+
+## 3. Requirement Analysis
+
+### 3.1 Stakeholder Identification
+| Stakeholder | Role / Interest |
+|---|---|
+| **Job Candidates / Students** | Upload resume, practice role-specific interviews/coding, receive actionable skill-gap roadmap and report |
+| **MMMUT Faculty / Evaluators (BCS-355)** | Assess requirement engineering rigor, architectural alignment, testing evidence, and practical documentation |
+| **Project Developer / Maintainer** | Ensure modularity, concurrency safety, security hardening, accessibility, and clean CI/test repeatability |
+| **IBM SkillsBuild / Platform Provider** | Reference AI integration built on IBM Watsonx.ai Foundation Models (`ibm_watsonx_ai`) |
+
+### 3.2 User Needs
+1. Immediate feedback grounded in the user's actual PDF resume rather than generic static prompts.
+2. Safe error recovery (preserving typed interview answers or code if a transient AI error occurs).
+3. Honest distinction between official assessed scores, AI baseline estimates, unattempted stages, and fallback defaults.
+4. Accessible dark UI usable across mobile (`320px`–`375px`) and desktop (`1024px`–`1440px`) viewports without horizontal scrolling.
+
+### 3.3 Existing Problem Analysis
+Audit of legacy documentation (`docs/SRS.md` v1.0, `docs/Requirements/10_Comprehensive_SRS.md`) alongside baseline source inspection uncovered:
+- Legacy specifications inaccurately documented **LangChain**, **FAISS RAG**, and **pure in-memory PDF parsing** that were never present in the implementation.
+- Unvalidated fallback defaults previously masked unattempted stages with synthetic scores (`0` or `50`/`55`), allowed stale coding/roadmap scores to persist across retakes, lacked atomic job writes and ownership checks, and suffered WCAG contrast failures (`#0F62FE` on `#1E293B` at 2.92:1).
+
+### 3.4 Proposed System
+The verified AceInterview AI architecture replaces fragmented prep tools and inaccurate documentation with a **6-stage session-coordinated Flask pipeline** (`Upload -> Analysis -> Interview -> Coding -> Roadmap -> Report`) featuring:
+- Multi-layered upload/path/job ownership security (`utils/file_validator.py`, `utils/job_manager.py`, `utils/session_manager.py`).
+- Thread-safe bounded Watsonx client (`agents/clients/granite_client.py`) with 7-stage JSON repair (`utils/json_cleaner.py`) and explicit quality flags (`is_fallback`, `is_partial`, `score_is_fallback`).
+- Downstream roadmap cache invalidation (`invalidate_downstream_roadmap`) and an accessible Bootstrap 5.3 dark design system.
+
+### 3.5 Business and Academic Objectives
+- **Academic (MMMUT BCS-355):** Demonstrate complete Software Engineering lifecycle artifacts—system analysis, structured SRS modeling, architectural traceability, automated regression verification, and laboratory practical record (`Practical_01_System_Analysis_and_SRS.md`).
+- **Practical Utility:** Provide an open-source, container-ready AI interview readiness prototype deployable locally or via Docker/Render.
+
+### 3.6 Software and Hardware Requirements
+**Development / Server Software Requirements:**
+- Operating System: Windows 10/11 (with WSL2/Linux), macOS, or Linux
+- Python: 3.13 (`Flask==3.1.3`, `Flask-Session==0.8.0`, `Flask-WTF==1.2.1`, `Flask-Limiter==3.8.0`, `ibm_watsonx_ai==1.5.14`, `pdfplumber==0.11.10`, `tenacity==9.1.4`, `pydantic==2.13.4`, `gunicorn==26.0.0`, `pytest==8.0.2`)
+- Node.js (optional local JS verification; verified with v22.19.0) & Git
+
+**Client Hardware / Browser Requirements:**
+- Any desktop, laptop, tablet, or smartphone (`>= 320px` viewport width) with a modern HTML5/CSS3/ES6 browser and internet access (or local host connectivity).
+
+**Server Hardware Requirements (Minimum Recommended for Prototype):**
+- Dual-core CPU, 1–2 GB RAM, ~500 MB free disk space for Python runtime, temporary PDF uploads (<= 5 MB each), job metadata, and filesystem sessions.
+
+### 3.7 Feasibility Analysis
+- **Technical Feasibility:** Verified directly—all 5 Flask blueprints, PDF extraction, bounded Watsonx client pooling, atomic `JobManager`, frontend workflows, and 104 automated tests execute cleanly in Python 3.13.
+- **Operational Feasibility:** Candidates require zero account registration; setup uses standard `.env` configuration and a single WSGI process (`app:create_app()`). Temporary resumes are deleted immediately after background analysis completes, and stale jobs auto-expire.
+- **Economic Feasibility:** Open-source core stack (Flask, Bootstrap, pdfplumber, Pytest) with usage-bounded external inference (`max_tokens: 2000`, rate-limited endpoints at 5/min on heavy LLM triggers, and roadmap revision caching to minimize duplicate Watsonx API consumption).
+
+---
+
+## 4. Functional Requirements
+
+> Priority Legend: **P0** (Critical Core/Security), **P1** (High Pipeline Value), **P2** (Enhancement/Polish).
+
+### FR-001 — Landing Page and Global Navigation
+- **Description:** The system shall render an accessible landing page (`/`) presenting the implemented 5-stage readiness workflow, accurate feature descriptions, and a persistent navigation bar across primary application pages.
+- **Priority:** P1
+- **Preconditions:** None.
+- **Expected Outcome:** Candidate views hero CTA, workflow overview, and active/locked stage links matching current session state.
+- **Acceptance Criteria:** `GET /` returns HTTP `200`, contains `data-bs-theme="dark"`, skip link `#main-content`, and disables Dashboard navigation when no resume exists in session.
+- **Implementation Status:** Implemented & Verified.
+- **References:** `app.py` (`index`, `utility_processor`), `templates/index.html`, `templates/base.html`, `templates/components/{navbar,hero,features,workflow,techstack,footer}.html`; `tests/test_phase2d_ui_accessibility.py`.
+
+### FR-002 — Resume Upload and PDF Security Validation
+- **Description:** The system shall accept resume uploads via `POST /api/upload`, enforce a `5 MB` file limit (`MAX_FILE_SIZE`), validate `.pdf` extension, verify non-empty content, confirm the `%PDF-` header signature, verify parseable PDF page structure with `pdfplumber`, normalize target role (`<= 100` chars), generate a safe `resume_<name>_<hex8>.pdf` filename, and reject path traversal or symlink escapes.
+- **Priority:** P0
+- **Preconditions:** Valid CSRF token on `POST /api/upload`; rate limit `5 per minute`.
+- **Expected Outcome:** Valid PDFs are stored under `<UPLOAD_FOLDER>/resumes/` and bound to the active session; invalid files return HTTP `400` JSON errors.
+- **Acceptance Criteria:** Non-PDF extensions, spoofed `.pdf` headers, corrupted PDFs, `0`-byte files, and files `> 5 MB` return `400`; valid synthetic PDFs return `200` with generated filename.
+- **Implementation Status:** Implemented & Verified.
+- **References:** `routes/upload_routes.py` (`handle_upload`), `utils/file_validator.py` (`validate_file`, `resolve_safe_resume_path`, `generate_secure_filename`); `tests/test_routes_upload.py`, `tests/test_security_hardening.py`.
+
+### FR-003 — Local Resume Text Extraction
+- **Description:** The system shall extract and normalize readable text locally from uploaded PDF resumes using `pdfplumber` and reject empty or image-only PDFs containing fewer than `50` stripped characters.
+- **Priority:** P0
+- **Preconditions:** Validated canonical resume file path verified inside `<UPLOAD_FOLDER>/resumes/`.
+- **Expected Outcome:** Clean newline-joined text passed to AI prompt construction, or descriptive error message returned without invoking Watsonx.
+- **Acceptance Criteria:** `extract_text_from_pdf()` extracts text from multi/single-page PDFs cleanly; image-only/short text triggers readable rejection error.
+- **Implementation Status:** Implemented & Verified.
+- **References:** `utils/pdf_parser.py` (`extract_text_from_pdf`), `agents/resume/resume_agent.py` (`analyze_resume`); `tests/test_security_hardening.py`, Chrome CDP E2E run.
+
+### FR-004 — AI Resume ATS and Skill-Gap Analysis
+- **Description:** The system shall analyze extracted resume text against the candidate's target role via `resume_agent.analyze_resume()` (with SHA-256 `(file_hash, job_role)` `TTLCache(maxsize=100, ttl=86400)`), parse the JSON response through `parse_granite_json_with_meta()`, and extract `ats_score` (0–100), `interview_score` baseline, `technical_skills`, `missing_skills`, `strengths`, `improvements`, `recommended_topics`, `suggestions`, and `candidate_summary`.
+- **Priority:** P0
+- **Preconditions:** Valid extracted text (`>= 50` chars) and Watsonx configuration (or mock in tests).
+- **Expected Outcome:** Normalized structured resume analysis dictionary with explicit `quality` (`valid` / `partial` / `fallback`) and `score_is_fallback` metadata.
+- **Acceptance Criteria:** Valid/partial JSON responses populate all expected keys; repeated identical file+role hits in-memory TTL cache without redundant inference.
+- **Implementation Status:** Implemented & Verified.
+- **References:** `agents/resume/resume_agent.py`, `agents/resume/resume_formatter.py`, `prompts/prompt_templates.py`; `tests/test_routes_upload.py`, `tests/test_assessment_integrity.py`, `tests/test_security_hardening.py`.
+
+### FR-005 — AI-Generated Recommendations and Dashboard Visualization
+- **Description:** The system shall render the resume analysis dashboard (`/dashboard`) displaying candidate summary, circular score gauges for ATS Compatibility and Resume-Predicted Interview Baseline (distinguished from real mock interview scores), detected/missing skill badges, strengths, improvement areas, recommended study topics, and actionable suggestions.
+- **Priority:** P1
+- **Preconditions:** Active session owns the analyzed resume (`owns_resume_file` or `is_resume_already_analyzed`).
+- **Expected Outcome:** Accurate dashboard rendering showing scores, warning/info banners for fallback/partial results, and direct links to Mock Interview and Coding Challenge.
+- **Acceptance Criteria:** Completed non-fallback analyses render scores and skill badges; fallback analyses display N/A + re-upload warning without fabricating official ATS scores.
+- **Implementation Status:** Implemented & Verified.
+- **References:** `routes/upload_routes.py` (`render_dashboard`), `templates/dashboard.html`, `static/js/dashboard.js`, `utils/score_calculator.py`; `tests/test_assessment_integrity.py`, `tests/test_phase2d_ui_accessibility.py`.
+
+### FR-006 — Asynchronous Resume Processing and Progress Polling
+- **Description:** The system shall start background resume analysis via `POST /api/dashboard/start`, persist atomic UUIDv4 job states (`queued` -> `running` -> `completed` / `failed`) via `JobManager`, deduplicate in-flight jobs for the same `(filename, role)`, strip `owner_token` before returning status on `GET /api/dashboard/status/<job_id>`, enforce a `300s` job timeout (`3600s` stale cleanup), and poll with bounded client retries (`MAX_POLLS`).
+- **Priority:** P0
+- **Preconditions:** Session owns uploaded file; valid CSRF on `/api/dashboard/start`.
+- **Expected Outcome:** Non-blocking dashboard progress polling (`60/min; 600/hr`) with automatic completion reload and cleanup of the temporary uploaded PDF in `services/resume_service.py`.
+- **Acceptance Criteria:** Concurrent job reads/writes cause zero JSON corruption; 55+ consecutive status polls succeed with HTTP `200`; `owner_token` is omitted from public JSON responses; temporary PDF is removed after completion/failure.
+- **Implementation Status:** Implemented & Verified.
+- **References:** `routes/upload_routes.py`, `services/resume_service.py`, `utils/job_manager.py`, `static/js/dashboard.js`; `tests/test_job_manager.py`, `tests/test_phase2c_reliability.py`, `tests/test_security_hardening.py`.
+
+### FR-007 — Mock Interview Configuration and Question Generation
+- **Description:** The system shall allow candidates to configure `role` (pre-filled from session, `<= 100` chars), `type` (`HR`, `Technical`, or `Mixed`), `difficulty` (`Easy`, `Medium`, or `Hard`), and `num_questions` (`1–10` in UI, `1–20` validated on `POST /api/interview/start`), and generate tailored questions using session skills and gaps.
+- **Priority:** P0
+- **Preconditions:** Valid CSRF token; rate limit `5 per minute` on `/api/interview/start`.
+- **Expected Outcome:** Exactly `num_questions` structured questions initialized in session (`interview_status = 'in_progress'`, `current_q_index = 0`), with prior interview score cleared and downstream roadmap invalidated.
+- **Acceptance Criteria:** Invalid enums/counts return `400`; AI generation normalizes/pads/truncates question list to match requested count; generation failure marks `failed` (`503`) without advancing state.
+- **Implementation Status:** Implemented & Verified.
+- **References:** `routes/interview_routes.py` (`render_interview_page`, `start_interview`), `agents/interview/interview_agent.py`, `prompts/interview_prompt.py`, `templates/interview.html`; `tests/test_routes_interview.py`, `tests/test_phase2c_reliability.py`.
+
+### FR-008 — Interview Answer Submission, Concurrency Locking, and Evaluation
+- **Description:** The system shall accept candidate answers (`<= 10,000` chars) via `POST /api/interview/answer`, acquire a non-blocking per-session submission lock (`try_session_submission_lock('interview_answer')`), reject duplicate/out-of-order `question_index` or concurrent double submissions with HTTP `409`, evaluate answers on a bounded `0.0–10.0` scale, preserve `in_progress` state on transient `503` failures, and average non-fallback evaluations (`0–100%`) upon completion.
+- **Priority:** P0
+- **Preconditions:** Active `interview_questions` in session and `current_q_index < len(questions)`.
+- **Expected Outcome:** Sequential question progression returning structured feedback, or HTTP `409`/`503` preserving unsent/failed answer state.
+- **Acceptance Criteria:** Concurrent duplicate submissions return `409`; answers `< 5` chars receive deterministic `0` score without fabricating high scores; full fallback answers yield `interview_status = 'fallback'` with `interview_score = None`.
+- **Implementation Status:** Implemented & Verified.
+- **References:** `routes/interview_routes.py` (`submit_answer`), `agents/interview/interview_evaluator.py`, `utils/session_manager.py` (`finalize_interview_score`); `tests/test_routes_interview.py`, `tests/test_phase2c_reliability.py`, `tests/test_assessment_integrity.py`.
+
+### FR-009 — Interview Feedback Display and Explicit Completion Transition
+- **Description:** The system shall render AI evaluation feedback (score badge/fallback indicator, strengths, weaknesses, sample stronger answer, interview tip), update the progress bar safely up to `totalQuestions` (`100%` on completion), retain typed answers in the input box upon failure, and display an explicit completion summary with **Proceed to Coding Challenge** and **View Career Roadmap** controls instead of auto-redirecting.
+- **Priority:** P1
+- **Preconditions:** Active interview chat UI in `templates/interview.html`.
+- **Expected Outcome:** Candidate can review all feedback and sample answers before manually navigating onward.
+- **Acceptance Criteria:** Completion card `#interview-completion-card` and `#proceed-to-coding-btn` render without redirect timer; progress counter never exceeds `totalQuestions`.
+- **Implementation Status:** Implemented & Verified.
+- **References:** `static/js/interview.js`, `templates/interview.html`, `static/css/interview.css`; `tests/test_phase2c_reliability.py`, `tests/test_phase2d_ui_accessibility.py`, Chrome CDP E2E run.
+
+### FR-010 — Coding Challenge Problem Generation
+- **Description:** The system shall generate a self-contained algorithmic/data-structures coding problem aligned with target role, session skills, and selected difficulty (`Easy`, `Medium`, `Hard`) via `POST /api/coding/generate`, validate non-empty `title`, `problem`, `difficulty`, positive `expected_time`, `examples`, `constraints`, and `hints`, and initialize coding session state as `in_progress`.
+- **Priority:** P0
+- **Preconditions:** Valid CSRF token; rate limit `5 per minute`.
+- **Expected Outcome:** Structured algorithmic coding challenge displayed in split problem/editor workspace; malformed fields repaired or replaced with safe structured defaults (`is_partial`).
+- **Acceptance Criteria:** Infrastructure/non-algorithmic drift constrained via prompt rules; `difficulty` validated against `{Easy, Medium, Hard}`; failure returns `503` and marks `coding_status = 'failed'`.
+- **Implementation Status:** Implemented & Verified.
+- **References:** `routes/coding_routes.py` (`api_generate_coding`), `agents/coding/coding_agent.py`, `prompts/coding_prompt.py`; `tests/test_routes_coding.py`, `tests/test_phase2c_reliability.py`.
+
+### FR-011 — Programming Language Selection and Propagation
+- **Description:** The system shall allow selecting a programming language (`Python`, `Java`, `C++`, `JavaScript`) in `#language-select`, validate the submitted `language` parameter (`python`, `java`, `cpp`, `javascript`, case-insensitive) on `POST /api/coding/submit`, safely substitute code containing curly braces into `BOB_REVIEW_USER_PROMPT` via `string.Template`, and persist the chosen language label in `session['last_language']` and `/coding/result`.
+- **Priority:** P1
+- **Preconditions:** Active coding workspace or valid `POST /api/coding/submit` request.
+- **Expected Outcome:** Selected language reaches IBM BOB prompt verbatim without brace corruption (`{`/`}` preserved) and displays on the results page.
+- **Acceptance Criteria:** All 4 supported languages accepted (`200`), unsupported languages rejected with HTTP `400`, braces preserved in prompt text, and `/coding/result` renders the submitted language badge.
+- **Implementation Status:** Implemented & Verified.
+- **References:** `templates/coding.html`, `static/js/coding.js`, `routes/coding_routes.py`, `prompts/coding_prompt.py`, `agents/coding/code_review.py`; `tests/test_phase2c_reliability.py`, Chrome CDP E2E run.
+
+### FR-012 — Coding Timer, Submission Locking, and Button Recovery
+- **Description:** The system shall run a client-side countdown timer initialized from parsed `expected_time` (default `20` mins), support `Tab` indentation in `#code-editor`, auto-submit non-empty code upon expiration (`00:00`), prevent concurrent duplicate code reviews via `try_session_submission_lock('coding_submit')` (`409`) and identical completed-code re-submissions (`409`), enforce `10,000`-character submission limits, and restore button state (`Submit to IBM BOB`) on errors.
+- **Priority:** P1
+- **Preconditions:** Coding problem generated and workspace active.
+- **Expected Outcome:** Timer cleans up on `beforeunload`; blank timer expiry notifies user without firing an empty submission; transient submission failures restore interactive editing and retry controls.
+- **Acceptance Criteria:** Identical duplicate code returns `409`; concurrent review returns `409`; empty/oversized code returns `400`; `coding.js` contains explicit failure recovery (`submitBtn.disabled = false`).
+- **Implementation Status:** Implemented (Timer expiry verified via code/unit inspection; manual submit, duplicate lock, and recovery verified via tests + Chrome).
+- **References:** `static/js/coding.js`, `routes/coding_routes.py` (`api_submit_code`); `tests/test_phase2c_reliability.py`.
+
+### FR-013 — AI-Assisted Static Code Assessment (IBM BOB Persona)
+- **Description:** The system shall submit candidate code to IBM BOB (`agents/coding/code_review.py` -> `bob_client.call_ibm_bob`), label the assessment explicitly in both `/coding` and `/coding/result` as **Advisory Static Analysis** without compilation or code execution, and display syntax feedback, logic feedback, readability feedback, Big-O time/space complexity, bugs, improvements, and explanation.
+- **Priority:** P0
+- **Preconditions:** Non-empty validated code submission (`<= 10,000` chars).
+- **Expected Outcome:** Redirect to `/coding/result` rendering structured 5-axis score bars, static analysis feedback, complexity, and a Retry Coding Challenge control.
+- **Acceptance Criteria:** `/coding` and `/coding/result` both render explicit Advisory Static Analysis notices; `/coding/result` displays syntax/readability feedback and 5 `role="progressbar"` elements.
+- **Implementation Status:** Implemented & Verified.
+- **References:** `agents/coding/code_review.py`, `agents/clients/bob_client.py`, `templates/coding_result.html`; `tests/test_routes_coding.py`, `tests/test_phase2d_ui_accessibility.py`.
+
+### FR-014 — Assessment Score Calculation and Integrity
+- **Description:** The system shall enforce exact bounded axis maximums for coding scores (`logic_score` `0–40`, `syntax_score` `0–20`, `readability_score` `0–15`, `complexity_score` `0–15`, `edge_cases_score` `0–10`, summing deterministically to `0–100`), clamp interview scores (`0–10` per question averaged to `0–100%`), compute `deterministic_aggregate_score` strictly across completed non-fallback numeric stage scores (`ats_score`, `interview_score`, `coding_score`), and preserve legitimate `0` scores across all modules.
+- **Priority:** P0
+- **Preconditions:** Completed non-fallback stage evaluations.
+- **Expected Outcome:** Identical stage scores and deterministic averages across Coding Result, Roadmap, Career Coach context, and Report; partial/missing-score AI outputs cannot produce official scores.
+- **Acceptance Criteria:** Axis scores exceeding bounds or missing score keys set `score_is_fallback = True` and exclude official score storage; `0` scores remain `0` (not `None` or N/A).
+- **Implementation Status:** Implemented & Verified.
+- **References:** `agents/coding/code_review.py` (`SCORE_BOUNDS`), `agents/interview/interview_evaluator.py`, `utils/session_manager.py` (`_safe_int`, `get_assessment_summary`), `utils/score_calculator.py`; `tests/test_assessment_integrity.py`, `tests/test_phase2c_reliability.py`, `tests/test_session_manager.py`.
+
+### FR-015 — Personalized 90-Day Career Roadmap Generation and Caching
+- **Description:** The system shall generate a structured 30/60/90-day career roadmap (`overall_readiness` 0–100 AI estimate, `summary`, `priority_skills`, `day_30_plan`, `day_60_plan`, `day_90_plan`, `projects`, `certifications`, `resources`, `motivation`) via CSRF-protected `POST /api/roadmap/generate` (`5 per minute`), cache valid non-stale roadmaps under `(target_role|ats_score|interview_score|coding_score)`, and display both AI-Estimated Readiness and Deterministic Stage Average on `/roadmap`.
+- **Priority:** P1
+- **Preconditions:** Valid CSRF token on `POST /api/roadmap/generate`.
+- **Expected Outcome:** Initial POST generates and caches roadmap (`cached: true` on subsequent unchanged hits); upstream score changes clear/invalidate stale roadmaps automatically.
+- **Acceptance Criteria:** `GET /api/roadmap/generate` returns HTTP `405`; POST without CSRF returns `400`; upstream retake marks `roadmap_stale = True` and clears stale `overall_readiness`.
+- **Implementation Status:** Implemented & Verified.
+- **References:** `routes/roadmap_routes.py`, `agents/roadmap/roadmap_agent.py`, `prompts/roadmap_prompt.py`, `templates/roadmap.html`, `static/js/roadmap.js`; `tests/test_routes_roadmap.py`, `tests/test_phase2c_reliability.py`, `tests/test_assessment_integrity.py`.
+
+### FR-016 — Context-Aware AI Career Coach
+- **Description:** The system shall provide an interactive Career Coach chat interface on `/roadmap` backed by `POST /api/roadmap/chat` (`5 per minute`), validating non-empty messages (`<= 2000` chars) and injecting the candidate's current `target_role` and verified/invalidated `overall_readiness` (`"Not yet assessed"` when ungenerated or stale) into plain-text LLM generation.
+- **Priority:** P1
+- **Preconditions:** Valid CSRF token and non-empty string message `<= 2000` chars.
+- **Expected Outcome:** Plain-text coach guidance rendered safely with `createTextNode` / `<br>` elements (readable white-on-blue user bubbles), or clean error display upon connection/API failure.
+- **Acceptance Criteria:** Empty/oversized/malformed JSON returns `400`; stale upstream changes prevent stale readiness values from reaching coach prompts; AI errors render graceful recovery text.
+- **Implementation Status:** Implemented & Verified.
+- **References:** `routes/roadmap_routes.py` (`api_coach_chat`), `agents/roadmap/roadmap_agent.py` (`chat_with_coach`), `static/js/roadmap.js`; `tests/test_routes_roadmap.py`, `tests/test_phase2c_reliability.py`, Chrome CDP E2E run.
+
+### FR-017 — Candidate Evaluation Report
+- **Description:** The system shall render a unified Candidate Evaluation Report (`GET /report`) pulling directly from `get_assessment_summary()` to display `Resume ATS Match`, `HR/Tech Mock Interview` (with optional Resume Baseline sub-note when unattempted), `Coding Skill (IBM BOB)`, `AI-Estimated Readiness`, and `Deterministic Stage Average`, explicitly labeling `Not Attempted`, `In Progress`, `Failed`, `Fallback Result (Not Scored)`, `Partial`, and `Outdated (Re-generate Roadmap)` states.
+- **Priority:** P0
+- **Preconditions:** Active session (even empty/unattempted sessions render safely without fabricated scores).
+- **Expected Outcome:** Honest, printer-ready HTML evaluation report matching current session state across all stages.
+- **Acceptance Criteria:** Empty session renders explicit non-numeric stage statuses; partial/fallback stages never display fabricated passing percentages; zero scores display as `0%`.
+- **Implementation Status:** Implemented & Verified.
+- **References:** `routes/report_routes.py`, `templates/report.html`; `tests/test_routes_report.py`, `tests/test_assessment_integrity.py`, `tests/test_phase2d_ui_accessibility.py`.
+
+### FR-018 — CSP-Compatible Client-Side Report Printing
+- **Description:** The system shall trigger browser print / Save-as-PDF (`window.print()`) via an external script listener attached to `#print-report-btn` (`static/js/report.js`) with `@page` and `@media print` CSS hiding `.no-print` buttons and preventing page-break splits inside `.score-box` elements, without inline `onclick` handlers.
+- **Priority:** P1
+- **Preconditions:** User on `/report`.
+- **Expected Outcome:** Print preview hides action buttons cleanly while complying with strict `script-src` CSP.
+- **Acceptance Criteria:** `report.html` contains zero `onclick=` attributes, binds `#print-report-btn` in `static/js/report.js`, and invokes `window.print()` cleanly under CSP in Chrome.
+- **Implementation Status:** Implemented & Verified.
+- **References:** `templates/report.html`, `static/js/report.js`; `tests/test_security_hardening.py`, `tests/test_phase2d_ui_accessibility.py`, Chrome CDP E2E run.
+
+### FR-019 — Server-Side Session Management, Ownership, and Expiration
+- **Description:** The system shall store candidate state server-side via signed `Flask-Session` filesystem cookies (`SESSION_PERMANENT=False`, `SESSION_USE_SIGNER=True`, `HttpOnly`, `SameSite=Lax`), bind uploaded resumes and analysis jobs to a per-session `job_owner_token`, reject cross-session file/job access with HTTP `403`, clear pipeline state on fresh upload or after 24-hour (`86400s`) inactivity (`check_session_expiration`), and expose no `SECRET_KEY` or session contents publicly.
+- **Priority:** P0
+- **Preconditions:** Server configured with `SESSION_TYPE = 'filesystem'`.
+- **Expected Outcome:** Complete isolation between concurrent user browser sessions and clean state reset on new uploads or 24-hour expiration.
+- **Acceptance Criteria:** Client B cannot access Client A's filename or `job_id` (`403`); expired session (`> 86400s`) clears prior keys; fresh `/api/upload` clears stale stage scores.
+- **Implementation Status:** Implemented & Verified.
+- **References:** `config.py`, `utils/session_manager.py`, `routes/upload_routes.py`; `tests/test_session_manager.py`, `tests/test_security_hardening.py`.
+
+### FR-020 — Workflow Stepper and Prerequisite Enforcement
+- **Description:** The system shall display a shared 6-step assessment stepper (`templates/components/workflow_stepper.html`) reflecting live stage statuses across pages, lock `2. Analysis` navigation until a resume is uploaded, resume existing session files or redirect `GET /dashboard` (without `?filename=`) to `/upload` with a flash warning, and redirect `/coding/result` to `/coding` when no `last_review` exists.
+- **Priority:** P1
+- **Preconditions:** Flask request context active (`pipeline_nav` injected by `app.py`).
+- **Expected Outcome:** Users cannot bypass backend resume/coding prerequisites via navbar links or direct URL entry, and revisiting completed stages retains accurate progress badges.
+- **Acceptance Criteria:** Unauthenticated-session `GET /dashboard` returns `302` to `/upload` with warning flash; unreviewed `GET /coding/result` returns `302` to `/coding`; stepper marks `is-completed` / `is-current` / `(Outdated)` cleanly.
+- **Implementation Status:** Implemented & Verified.
+- **References:** `app.py`, `templates/components/workflow_stepper.html`, `templates/components/navbar.html`, `routes/upload_routes.py`, `routes/coding_routes.py`; `tests/test_phase2d_ui_accessibility.py`, Chrome CDP E2E run.
+
+### FR-021 — Error Handling, Retries, and Client Recovery
+- **Description:** The system shall classify IBM Watsonx exceptions into `TransientIBMError` (`429`/`5xx`/timeouts/busy pool, retried up to `3` attempts via `tenacity` exponential backoff `2s–10s`) vs. `PermanentIBMError` (`401`/`403`/malformed format), return structured HTTP `400`/`403`/`404`/`409`/`429`/`500`/`503` responses without leaking stack traces or secrets, render custom `404.html` / `500.html` pages, and restore interactive buttons/inputs plus retry buttons (`#dashboard-retry-btn`, `upload-another-btn`) on client errors.
+- **Priority:** P0
+- **Preconditions:** Transient/permanent API failure or malformed client input.
+- **Expected Outcome:** Graceful failure alerts with actionable retry paths and preserved user input.
+- **Acceptance Criteria:** `TransientIBMError` retries cleanly; `401`/`403` fails immediately without wasting retries; malformed JSON payloads return `400`; dashboard/roadmap/interview/coding controls recover on error.
+- **Implementation Status:** Implemented & Verified.
+- **References:** `agents/clients/granite_client.py`, `app.py`, `templates/errors/{404,500}.html`, `static/js/{dashboard,interview,coding,roadmap,upload}.js`; `tests/test_security_hardening.py`, `tests/test_phase2c_reliability.py`.
+
+### FR-022 — AI Fallback Behavior and JSON Repair Integrity
+- **Description:** The system shall route structured LLM responses through the 7-stage `utils/json_cleaner.py` pipeline (strip code fences, strip preamble/postamble, locate balanced JSON blocks, strip trailing commas, repair truncated braces/brackets, unwrap known single-key wrappers, validate/merge fields), tag outputs with `is_fallback`, `is_partial`, and `score_is_fallback`, and ensure fallback/missing-score defaults never enter official session scores.
+- **Priority:** P0
+- **Preconditions:** Any structured JSON expectation from IBM Watsonx / IBM BOB.
+- **Expected Outcome:** Zero unhandled `JSONDecodeError` crashes and transparent UI warning banners whenever defaults are shown.
+- **Acceptance Criteria:** Malformed/truncated/wrapped JSON repairs or falls back safely; missing required numeric score fields trigger `score_is_fallback = True` and exclude score persistence.
+- **Implementation Status:** Implemented & Verified.
+- **References:** `utils/json_cleaner.py`, `agents/clients/granite_helper.py`, `schemas/fallback_defaults.py`, `utils/session_manager.py`; `tests/test_json_cleaner.py`, `tests/test_assessment_integrity.py`, `tests/test_phase2c_reliability.py`.
+
+---
+
+## 5. Non-Functional Requirements
+
+> Status Categories:
+> - **[Implemented & Verified]**: Built and proven by automated tests, static checks, or browser verification.
+> - **[Implemented — Partial Verification]**: Built in code with partial verification; gaps noted explicitly.
+> - **[Proposed Target]**: Desired engineering benchmark not yet measured under live production load.
+> - **[Future Enhancement]**: Out-of-scope architectural upgrade planned beyond current prototype.
+
+### NFR-001 — Performance: Bounded AI Timeouts & Worker Pool
+- **Statement:** Every Watsonx inference call shall enforce a `45s` future timeout (`DEFAULT_REQUEST_TIMEOUT`), bounded `httpx.Timeout` (`connect=10s, read=45s, write=10s, pool=10s`), and a bounded thread pool (`_CHAT_MAX_WORKERS = 4`) using non-blocking `_chat_slots` acquisition so saturated/hung calls fail fast instead of leaking unbounded threads.
+- **Status:** **[Implemented & Verified]** (`tests/test_phase2c_reliability.py::test_watsonx_timeout_uses_bounded_pool_without_unbounded_threads`).
+
+### NFR-002 — Response Time (Live Inference Latency Target)
+- **Statement:** Resume analysis shall offload AI execution asynchronously so `POST /api/dashboard/start` responds immediately with a `job_id`, while interactive LLM endpoints (`/api/interview/answer`, `/api/coding/submit`, `/api/roadmap/chat`) are constrained by the `45s` single-attempt / `<= 3` retry upper bound. End-to-end production p95 response latency `< 10s` for synchronous steps remains a **Proposed Target** because live IBM Watsonx cloud latency depends on external API load and has not been benchmarked.
+- **Status:** **[Implemented & Verified]** (async offload & timeout bounds) / **[Proposed Target]** (live p95 latency benchmark).
+
+### NFR-003 — Reliability: Crash-Proof Parsing & Atomic Job Persistence
+- **Statement:** Background job state reads/writes in `JobManager` shall serialize per-`job_id` operations via bounded reference-counted `RLock`s (`_MAX_LOCK_ENTRIES = 256`) and replace JSON files atomically (`NamedTemporaryFile` + `flush` + `os.fsync` + `os.replace`) with orphan `.tmp` cleanup on failure; all LLM calls shall degrade gracefully without unhandled exceptions.
+- **Status:** **[Implemented & Verified]** (`tests/test_job_manager.py`, `tests/test_json_cleaner.py`).
+
+### NFR-004 — Availability & Rate-Limit Protection
+- **Statement:** Heavy AI endpoints shall enforce `Flask-Limiter` quotas (`5 per minute` on upload, dashboard start, interview start, coding generate/submit, roadmap generate/chat; `30/min; 180/hr` on interview answer; `60/min; 600/hr` on status polling), while global defaults remain `200/day; 50/hour` (`extensions.py`). Overall 99%+ uptime is a **Proposed Target** constrained by external IBM Watsonx.ai availability and single-instance PaaS hosting.
+- **Status:** **[Implemented & Verified]** (rate limits & polling) / **[Proposed Target]** (production SLA).
+
+### NFR-005 — Security Controls & HTTP Hardening
+- **Statement:** All state-changing POST endpoints shall enforce `Flask-WTF` CSRF tokens; all responses shall include `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `X-XSS-Protection: 1; mode=block`, `Referrer-Policy: strict-origin-when-cross-origin`, and strict `Content-Security-Policy` (`default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src 'self' data:`); frontend JS shall avoid `.innerHTML`, `insertAdjacentHTML`, and inline `onclick=` handlers.
+- **Status:** **[Implemented & Verified]** (`tests/test_security_hardening.py`, `tests/test_phase2d_ui_accessibility.py`, Chrome CDP E2E check).
+
+### NFR-006 — Privacy & Runtime File Hygiene
+- **Statement:** Uploaded PDFs shall be stored under randomized canonical names and deleted immediately in `services/resume_service.py` `finally:`; session cookies shall be `HttpOnly`, `SameSite=Lax`, signed, non-permanent, and default to `SESSION_COOKIE_SECURE=True` when `FLASK_ENV=production` (`False` in local HTTP dev unless overridden); `flask_session/`, `uploads/`, `.env`, and `.git/` shall be excluded via `.gitignore` and `.dockerignore` (`5aeedaa` untracked 72 legacy session files locally). Historical Git commit scrubbing and credential rotation for prior remote history remain a **Pending Operational Decision** outside local code edits.
+- **Status:** **[Implemented & Verified]** (runtime deletion, cookie flags, `.gitignore`, `.dockerignore`) / **[Implemented — Partial Verification]** (historical remote-history cleanup deferred for user authorization).
+
+### NFR-007 — Usability & Advisory Transparency
+- **Statement:** Every screen shall clearly communicate accepted inputs (`PDF <= 5 MB`), preserve user answers/code during transient errors, expose recovery actions, and display explicit notices distinguishing AI-estimated readiness, resume baselines, deterministic averages, and non-executing static code analysis.
+- **Status:** **[Implemented & Verified]** (`tests/test_phase2d_ui_accessibility.py`, Chrome CDP E2E checks).
+
+### NFR-008 — Accessibility (WCAG 2.2 AA Targets)
+- **Statement:** Primary dark-mode text/accent pairs (`#F8FAFC`, `#CBD5E1`, `#94A3B8`, `#78A9FF`, `#75B798`, `#EA868F` on `#0F172A`/`#1E293B`), button fills (`#FFFFFF` on `#0F62FE`), and Report light text (`#0043CE`, `#334155`, `#475569` on `#FFFFFF`/`#F4F8FF`) shall meet >= `4.5:1` contrast; interactive pages shall include `Skip to main content`, `:focus-visible` outlines, explicit `<label for=>` bindings, ARIA progressbars/live regions, and `@media (prefers-reduced-motion: reduce)`. Full manual assistive-technology (NVDA/VoiceOver) and automated `axe-core` compliance audits remain pending verification.
+- **Status:** **[Implemented — Partial Verification]** (measured contrast ratios, DOM attributes, and keyboard first-Tab focus verified; manual AT/screen-reader audit pending).
+
+### NFR-009 — Responsive Design Across Viewports
+- **Statement:** All core pages (`/`, `/upload`, `/dashboard`, `/interview`, `/coding`, `/coding/result`, `/roadmap`, `/report`) shall render without unintended horizontal overflow (`scrollWidth <= innerWidth`) across `320px`, `375px`, `768px`, `1024px`, and `1440px` viewports.
+- **Status:** **[Implemented & Verified]** (Chrome CDP viewport sweep across 10 page states x 5 widths = 50 checks with `overflow: false`).
+
+### NFR-010 — Scalability Constraints & Horizontal Scaling Path
+- **Statement:** Current deployment uses single-worker threaded Gunicorn (`--workers 1 --worker-class gthread --threads 8 --timeout 180`, binding `${PORT:-5000}` in `Dockerfile` and `Procfile`) leaving 4 spare threads for `/health` and job polling alongside the 4-worker Watsonx pool (`_CHAT_MAX_WORKERS = 4`), while in-memory `Flask-Limiter`, process-local `resume_cache` / locks, and local filesystem sessions (`Flask-Session`) remain host-scoped. Multi-worker horizontal scaling requires externalizing sessions, rate-limit storage, and job queues to shared backends (**Future Enhancement**: Redis + Celery/RQ).
+- **Status:** **[Implemented & Verified]** (single-worker threaded concurrency) / **[Future Enhancement]** (Redis/multi-worker horizontal scaling).
+
+### NFR-011 — Maintainability & Separation of Concerns
+- **Statement:** Application layers shall remain cleanly separated across Flask routes (`routes/`), async services (`services/`), AI clients and domain agents (`agents/`), externalized `string.Template` prompts (`prompts/`), typed schemas/defaults (`schemas/`), and shared utilities (`utils/`).
+- **Status:** **[Implemented & Verified]**.
+
+### NFR-012 — Portability & Container Security
+- **Statement:** The application shall package as a portable `python:3.13-slim` Docker image filtered by `.dockerignore` (excluding `.git/`, `.env`, `flask_session/`, `uploads/`, `venv/`, caches, logs, and keys), exposing `GET /health` (`{"status": "ok"}`, rate-limit exempt) for Docker `HEALTHCHECK`, running `gthread` Gunicorn as non-root `myuser`, and failing fast via `Config.validate_for_runtime()` when `FLASK_ENV=production` lacks a strong non-placeholder `SECRET_KEY` (`>= 16` chars) or enables `FLASK_DEBUG`. `ProxyFix` is intentionally omitted until trusted proxy hop count and forwarded headers are verified on the host.
+- **Status:** **[Implemented — Partial Verification]** (`config.py`, `/health`, `.dockerignore`, and `Dockerfile` verified via tests/static inspection; local Docker daemon unavailable for image build).
+
+### NFR-013 — Compatibility (Browser & PDF Input)
+- **Statement:** Client UI targets standards-compliant desktop/mobile browsers (Chrome/Edge/Firefox/Safari ES6+ with Bootstrap 5.3 CDN assets), and resume ingestion supports standard text-readable PDF 1.x files up to `5 MB`.
+- **Status:** **[Implemented & Verified]** (Chrome `159.0.8154.108` + synthetic PDF fixtures).
+
+### NFR-014 — Data Integrity & Downstream Invalidation
+- **Statement:** Starting or updating any upstream stage (Resume, Interview, Coding) shall immediately invoke `invalidate_downstream_roadmap()` so stale readiness percentages never persist; legitimate `0` scores shall always be stored and rendered as `0`/`0%` rather than treated as falsy missing values.
+- **Status:** **[Implemented & Verified]** (`tests/test_assessment_integrity.py`, `tests/test_session_manager.py`).
+
+### NFR-015 — AI Output Score Bounds & Authenticity
+- **Statement:** Coding axis scores (`40/20/15/15/10`), interview answer scores (`0.0–10.0`), ATS/readiness values (`0–100`), and question counts (`1–20`) shall be clamped/validated deterministically; partial responses missing score keys shall never fabricate official stage scores. Real-world pedagogical accuracy of LLM grading relative to human interviewers remains unmeasured (**Proposed Target**).
+- **Status:** **[Implemented & Verified]** (deterministic bounds/fallback isolation) / **[Proposed Target]** (human-grader correlation benchmark).
+
+### NFR-016 — Resource Constraints & Memory Bounds
+- **Statement:** File uploads (`5 MB` PDF check, `16 MB` `MAX_CONTENT_LENGTH`), interview/coding answers (`10,000` chars), coach messages (`2,000` chars), `resume_cache` (`100` entries, `24h` TTL), `JobManager` lock cache (`256` idle eviction threshold), and `_submission_locks` (`256` threshold) shall remain bounded to prevent unbounded memory/disk growth.
+- **Status:** **[Implemented & Verified]** (`tests/test_job_manager.py`, `tests/test_security_hardening.py`).
+
+### NFR-017 — Testability & CI Verification
+- **Statement:** All 119 pytest cases shall execute offline in isolated temporary storage (`tmp_path`) with mocked Watsonx inference, complemented by Python AST syntax checks, JavaScript `node --check`, and Git diff whitespace verification. CI pipeline (`.github/workflows/ci.yml`) additionally runs `flake8` and Docker build verification on GitHub Actions; `flake8` is not installed in the local virtual environment.
+- **Status:** **[Implemented & Verified]** (119 pytest cases + Python/JS syntax) / **[Implemented — Partial Verification]** (local `flake8` unavailable; Docker build runs in CI).
+
+---
+
+## 6. External Interface Requirements
+
+### 6.1 User Interfaces
+- **Framework:** Jinja2 SSR templates + Bootstrap 5.3.2 CSS/JS + Bootstrap Icons 1.11.1 + Google Fonts (`Inter`, `Poppins`) + custom CSS modules (`static/css/*.css`).
+- **Pages:** `/` (`index.html`), `/upload` (`upload.html`), `/dashboard` (`dashboard.html`), `/interview` (`interview.html`), `/coding` (`coding.html`), `/coding/result` (`coding_result.html`), `/roadmap` (`roadmap.html`), `/report` (`report.html`), `404.html`, `500.html`.
+
+### 6.2 Software Interfaces
+- **PDF Ingestion (`pdfplumber 0.11.10`):** Validates PDF page structure in-memory (`validate_file`) and extracts plain text (`extract_text_from_pdf`).
+- **Watsonx SDK (`ibm_watsonx_ai 1.5.14`):** `ModelInference.chat(messages=[...])` invoked through `agents/clients/granite_client.py` singleton with `httpx.Timeout` overrides.
+- **Session Store (`Flask-Session 0.8.0`):** Server-side filesystem session files stored in `Config.SESSION_FILE_DIR`.
+
+### 6.3 Communication Interfaces
+- **Protocol:** HTTP/1.1 (local/Gunicorn) / HTTPS (behind Render TLS proxy).
+- **API Payload Format:** `multipart/form-data` for `/api/upload`; `application/json` for all other `/api/*` endpoints; all `POST` requests require `X-CSRFToken` matching `<meta name="csrf-token">`.
+
+| Endpoint | Method | Rate Limit | Request Type | Response Type |
+|---|---|---|---|---|
+| `/api/upload` | `POST` | `5/min` | `multipart/form-data` (`resume`, `role`) | JSON (`filename`, `role`) |
+| `/api/dashboard/start` | `POST` | `5/min` | JSON (`filename`, `role`) | JSON (`job_id`) |
+| `/api/dashboard/status/<job_id>` | `GET` | `60/min; 600/hr` | Path param (`UUIDv4`) | JSON (`status`, `data`, error) |
+| `/api/interview/start` | `POST` | `5/min` | JSON (`role`, `type`, `difficulty`, `num_questions`) | JSON (`first_question`, `total_questions`) |
+| `/api/interview/answer` | `POST` | `30/min; 180/hr` | JSON (`answer`, optional `question_index`) | JSON (`feedback`, `next_question`, `is_complete`) |
+| `/api/coding/generate` | `POST` | `5/min` | JSON (`role`, `difficulty`) | JSON (`data` CodingProblem) |
+| `/api/coding/submit` | `POST` | `5/min` | JSON (`code`, `language`) | JSON (`redirect: "/coding/result"`) |
+| `/api/roadmap/generate` | `POST` | `5/min` | Optional JSON `{}` | JSON (`data` RoadmapPlan, `cached`) |
+| `/api/roadmap/chat` | `POST` | `5/min` | JSON (`message`) | JSON (`reply`) |
+
+### 6.4 IBM Watsonx API Dependency
+- Configured via `WATSONX_API_KEY`, `WATSONX_PROJECT_ID`, `WATSONX_URL` (default `https://us-south.ml.cloud.ibm.com`), and `GRANITE_MODEL_ID` (default `meta-llama/llama-3-3-70b-instruct`).
+- Parameters: `max_tokens=2000`, `temperature=0.0`, `max_retries=0` (retries delegated to `@retry` in `granite_client.py`).
+
+### 6.5 Configuration Requirements
+Environment variables validated in `config.py` and `.env.example`:
+- `SECRET_KEY` (auto-generated fallback hex token if unset or `"your_..."` placeholder)
+- `FLASK_DEBUG` (parsed via `_str_to_bool`, default `False`; blocked if `FLASK_ENV=production`)
+- `GRANITE_MODEL_ID` (validated against `Config.VALID_MODELS`: `ibm/granite-13b-chat-v2`, `ibm/granite-8b-code-instruct`, `meta-llama/llama-2-70b-chat`, `meta-llama/llama-3-8b-instruct`, `meta-llama/llama-3-70b-instruct`, `meta-llama/llama-3-3-70b-instruct`, `mistralai/mistral-small-3-1-24b-instruct-2503`).
+
+---
+
+## 7. System Architecture
+
+AceInterview AI implements a **5-layer modular monolithic Flask architecture** coordinated through centralized session state:
+
+1. **Presentation Layer (`templates/`, `static/`):** Server-rendered Jinja2 HTML5 pages + vanilla ES6 Fetch clients + accessible dark-mode Bootstrap 5.3 CSS system + shared `workflow_stepper.html`.
+2. **Routing & Security Layer (`app.py`, `extensions.py`, `routes/`):** App factory (`create_app`), 5 feature Blueprints (`upload_bp`, `interview_bp`, `coding_bp`, `roadmap_bp`, `report_bp`), `CSRFProtect`, `Limiter`, HTTP security headers, and `pipeline_nav` context injection.
+3. **Service & Orchestration Layer (`services/resume_service.py`, `utils/job_manager.py`, `utils/session_manager.py`):** Background worker thread orchestration for resume analysis, atomic UUIDv4 job tracking, per-session submission locks, downstream roadmap invalidation, and stage summary aggregation.
+4. **AI Agent & Prompt Layer (`agents/`, `prompts/`, `schemas/`):** Specialized stateless functions (`resume_agent`, `interview_agent`, `interview_evaluator`, `coding_agent`, `code_review`, `roadmap_agent`) paired with `string.Template` prompts, `utils/json_cleaner.py`, and `schemas/fallback_defaults.py`.
+5. **External LLM Integration Layer (`agents/clients/granite_client.py`, `granite_helper.py`, `bob_client.py`):** Thread-safe double-checked `ModelInference` singleton, bounded 4-worker chat pool, `tenacity` transient retries, and IBM BOB persona wrapper.
+
+**Configured Model Note:** `config.py` defaults `GRANITE_MODEL_ID` to `"meta-llama/llama-3-3-70b-instruct"` and permits switching to IBM Granite or Mistral models via environment configuration. Live production accuracy and response behavior of the deployed Render instance / IBM Watsonx model endpoint have **not** been independently benchmarked during local verification.
+
+---
+
+## 8. Data Requirements
+
+### 8.1 Data Entities & Session Schema
+1. **Uploaded Resume Artifact (Transient Disk):** Saved temporarily to `<UPLOAD_FOLDER>/resumes/resume_<safe>_<hex8>.pdf` (`<= 5 MB`), deleted immediately in `services/resume_service.py` `finally:`.
+2. **Extracted Resume Text (Transient Memory):** Plain string extracted inside `analyze_resume()`, discarded after prompt completion; analysis result cached in memory via `resume_cache` keyed by `(sha256_file_hash, target_role)`.
+3. **Async Job Metadata (`uploads/jobs/<uuid4>.json`):** JSON record holding `status` (`queued` / `running` / `completed` / `failed`), `created_at`, `filename`, `role`, `owner_token` (redacted from API output), parsed `data`, `quality`, and `missing_fields`; cleaned up after `3600s` (`cleanup_stale_jobs`).
+4. **Server-Side Session Data (`flask_session/`, 24h logical expiry `pipeline_start_time`):**
+   - Ownership & Resume: `uploaded_filename`, `analyzed_filename`, `job_owner_token`, `target_role`, `ats_score`, `resume_predicted_interview_score`, `resume_status`, `resume_is_fallback`, `resume_is_partial`, `technical_skills`, `missing_skills`, `strengths`, `candidate_summary`, `improvements`, `recommended_topics`, `suggestions`.
+   - Interview: `interview_questions`, `current_q_index`, `interview_results`, `interview_score`, `interview_status`, `interview_is_partial`.
+   - Coding: `active_problem`, `last_code`, `last_language`, `last_review`, `coding_score`, `coding_status`, `coding_is_partial`.
+   - Roadmap: `roadmap_status`, `roadmap_stale`, `roadmap_data`, `roadmap_cache_key`, `overall_readiness`, `roadmap_is_fallback`, `roadmap_is_partial`.
+
+### 8.2 Storage Limitations & Privacy Considerations
+- No relational database or persistent user account repository exists; closing cookies or clearing sessions resets candidate history after `86400s`.
+- All runtime artifacts (`flask_session/`, `uploads/`) and `.env` secrets are excluded from source control via `.gitignore`; historical runtime session exposure in earlier repository commits was locally mitigated by untracking `flask_session/` (`5aeedaa`) while leaving history rewriting to user authorization.
+
+---
+
+## 9. System Modeling
+
+### 9.1 System Context Diagram
+```mermaid
+flowchart LR
+    Candidate["Candidate (Web Browser)"] -- "HTTPS / Form & JSON + CSRF Token" --> App["AceInterview AI Flask Server"]
+    App -- "HTML5 / CSS3 / JS / Printable Report" --> Candidate
+    App -- "Static CDN Assets (Bootstrap, Fonts)" --> CDN["Public CDNs (jsdelivr, fonts.googleapis)"]
+    App -- "Local File I/O (Resumes, Jobs, Sessions)" --> Disk["Server Local Filesystem"]
+    App -- "Chat Completions API (HTTPS)" --> Watsonx["IBM Watsonx.ai (Configured LLM)"]
+```
+
+### 9.2 High-Level Architecture Diagram
+```mermaid
+flowchart TB
+    subgraph Client["Presentation Tier (Browser)"]
+        UI["Jinja2 Templates + Bootstrap 5.3 + Vanilla JS"]
+    end
+
+    subgraph Web["Application Tier (Flask + Extensions)"]
+        BP["Blueprints: upload, interview, coding, roadmap, report"]
+        SEC["CSRFProtect, Limiter, Security Headers"]
+    end
+
+    subgraph Core["Service & State Tier"]
+        SVC["resume_service.py (Background Thread)"]
+        JOB["JobManager (Atomic UUIDv4 JSON + RLock)"]
+        SESS["session_manager.py (Assessment State + Locks)"]
+    end
+
+    subgraph AI["AI Orchestration & Reliability Tier"]
+        AGT["Agents: resume, interview, coding, code_review, roadmap"]
+        CLN["json_cleaner.py (7-Stage Repair) + fallback_defaults.py"]
+        CLI["granite_client.py (4-Worker Pool, Timeout, Tenacity) + bob_client.py"]
+    end
+
+    EXT["IBM Watsonx.ai API"]
+
+    UI --> BP
+    BP --> SEC
+    BP --> SVC
+    BP --> SESS
+    BP --> AGT
+    SVC --> JOB
+    SVC --> AGT
+    AGT --> CLN
+    AGT --> CLI
+    CLI --> EXT
+```
+
+### 9.3 Complete User Workflow
+```mermaid
+flowchart TD
+    Start(["Landing Page /"]) --> Upload["1. Upload PDF Resume (/upload)"]
+    Upload --> Validate{"Valid PDF <= 5 MB?"}
+    Validate -- "No" --> ErrUp["Show Error & Retry"] --> Upload
+    Validate -- "Yes" --> Dash["2. Async Resume Analysis (/dashboard)"]
+    Dash --> Poll["Poll /api/dashboard/status/<job_id>"]
+    Poll --> DashView["View ATS Score, Baseline & Skill Gaps"]
+    DashView --> IntSetup["3. Configure & Run Mock Interview (/interview)"]
+    IntSetup --> IntLoop["Answer Questions & Review AI Feedback"]
+    IntLoop --> IntDone["Explicit Interview Completion Summary"]
+    IntDone --> CodeSetup["4. Generate & Solve Coding Challenge (/coding)"]
+    CodeSetup --> CodeSubmit["Submit to IBM BOB Static Review"]
+    CodeSubmit --> CodeRes["View 5-Axis Coding Result (/coding/result)"]
+    CodeRes --> Roadmap["5. Generate 90-Day Roadmap & Career Coach (/roadmap)"]
+    Roadmap --> Report["6. View & Print Candidate Report (/report)"]
+```
+
+### 9.4 Use Case Model
+```mermaid
+flowchart LR
+    Candidate(("Candidate"))
+    Watsonx(("IBM Watsonx.ai"))
+
+    subgraph System["AceInterview AI Platform"]
+        UC1["UC-01 Upload & Validate PDF Resume"]
+        UC2["UC-02 View Async ATS & Skill Gap Dashboard"]
+        UC3["UC-03 Conduct Personalized Mock Interview"]
+        UC4["UC-04 Solve Timed Coding Challenge"]
+        UC5["UC-05 Receive IBM BOB Static Code Review"]
+        UC6["UC-06 Generate 90-Day Roadmap & Chat Coach"]
+        UC7["UC-07 View & Print Evaluation Report"]
+    end
+
+    Candidate --> UC1
+    Candidate --> UC2
+    Candidate --> UC3
+    Candidate --> UC4
+    Candidate --> UC5
+    Candidate --> UC6
+    Candidate --> UC7
+
+    UC2 -.-> Watsonx
+    UC3 -.-> Watsonx
+    UC4 -.-> Watsonx
+    UC5 -.-> Watsonx
+    UC6 -.-> Watsonx
+```
+
+### 9.5 Data Flow Diagram — Level 0 (Context DFD)
+```mermaid
+flowchart LR
+    User["Candidate"] -- "PDF Resume, Target Role, Answers, Code, Coach Prompts" --> Sys["0.0 AceInterview AI System"]
+    Sys -- "ATS Dashboard, Feedback, Static Review, 90-Day Plan, Printable Report" --> User
+    Sys -- "Structured System/User Prompts" --> AI["IBM Watsonx.ai LLM"]
+    AI -- "JSON / Plain-Text Completions" --> Sys
+```
+
+### 9.6 Data Flow Diagram — Level 1
+```mermaid
+flowchart TB
+    User["Candidate"]
+    D1[("D1: Temp Resumes (uploads/resumes)")]
+    D2[("D2: Job Files (uploads/jobs)")]
+    D3[("D3: Session Store (flask_session)")]
+    LLM["External: IBM Watsonx.ai"]
+
+    P1["1.0 Validate & Extract Resume"]
+    P2["2.0 Analyze Resume (Async)"]
+    P3["3.0 Run Mock Interview & Score"]
+    P4["4.0 Generate & Statically Review Code"]
+    P5["5.0 Generate Roadmap & Coach"]
+    P6["6.0 Aggregate Summary & Report"]
+
+    User -- "PDF + Role" --> P1
+    P1 -- "Save Validated PDF" --> D1
+    P1 -- "Bind Filename & Owner" --> D3
+    D1 -- "Read & Delete in finally" --> P2
+    P2 -- "Prompt / Completion" --> LLM
+    P2 -- "Atomic Status" --> D2
+    D2 -- "Poll Result" --> D3
+
+    D3 -- "Skills & Role" --> P3
+    User -- "Answers" --> P3
+    P3 -- "Evaluate" --> LLM
+    P3 -- "Save Interview Score & Invalidate Roadmap" --> D3
+
+    D3 -- "Skills & Role" --> P4
+    User -- "Language + Code" --> P4
+    P4 -- "Static Review" --> LLM
+    P4 -- "Save Coding Score & Invalidate Roadmap" --> D3
+
+    D3 -- "Assessment Summary" --> P5
+    User -- "Coach Query" --> P5
+    P5 -- "Plan / Reply" --> LLM
+    P5 -- "Cache Roadmap" --> D3
+
+    D3 -- "Centralized Summary" --> P6
+    P6 -- "HTML / Print Report" --> User
+```
+
+### 9.7 Sequence Diagram — Resume Analysis
+```mermaid
+sequenceDiagram
+    actor Candidate
+    participant UI as Upload / Dashboard JS
+    participant API as upload_routes.py
+    participant Job as JobManager
+    participant Svc as resume_service.py
+    participant LLM as IBM Watsonx.ai
+
+    Candidate->>UI: Select PDF + Role & Submit
+    UI->>API: POST /api/upload (multipart + X-CSRFToken)
+    API->>API: validate_file() + resolve_safe_resume_path()
+    API-->>UI: 200 {filename, role}
+    UI->>API: GET /dashboard?filename=...&role=...
+    API-->>UI: Loading template
+    UI->>API: POST /api/dashboard/start
+    API->>Job: create_job(owner_token)
+    API->>Svc: Spawn background thread
+    API-->>UI: 200 {job_id}
+    loop Bounded Polling (MAX_POLLS)
+        UI->>API: GET /api/dashboard/status/<job_id>
+        Svc->>LLM: analyze_resume() via granite_client
+        LLM-->>Svc: Raw completion text
+        Svc->>Svc: parse_granite_json_with_meta() + remove temp PDF
+        Svc->>Job: update_job('completed', data)
+        API-->>UI: 200 {status: 'completed', ...}
+    end
+    UI->>API: Reload GET /dashboard -> Render ATS & Skills
+```
+
+### 9.8 Sequence Diagram — Interview Evaluation
+```mermaid
+sequenceDiagram
+    actor Candidate
+    participant UI as interview.js
+    participant API as interview_routes.py
+    participant Lock as Session Submission Lock
+    participant Eval as interview_evaluator.py
+    participant Sess as session_manager.py
+    participant LLM as IBM Watsonx.ai
+
+    Candidate->>UI: Submit Answer Text
+    UI->>API: POST /api/interview/answer (answer, question_index)
+    API->>Lock: try_session_submission_lock('interview_answer')
+    alt Lock Busy or Duplicate question_index
+        API-->>UI: 409 Conflict (answer preserved in input)
+    else Lock Acquired
+        API->>Eval: evaluate_answer(question, answer)
+        Eval->>LLM: System + User Template Chat
+        alt Transient LLM Error
+            LLM-->>Eval: Error after retries
+            API-->>UI: 503 Unavailable (in_progress preserved)
+        else Response Received
+            Eval->>Eval: json_cleaner + clamp 0..10 + score_is_fallback check
+            API->>Sess: Append result & advance current_q_index
+            opt Last Question Answered
+                API->>Sess: finalize_interview_score() + invalidate_downstream_roadmap()
+            end
+            API-->>UI: 200 {feedback, next_question, is_complete}
+        end
+    end
+```
+
+### 9.9 Sequence Diagram — Coding Assessment (IBM BOB Static Review)
+```mermaid
+sequenceDiagram
+    actor Candidate
+    participant UI as coding.js
+    participant API as coding_routes.py
+    participant Rev as code_review.py
+    participant Sess as session_manager.py
+    participant LLM as IBM Watsonx.ai (IBM BOB)
+
+    Candidate->>UI: Select Language, Write Code & Submit (or Timer 00:00)
+    UI->>API: POST /api/coding/submit (code, language)
+    API->>API: Validate code <= 10000 & language in {python,java,cpp,javascript}
+    API->>API: Acquire submission lock & check duplicate code
+    API->>Rev: review_code(title, desc, code, language)
+    Rev->>LLM: BOB_REVIEW_SYSTEM_PROMPT + BOB_REVIEW_USER_PROMPT
+    LLM-->>Rev: Raw review JSON
+    Rev->>Rev: json_cleaner + enforce axis bounds (40/20/15/15/10)
+    API->>Sess: save_coding_result() + invalidate_downstream_roadmap()
+    API-->>UI: 200 {redirect: "/coding/result"}
+    UI->>API: GET /coding/result
+    API-->>Candidate: Render 5-Axis Advisory Static Analysis
+```
+
+---
+
+## 10. Requirement Traceability Matrix (RTM)
+
+| Req ID | Module / Layer | Source File(s) | Endpoint(s) | Automated Test(s) | Verification Method | Status |
+|---|---|---|---|---|---|---|
+| **FR-001** | Presentation | `app.py`, `templates/index.html`, `components/navbar.html` | `GET /` | `test_phase2d_ui_accessibility.py` | Unit / Chrome | Implemented & Verified |
+| **FR-002** | Security / Upload | `routes/upload_routes.py`, `utils/file_validator.py` | `POST /api/upload` | `test_routes_upload.py`, `test_security_hardening.py` | Pytest / Chrome | Implemented & Verified |
+| **FR-003** | PDF Parsing | `utils/pdf_parser.py`, `agents/resume/resume_agent.py` | Background job | `test_security_hardening.py` | Pytest / Chrome | Implemented & Verified |
+| **FR-004** | Resume Agent | `agents/resume/resume_agent.py`, `resume_formatter.py` | Background job | `test_assessment_integrity.py`, `test_security_hardening.py` | Pytest / Chrome | Implemented & Verified |
+| **FR-005** | Dashboard UI | `routes/upload_routes.py`, `templates/dashboard.html`, `dashboard.js` | `GET /dashboard` | `test_assessment_integrity.py`, `test_phase2d_ui_accessibility.py` | Pytest / Chrome | Implemented & Verified |
+| **FR-006** | Async Jobs | `services/resume_service.py`, `utils/job_manager.py` | `POST /api/dashboard/start`, `GET /api/dashboard/status/<id>` | `test_job_manager.py`, `test_phase2c_reliability.py`, `test_security_hardening.py` | Pytest / Chrome | Implemented & Verified |
+| **FR-007** | Interview Gen | `routes/interview_routes.py`, `interview_agent.py` | `GET /interview`, `POST /api/interview/start` | `test_routes_interview.py`, `test_phase2c_reliability.py` | Pytest / Chrome | Implemented & Verified |
+| **FR-008** | Interview Eval | `routes/interview_routes.py`, `interview_evaluator.py` | `POST /api/interview/answer` | `test_routes_interview.py`, `test_phase2c_reliability.py`, `test_assessment_integrity.py` | Pytest / Chrome | Implemented & Verified |
+| **FR-009** | Interview UI | `static/js/interview.js`, `templates/interview.html` | `GET /interview` | `test_phase2c_reliability.py`, `test_phase2d_ui_accessibility.py` | Pytest / Chrome | Implemented & Verified |
+| **FR-010** | Coding Gen | `routes/coding_routes.py`, `coding_agent.py` | `GET /coding`, `POST /api/coding/generate` | `test_routes_coding.py`, `test_phase2c_reliability.py` | Pytest / Chrome | Implemented & Verified |
+| **FR-011** | Language Prop | `routes/coding_routes.py`, `coding_prompt.py`, `coding.js` | `POST /api/coding/submit` | `test_phase2c_reliability.py` | Pytest / Chrome | Implemented & Verified |
+| **FR-012** | Timer & Locks | `static/js/coding.js`, `routes/coding_routes.py` | `POST /api/coding/submit` | `test_phase2c_reliability.py` | Pytest / Code Review | Implemented (Timer expiry inspected, not waited live) |
+| **FR-013** | BOB Review | `agents/coding/code_review.py`, `bob_client.py`, `coding_result.html` | `GET /coding/result` | `test_routes_coding.py`, `test_phase2d_ui_accessibility.py` | Pytest / Chrome | Implemented & Verified |
+| **FR-014** | Scoring Engine | `utils/session_manager.py`, `code_review.py`, `score_calculator.py` | Cross-route | `test_assessment_integrity.py`, `test_phase2c_reliability.py`, `test_session_manager.py` | Pytest | Implemented & Verified |
+| **FR-015** | Roadmap & Cache | `routes/roadmap_routes.py`, `roadmap_agent.py` | `GET /roadmap`, `POST /api/roadmap/generate` | `test_routes_roadmap.py`, `test_phase2c_reliability.py`, `test_assessment_integrity.py` | Pytest / Chrome | Implemented & Verified |
+| **FR-016** | Career Coach | `routes/roadmap_routes.py`, `roadmap_agent.py`, `roadmap.js` | `POST /api/roadmap/chat` | `test_routes_roadmap.py`, `test_phase2c_reliability.py` | Pytest / Chrome | Implemented & Verified |
+| **FR-017** | Final Report | `routes/report_routes.py`, `templates/report.html` | `GET /report` | `test_routes_report.py`, `test_assessment_integrity.py`, `test_phase2d_ui_accessibility.py` | Pytest / Chrome | Implemented & Verified |
+| **FR-018** | Report Print | `templates/report.html`, `static/js/report.js` | `GET /report` | `test_security_hardening.py`, `test_phase2d_ui_accessibility.py` | Pytest / Chrome Print | Implemented & Verified |
+| **FR-019** | Sessions & Authz | `utils/session_manager.py`, `config.py`, `upload_routes.py` | All routes | `test_session_manager.py`, `test_security_hardening.py` | Pytest | Implemented & Verified |
+| **FR-020** | Stepper & Gates | `workflow_stepper.html`, `navbar.html`, `upload_routes.py`, `coding_routes.py` | `/dashboard`, `/coding/result` | `test_phase2d_ui_accessibility.py`, `test_routes_coding.py` | Pytest / Chrome | Implemented & Verified |
+| **FR-021** | Error & Retries | `granite_client.py`, `app.py`, `errors/*.html`, `static/js/*.js` | All routes | `test_phase2c_reliability.py`, `test_security_hardening.py` | Pytest | Implemented & Verified |
+| **FR-022** | Fallback & Repair | `utils/json_cleaner.py`, `schemas/fallback_defaults.py` | All AI endpoints | `test_json_cleaner.py`, `test_assessment_integrity.py`, `test_phase2c_reliability.py` | Pytest | Implemented & Verified |
+| **NFR-001** | AI Client Pool | `agents/clients/granite_client.py` | AI routes | `test_phase2c_reliability.py` | Pytest | Implemented & Verified |
+| **NFR-002** | Latency Targets | `routes/upload_routes.py`, `granite_client.py` | `/api/dashboard/start` | `test_phase2c_reliability.py` | Async unit / Live unmeasured | Async Verified / Latency Target |
+| **NFR-003** | Job Atomicity | `utils/job_manager.py`, `utils/json_cleaner.py` | `/api/dashboard/*` | `test_job_manager.py`, `test_json_cleaner.py` | Concurrency Pytest | Implemented & Verified |
+| **NFR-004** | Rate Limits | `extensions.py`, `routes/*.py` | `/api/*` | `test_phase2c_reliability.py` | Pytest | Implemented & Verified |
+| **NFR-005** | Security/CSP | `app.py`, `extensions.py`, `static/js/*.js` | All HTTP | `test_security_hardening.py`, `test_phase2d_ui_accessibility.py` | Pytest / Chrome CDP | Implemented & Verified |
+| **NFR-006** | Privacy | `services/resume_service.py`, `config.py`, `.gitignore`, `.dockerignore` | `/api/upload` | `test_security_hardening.py`, `test_phase3_prerelease_hardening.py` | Pytest / Git audit | Runtime Verified (History pending) |
+| **NFR-007** | Usability | `templates/*.html`, `static/js/*.js` | UI views | `test_phase2d_ui_accessibility.py` | Pytest / Chrome | Implemented & Verified |
+| **NFR-008** | Accessibility | `static/css/*.css`, `templates/**/*.html` | UI views | `test_phase2d_ui_accessibility.py` | Contrast script / Pytest / Chrome | Partial (AT audit pending) |
+| **NFR-009** | Responsiveness | `static/css/*.css`, `templates/*.html` | UI views | *Browser CDP sweep* | Chrome (`320`–`1440`) | Implemented & Verified |
+| **NFR-010** | Scalability | `Dockerfile`, `Procfile`, `config.py` | WSGI | `test_phase3_prerelease_hardening.py` | Threaded Pytest / Config Review | Single-Worker `gthread` / Future Redis |
+| **NFR-011** | Maintainability | `routes/`, `services/`, `agents/`, `prompts/`, `schemas/` | N/A | All module tests | Static Inspection | Implemented & Verified |
+| **NFR-012** | Portability | `Dockerfile`, `.dockerignore`, `app.py`, `config.py` | `GET /health` | `test_phase2c_reliability.py`, `test_phase3_prerelease_hardening.py` | Pytest / Static (CI builds Docker) | Partial locally |
+| **NFR-013** | Compatibility | `templates/base.html`, `utils/file_validator.py` | UI + Upload | `test_security_hardening.py` | Pytest / Chrome `159` | Implemented & Verified |
+| **NFR-014** | Data Integrity | `utils/session_manager.py` | Cross-route | `test_assessment_integrity.py`, `test_session_manager.py` | Pytest | Implemented & Verified |
+| **NFR-015** | Score Bounds | `code_review.py`, `interview_evaluator.py`, `roadmap_agent.py` | AI scoring | `test_phase2c_reliability.py`, `test_assessment_integrity.py` | Pytest | Bounds Verified / Grading Target |
+| **NFR-016** | Resource Limits | `utils/file_validator.py`, `job_manager.py`, `session_manager.py` | APIs | `test_job_manager.py`, `test_security_hardening.py` | Pytest | Implemented & Verified |
+| **NFR-017** | Testability | `tests/*.py`, `pytest.ini`, `.github/workflows/ci.yml` | All | All 119 pytest cases | Pytest / AST / `node --check` | Pytest Verified (`flake8` not local) |
+
+---
+
+## 11. Limitations and Future Scope
+
+### Current Limitations
+1. **External AI Service Dependency:** Live inference requires valid IBM Watsonx.ai credentials and cloud availability; outages fall back to non-scored defaults.
+2. **Single-Worker Deployment Constraint:** `Dockerfile` and `Procfile` run Gunicorn with `--workers 1` due to local filesystem sessions, in-memory `Flask-Limiter`, and process-local caches/locks.
+3. **Estimated Rather Than Certified Assessments:** ATS compatibility, predicted baseline, interview rubric scores, and roadmap readiness are LLM-derived formative estimates, not calibrated hiring certifications.
+4. **Advisory Static Code Review Only:** Candidate code is never compiled or executed against test cases; IBM BOB cannot detect runtime crashes or test-suite edge failures dynamically.
+5. **Accessibility & Tooling Verification Gaps:** While computed WCAG luminance contrasts, DOM landmarks, skip-link focus, and 5-viewport Chrome checks succeeded, full NVDA/VoiceOver assistive-technology audits, `axe-core` scans, local `flake8` execution, and live-timer 20-minute countdown waits were not executed.
+6. **Pending Historical Git Privacy Cleanup:** Local tracking of 72 historical `flask_session/` files was removed (`5aeedaa`), but prior Git history scrubbing and secret rotation remain pending user authorization.
+7. **Unmeasured Production Benchmarks:** Latency, concurrency throughput under live Watsonx traffic, and AI-vs-human grading correlation have not been experimentally measured.
+
+### Future Scope
+- Externalize session state, job queues, and rate limits to Redis / Celery to support multi-worker horizontal scaling.
+- Add optional persistent candidate accounts and database-backed assessment history.
+- Integrate sandboxed container code execution alongside IBM BOB static review.
+- Conduct live latency benchmarking, `axe-core` / screen-reader accessibility audits, and voice/multimodal interview extensions.

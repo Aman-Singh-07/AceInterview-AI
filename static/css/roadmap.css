@@ -5,9 +5,29 @@
 
 /* Timeline Cards Hover Effect */
 .timeline-card {
-    transition: transform 0.3s ease, box-shadow 0.3s ease;
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
 }
 .timeline-card:hover {
-    transform: translateY(-5px);
+    transform: translateY(-4px);
     box-shadow: 0 10px 20px rgba(0, 0, 0, 0.3) !important;
+}
+
+.coach-chat-box {
+    height: clamp(240px, 40vh, 360px);
+    overflow-y: auto;
+}
+
+.coach-welcome-msg {
+    background-color: #1E293B;
+    border-left: 3px solid #0F62FE;
+    color: #E2E8F0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .timeline-card {
+        transition: none;
+    }
+    .timeline-card:hover {
+        transform: none;
+    }
 }

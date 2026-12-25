@@ -1,7 +1,13 @@
 from flask import Blueprint, render_template, request, jsonify, session
 from agents.coding.coding_agent import generate_coding_problem
 from agents.coding.code_review import review_code
-from utils.session_manager import get_skills_summary
+from utils.session_manager import (
+    get_skills_summary,
+    start_coding_session,
+    save_coding_result,
+    mark_coding_failed,
+    try_session_submission_lock,
+)
 from schemas.fallback_defaults import FALLBACK_REVIEW
 
 coding_bp = Blueprint('coding', __name__)
@@ -19,45 +25,106 @@ def coding_setup():
 @coding_bp.route('/api/coding/generate', methods=['POST'])
 @limiter.limit("5 per minute")
 def api_generate_coding():
-    data = request.json or {}
-    role = str(data.get('role') or session.get('target_role', 'Software Engineer'))[:100]
-    difficulty = str(data.get('difficulty', 'Medium'))
-    if difficulty not in {'Easy', 'Medium', 'Hard'}:
-        difficulty = 'Medium'
+    raw_body = request.get_data()
+    data = request.get_json(silent=True)
+    if (raw_body and data is None) or (data is not None and not isinstance(data, dict)):
+        return jsonify({"status": "error", "message": "Invalid JSON object."}), 400
+    data = data or {}
 
-    # THE FIX: pull the candidate's REAL detected/missing skills from the
-    # resume analysis instead of hardcoded placeholders ("Docker, AWS").
+    raw_role = data.get('role')
+    if raw_role is not None:
+        if not isinstance(raw_role, str) or len(raw_role.strip()) > 100:
+            return jsonify({"status": "error", "message": "Invalid target role."}), 400
+        role = raw_role.strip() or session.get('target_role', 'Software Engineer')
+    else:
+        role = str(session.get('target_role', 'Software Engineer'))[:100]
+
+    difficulty = data.get('difficulty', 'Medium')
+    if not isinstance(difficulty, str) or difficulty not in {'Easy', 'Medium', 'Hard'}:
+        return jsonify({"status": "error", "message": "Invalid difficulty. Must be Easy, Medium, or Hard."}), 400
+
+    # Pull the candidate's REAL detected/missing skills from the resume analysis.
     skills, missing = get_skills_summary()
 
     result = generate_coding_problem(role, skills, missing, difficulty)
 
     if result['status'] == 'success':
-        session['active_problem'] = result['data']
+        start_coding_session(result['data'])
         return jsonify(result)
-    return jsonify({"status": "error", "message": "Failed to generate problem"}), 500
+    mark_coding_failed()
+    return jsonify({"status": "error", "message": "Failed to generate coding problem. Please try again."}), 503
+
+
+SUPPORTED_LANGUAGES = {
+    'python': 'Python',
+    'java': 'Java',
+    'cpp': 'C++',
+    'javascript': 'JavaScript',
+}
 
 
 @coding_bp.route('/api/coding/submit', methods=['POST'])
 @limiter.limit("5 per minute")
 def api_submit_code():
-    data = request.json
-    if not data:
-        return jsonify({"status": "error", "message": "Invalid or missing JSON body"}), 400
-    code = str(data.get('code', ''))[:10000]
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"status": "error", "message": "Invalid or missing JSON object"}), 400
 
-    problem = session.get('active_problem', {})
-    title = problem.get('title', 'Unknown Problem')
-    desc = problem.get('problem', 'No description available.')
+    code = data.get('code')
+    if not isinstance(code, str) or not code.strip():
+        return jsonify({"status": "error", "message": "Code submission must be a non-empty string."}), 400
+    if len(code) > 10000:
+        return jsonify({"status": "error", "message": "Code submission exceeds 10000 characters."}), 400
 
-    review_result = review_code(title, desc, code)
+    raw_lang = data.get('language', 'python')
+    if not isinstance(raw_lang, str) or raw_lang.strip().lower() not in SUPPORTED_LANGUAGES:
+        return jsonify({
+            "status": "error",
+            "message": "Unsupported programming language. Must be python, java, cpp, or javascript."
+        }), 400
+    language_label = SUPPORTED_LANGUAGES[raw_lang.strip().lower()]
 
-    if review_result['status'] == 'success':
-        # Store for the results page
-        session['last_review'] = review_result['data']
-        session['last_code'] = code
-        return jsonify({"status": "success", "redirect": "/coding/result"})
+    with try_session_submission_lock('coding_submit') as acquired:
+        if not acquired:
+            return jsonify({
+                "status": "error",
+                "message": "A code review is already in progress. Please wait."
+            }), 409
 
-    return jsonify({"status": "error", "message": "Failed to evaluate code"}), 500
+        # Prevent accidental duplicate submission of an already-scored identical solution
+        if (
+            session.get('coding_status') == 'completed'
+            and not session.get('coding_is_partial')
+            and session.get('last_code') == code
+            and session.get('last_language', 'Python') == language_label
+        ):
+            return jsonify({
+                "status": "error",
+                "message": "This solution was already reviewed. Modify your code or generate a new problem to submit again."
+            }), 409
+
+        problem = session.get('active_problem', {})
+        title = problem.get('title', 'Unknown Problem')
+        desc = problem.get('problem', 'No description available.')
+
+        review_result = review_code(title, desc, code, language=language_label)
+
+        if review_result['status'] == 'success':
+            is_fallback = bool(review_result.get('is_fallback', False))
+            is_partial = bool(review_result.get('is_partial', False))
+            score_is_fallback = bool(review_result.get('score_is_fallback', False))
+            session['last_language'] = language_label
+            save_coding_result(
+                review_result['data'],
+                code,
+                is_fallback=is_fallback,
+                is_partial=is_partial,
+                score_is_fallback=score_is_fallback,
+            )
+            return jsonify({"status": "success", "redirect": "/coding/result"})
+
+        mark_coding_failed()
+        return jsonify({"status": "error", "message": "Failed to evaluate code. Please try again."}), 503
 
 
 @coding_bp.route('/coding/result', methods=['GET'])

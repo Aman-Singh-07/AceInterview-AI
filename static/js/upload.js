@@ -7,7 +7,20 @@ document.addEventListener("DOMContentLoaded", () => {
     const analyzeBtn = document.getElementById("analyze-btn");
     const errorAlert = document.getElementById("error-alert");
     const uploadForm = document.getElementById("upload-form");
-    
+    const clearFileBtn = document.getElementById("clear-file-btn");
+    const browseLabel = document.getElementById("browse-label");
+    const uploadAnotherBtn = document.getElementById("upload-another-btn");
+
+    // Keyboard activation for the styled Browse label
+    if (browseLabel) {
+        browseLabel.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                fileInput.click();
+            }
+        });
+    }
+
     // Drag and Drop Events
     ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
         dropZone.addEventListener(eventName, preventDefaults, false);
@@ -40,18 +53,25 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function handleFiles(files) {
         errorAlert.classList.add('d-none');
-        if (files.length === 0) return;
-        
+        if (!files || files.length === 0) return;
+
         currentFile = files[0];
-        
-        // Front-end Validation
-        if (currentFile.type !== "application/pdf") {
-            showError("Only PDF resumes are accepted.");
+        const isPdfType = currentFile.type === "application/pdf";
+        const isPdfExt = currentFile.name.toLowerCase().endsWith(".pdf");
+
+        // Front-end Validation (server also verifies PDF signature and structure)
+        if (!isPdfExt || (currentFile.type && !isPdfType)) {
+            showError("Only PDF resumes (.pdf) are accepted.");
+            resetUI();
+            return;
+        }
+        if (currentFile.size === 0) {
+            showError("The selected PDF file is empty.");
             resetUI();
             return;
         }
         if (currentFile.size > 5 * 1024 * 1024) {
-            showError("File exceeds the 5 MB limit.");
+            showError("File exceeds the 5 MB limit. Please compress or choose a smaller PDF.");
             resetUI();
             return;
         }
@@ -60,22 +80,39 @@ document.addEventListener("DOMContentLoaded", () => {
         fileNameDisplay.textContent = currentFile.name;
         fileSizeDisplay.textContent = (currentFile.size / 1024).toFixed(1) + " KB";
         filePreview.classList.remove('d-none');
-        
+
         // Enable Button
         analyzeBtn.classList.remove('d-none');
         analyzeBtn.disabled = false;
     }
 
     function showError(message) {
-        errorAlert.textContent = "❌ " + message;
+        errorAlert.textContent = message;
         errorAlert.classList.remove('d-none');
     }
 
     function resetUI() {
         currentFile = null;
+        fileInput.value = "";
         filePreview.classList.add('d-none');
         analyzeBtn.classList.add('d-none');
         analyzeBtn.disabled = true;
+    }
+
+    if (clearFileBtn) {
+        clearFileBtn.addEventListener("click", () => {
+            errorAlert.classList.add('d-none');
+            resetUI();
+        });
+    }
+
+    if (uploadAnotherBtn) {
+        uploadAnotherBtn.addEventListener("click", () => {
+            document.getElementById('success-card').classList.add('d-none');
+            document.getElementById('upload-card').classList.remove('d-none');
+            errorAlert.classList.add('d-none');
+            resetUI();
+        });
     }
 
     // Handle AJAX Upload
@@ -90,7 +127,8 @@ document.addEventListener("DOMContentLoaded", () => {
         const progressContainer = document.getElementById('progress-container');
         const progressBar = document.getElementById('progress-bar');
         const progressText = document.getElementById('progress-text');
-        
+
+        errorAlert.classList.add('d-none');
         progressContainer.classList.remove('d-none');
         analyzeBtn.disabled = true;
 
@@ -104,30 +142,30 @@ document.addEventListener("DOMContentLoaded", () => {
             if (e.lengthComputable) {
                 const percentComplete = Math.round((e.loaded / e.total) * 100);
                 progressBar.style.width = percentComplete + '%';
+                progressBar.setAttribute('aria-valuenow', String(percentComplete));
                 progressText.textContent = `Uploading... ${percentComplete}%`;
             }
         };
 
         xhr.onload = function() {
             progressContainer.classList.add('d-none');
-            
+
             if (xhr.status === 200) {
                 const response = JSON.parse(xhr.responseText);
                 document.getElementById('upload-card').classList.add('d-none');
                 document.getElementById('success-card').classList.remove('d-none');
                 document.getElementById('success-filename').textContent = response.filename;
                 document.getElementById('success-role').textContent = response.role;
-                
-                // --- NEW: Activate the Analyze button ---
+
                 const analyzeLink = document.getElementById('analyze-resume-link');
                 analyzeLink.href = `/dashboard?filename=${encodeURIComponent(response.filename)}&role=${encodeURIComponent(response.role)}`;
                 analyzeLink.classList.remove('disabled');
             } else {
-                let errorMsg = "An error occurred during upload.";
+                let errorMsg = "An error occurred during upload. Please verify your PDF and try again.";
                 try {
                     const response = JSON.parse(xhr.responseText);
                     if (response.message) errorMsg = response.message;
-                } catch (e) {
+                } catch (err) {
                     console.error("Non-JSON error response received");
                 }
                 showError(errorMsg);
@@ -137,7 +175,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         xhr.onerror = function() {
             progressContainer.classList.add('d-none');
-            showError("Network error. Please try again.");
+            showError("Network error. Please check your connection and try again.");
             analyzeBtn.disabled = false;
         };
 

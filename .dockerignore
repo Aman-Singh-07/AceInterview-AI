@@ -1,0 +1,60 @@
+# Version control & CI metadata
+.git
+.git/
+.gitignore
+.github/
+
+# Secrets & local environment files (keep safe template only if ever needed)
+.env
+.env.*
+!.env.example
+
+# Runtime user/session/upload artifacts
+flask_session/
+uploads/
+*.log
+logs/
+
+# Python virtual environments, caches & build artifacts
+venv/
+.venv/
+env/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Temporary, backup & editor files
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Keys & certificates
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+
+# Non-runtime documentation, tests & academic assets
+docs/
+planning/
+references/
+tests/
+test_watsonx.py
+pytest.ini
+README.md
+*.pptx
+AceInterview AI Problem Statement.pdf

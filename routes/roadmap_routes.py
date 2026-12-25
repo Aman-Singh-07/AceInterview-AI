@@ -1,11 +1,11 @@
-from flask import Blueprint, render_template, request, jsonify
+from flask import Blueprint, render_template, request, jsonify, session
 from agents.roadmap.roadmap_agent import generate_personalized_roadmap, chat_with_coach
 from utils.session_manager import (
-    get_candidate_profile,
-    get_coding_score,
-    save_coding_score,
+    get_assessment_summary,
     get_overall_readiness,
-    save_overall_readiness,
+    save_roadmap_result,
+    mark_roadmap_failed,
+    STATUS_COMPLETED,
 )
 
 roadmap_bp = Blueprint('roadmap', __name__)
@@ -18,47 +18,70 @@ def roadmap_page():
     return render_template('roadmap.html')
 
 
-@roadmap_bp.route('/api/roadmap/generate', methods=['GET'])
+@roadmap_bp.route('/api/roadmap/generate', methods=['POST'])
 @limiter.limit("5 per minute")
 def api_generate_roadmap():
-    """Pulls REAL session data and triggers the AI roadmap generation."""
+    """Pulls centralized session assessment summary and generates/caches the 90-day roadmap."""
+    raw_body = request.get_data()
+    if raw_body:
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return jsonify({"status": "error", "message": "Invalid JSON object."}), 400
 
-    # Pulls the candidate's actual resume/interview data instead of
-    # hardcoded defaults for role, ATS score, and interview score.
-    profile = get_candidate_profile()
+    summary = get_assessment_summary()
 
-    # THE FIX: get_coding_score() is now the single source of truth for
-    # this value. It used to be computed inline here as
-    # `last_review.get('total_score', 85)` -- a DIFFERENT fallback (0)
-    # was independently duplicated in the /report route below, so a
-    # candidate who skipped the coding module could see two different
-    # coding scores depending on which page they viewed first.
-    coding = get_coding_score()
-    save_coding_score(coding)
-
-    # Use the real missing skills / strengths from the resume analysis,
-    # falling back to sensible generic text only if the candidate
-    # somehow skipped the resume upload stage.
-    missing = ", ".join(profile['missing_skills']) if profile['missing_skills'] else "Docker, CI/CD, System Design"
-    strengths = ", ".join(profile['strengths']) if profile['strengths'] else "Python, Java, Data Structures"
-
-    result = generate_personalized_roadmap(
-        profile['target_role'],
-        profile['ats_score'],
-        profile['interview_score'],
-        coding,
-        missing,
-        strengths
+    cache_key = (
+        f"{summary['target_role']}|{summary['ats_score']}|"
+        f"{summary['interview_score']}|{summary['coding_score']}"
     )
 
-    roadmap_data = result["data"]
+    if (
+        not summary['roadmap_stale']
+        and summary['roadmap_status'] == STATUS_COMPLETED
+        and session.get('roadmap_cache_key') == cache_key
+        and isinstance(session.get('roadmap_data'), dict)
+    ):
+        return jsonify({
+            "status": "success",
+            "data": session['roadmap_data'],
+            "deterministic_aggregate_score": summary['deterministic_aggregate_score'],
+            "is_fallback": False,
+            "is_partial": summary['roadmap_is_partial'],
+            "score_is_fallback": False,
+            "quality": "partial" if summary['roadmap_is_partial'] else "valid",
+            "cached": True,
+        })
 
-    # THE FIX: same centralization for readiness -- previously
-    # `session['overall_readiness'] = roadmap_data.get('overall_readiness', 80)`
-    # duplicated its default inline, separately from api_coach_chat()'s
-    # own inline default below.
-    save_overall_readiness(roadmap_data.get('overall_readiness', get_overall_readiness()))
+    missing = ", ".join(summary['missing_skills']) if summary['missing_skills'] else "Docker, CI/CD, System Design"
+    strengths = ", ".join(summary['strengths']) if summary['strengths'] else "Python, Java, Data Structures"
 
+    result = generate_personalized_roadmap(
+        summary['target_role'],
+        summary['ats_score'],
+        summary['interview_score'],
+        summary['coding_score'],
+        missing,
+        strengths,
+    )
+
+    if result.get('status') == 'error':
+        mark_roadmap_failed()
+        return jsonify({
+            "status": "error",
+            "message": "Unable to generate personalized roadmap right now. Please try again.",
+        }), 503
+
+    is_fallback = bool(result.get('is_fallback', False))
+    is_partial = bool(result.get('is_partial', False))
+    score_is_fallback = bool(result.get('score_is_fallback', False))
+    save_roadmap_result(
+        result['data'],
+        cache_key=cache_key,
+        is_fallback=is_fallback,
+        is_partial=is_partial,
+        score_is_fallback=score_is_fallback,
+    )
+    result['deterministic_aggregate_score'] = summary['deterministic_aggregate_score']
     return jsonify(result)
 
 
@@ -66,15 +89,20 @@ def api_generate_roadmap():
 @limiter.limit("5 per minute")
 def api_coach_chat():
     """Handles the interactive Q&A feature."""
-    data = request.json
-    if not data:
-        return jsonify({"status": "error", "message": "Invalid or missing JSON body"}), 400
-    user_message = str(data.get('message', ''))[:2000]
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"status": "error", "message": "Invalid or missing JSON object"}), 400
 
-    profile = get_candidate_profile()
+    user_message = data.get('message')
+    if not isinstance(user_message, str) or not user_message.strip():
+        return jsonify({"status": "error", "message": "Message must be a non-empty string."}), 400
+    if len(user_message) > 2000:
+        return jsonify({"status": "error", "message": "Message exceeds 2000 characters."}), 400
+
+    summary = get_assessment_summary()
     readiness = get_overall_readiness()
 
-    reply = chat_with_coach(profile['target_role'], readiness, user_message)
+    reply = chat_with_coach(summary['target_role'], readiness, user_message.strip())
     return jsonify({"status": "success", "reply": reply})
 
-
+
