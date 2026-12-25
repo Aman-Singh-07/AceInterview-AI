@@ -1,20 +1,15 @@
 {% extends 'base.html' %}
-{% block title %}IBM BOB Code Review | AceInterview AI{% endblock %}
+{% block title %}AI Code Review | AceInterview AI{% endblock %}
 
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/coding.css') }}">
 {% endblock %}
 
-{% block workflow_bar %}
-{% set active_stage = 'coding' %}
-{% include 'components/workflow_stepper.html' %}
-{% endblock %}
-
 {% block content %}
-<div class="container py-5">
+<div class="container py-4 py-md-5">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
-            <h1 class="h2 font-poppins fw-bold mb-1"><i class="bi bi-robot text-ibm-blue" aria-hidden="true"></i> IBM BOB Code Review</h1>
+            <h1 class="h2 font-poppins fw-bold mb-1"><i class="bi bi-code-square text-ibm-blue" aria-hidden="true"></i> AI Code Review</h1>
             <span class="badge bg-surface border border-secondary text-info">Language: {{ review.language | default('Python') }}</span>
         </div>
         {% if review.is_fallback %}
@@ -30,13 +25,13 @@
 
     <div class="alert alert-secondary mb-4" role="note">
         <i class="bi bi-info-circle me-2" aria-hidden="true"></i>
-        <strong>Advisory Static Analysis:</strong> This IBM BOB review evaluates structure, logic, readability, and Big-O complexity statically without compiling or executing your code against test cases.
+        <strong>AI-assisted static review:</strong> Your code is reviewed for logic, syntax, readability and complexity without being executed.
     </div>
 
     {% if review.is_fallback or review.score_is_fallback %}
     <div class="alert alert-warning mb-4" role="alert">
         <i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i>
-        <strong>Fallback Code Review:</strong> IBM BOB's output could not be fully parsed for scoring, so placeholder feedback is displayed and this attempt was not saved as an official coding score. <a href="/coding" class="alert-link">Retry coding challenge</a>.
+        <strong>Fallback Code Review:</strong> The AI response could not be fully parsed for scoring, so placeholder feedback is displayed and this attempt was not saved as an official coding score. <a href="/coding" class="alert-link">Retry coding challenge</a>.
     </div>
     {% elif review.is_partial %}
     <div class="alert alert-info mb-4" role="alert">
@@ -79,7 +74,7 @@
         </div>
 
         <div class="col-md-8">
-            <div class="card bg-dark-slate border-secondary h-100 p-4 custom-scrollbar overflow-auto coding-result-detail">
+            <div class="card bg-dark-slate border-secondary h-100 p-4 coding-result-detail">
                 <h2 class="h4 border-bottom border-secondary pb-2 mb-4">Detailed Analysis</h2>
                 
                 <h3 class="h6 text-ibm-blue fw-bold mt-3"><i class="bi bi-gear-fill" aria-hidden="true"></i> Logic &amp; Approach</h3>
@@ -91,22 +86,53 @@
                 <h3 class="h6 text-ibm-blue fw-bold mt-3"><i class="bi bi-eye-fill" aria-hidden="true"></i> Readability Feedback</h3>
                 <p class="text-light small">{{ review.readability_feedback }}</p>
 
-                <h3 class="h6 text-ibm-blue fw-bold mt-3"><i class="bi bi-bug-fill" aria-hidden="true"></i> Potential Bugs</h3>
-                <ul class="text-light small">
+                {% set missing_list = review.missing_fields if review.missing_fields is defined else [] %}
+                {% set bugs_items = [] %}
+                {% if review.bugs is iterable and review.bugs is not string %}
                     {% for bug in review.bugs %}
+                        {% set b_clean = (bug | string).strip() %}
+                        {% if b_clean and b_clean != '-' %}
+                            {% set _ = bugs_items.append(b_clean) %}
+                        {% endif %}
+                    {% endfor %}
+                {% endif %}
+                <h3 class="h6 text-ibm-blue fw-bold mt-3"><i class="bi bi-bug-fill" aria-hidden="true"></i> Potential Bugs</h3>
+                {% if bugs_items %}
+                <ul class="text-light small">
+                    {% for bug in bugs_items %}
                     <li>{{ bug }}</li>
                     {% endfor %}
                 </ul>
+                {% elif review.is_fallback or 'bugs' in missing_list %}
+                <p class="text-warning small mb-2">Bug findings were unavailable because the AI response was incomplete.</p>
+                {% else %}
+                <p class="text-secondary small mb-2">No specific issues were identified in this review.</p>
+                {% endif %}
 
-                <h3 class="h6 text-ibm-blue fw-bold mt-3"><i class="bi bi-arrow-up-circle-fill" aria-hidden="true"></i> Suggested Improvements</h3>
-                <ul class="text-light small">
+                {% set imp_items = [] %}
+                {% if review.improvements is iterable and review.improvements is not string %}
                     {% for imp in review.improvements %}
+                        {% set i_clean = (imp | string).strip() %}
+                        {% if i_clean and i_clean != '-' %}
+                            {% set _ = imp_items.append(i_clean) %}
+                        {% endif %}
+                    {% endfor %}
+                {% endif %}
+                <h3 class="h6 text-ibm-blue fw-bold mt-3"><i class="bi bi-arrow-up-circle-fill" aria-hidden="true"></i> Suggested Improvements</h3>
+                {% if imp_items %}
+                <ul class="text-light small">
+                    {% for imp in imp_items %}
                     <li>{{ imp }}</li>
                     {% endfor %}
                 </ul>
+                {% elif review.is_fallback or 'improvements' in missing_list %}
+                <p class="text-warning small mb-2">Improvement suggestions were unavailable because the AI response was incomplete.</p>
+                {% else %}
+                <p class="text-secondary small mb-2">No specific improvements were identified in this review.</p>
+                {% endif %}
 
                 <div class="bg-surface p-3 rounded mt-4 border-start border-4 border-ibm-blue">
-                    <h3 class="h6 fw-bold text-light"><i class="bi bi-lightbulb-fill text-warning" aria-hidden="true"></i> AI Explanation</h3>
+                    <h3 class="h6 fw-bold text-light"><i class="bi bi-lightbulb-fill text-warning" aria-hidden="true"></i> Code Review Summary</h3>
                     <p class="text-secondary small mb-0">{{ review.explanation }}</p>
                 </div>
             </div>
@@ -115,8 +141,19 @@
     
     <div class="text-center mt-5 d-flex justify-content-center gap-3 flex-wrap">
         <a href="/coding" class="btn btn-outline-info rounded-pill px-4 py-3"><i class="bi bi-arrow-repeat me-2" aria-hidden="true"></i>Retry Coding Challenge</a>
-        <a href="/report" target="_blank" rel="noopener noreferrer" class="btn btn-outline-light rounded-pill px-4 py-3"><i class="bi bi-file-earmark-pdf-fill text-danger me-2" aria-hidden="true"></i> Download Full Interview Report</a>
+        {% if workflow and workflow.roadmap_unlocked %}
         <a href="/roadmap" class="btn btn-ibm-blue rounded-pill px-4 py-3">Generate Personalized Roadmap <i class="bi bi-arrow-right ms-2" aria-hidden="true"></i></a>
+        {% elif workflow and not workflow.interview_completed %}
+        <a href="/interview" class="btn btn-ibm-blue rounded-pill px-4 py-3"><i class="bi bi-mic-fill me-2" aria-hidden="true"></i>Complete Mock Interview</a>
+        {% endif %}
+        {% if workflow and workflow.report_unlocked %}
+        <a href="/report" target="_blank" rel="noopener noreferrer" class="btn btn-outline-light rounded-pill px-4 py-3"><i class="bi bi-file-earmark-pdf-fill text-danger me-2" aria-hidden="true"></i> Download Full Interview Report</a>
+        {% endif %}
     </div>
+    {% if workflow and not workflow.report_unlocked %}
+    <p class="text-center text-secondary small mt-3 mb-0">
+        <i class="bi bi-lock me-1" aria-hidden="true"></i>{{ workflow.lock_reasons.report }}
+    </p>
+    {% endif %}
 </div>
 {% endblock %}

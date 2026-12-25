@@ -23,18 +23,19 @@ class TestPhase2DUIAccessibility:
         assert 'aria-label="Toggle navigation"' in html
         assert 'rel="noopener noreferrer"' in html
 
-    def test_workflow_stepper_locks_analysis_until_resume_uploaded(self, client):
+    def test_single_navbar_locks_analysis_until_resume_uploaded(self, client):
         res = client.get("/upload")
         assert res.status_code == 200
         html = res.get_data(as_text=True)
 
-        assert 'aria-label="Assessment progress"' in html
-        assert 'aria-current="step"' in html
+        assert 'aria-label="Primary navigation"' in html
+        assert 'aria-current="page"' in html
         assert 'aria-disabled="true"' in html
-        assert "1. Resume" in html
-        assert "2. Analysis" in html
+        assert "workflow-stepper" not in html
+        assert "Dashboard" in html
+        assert "Upload" in html
 
-    def test_workflow_stepper_reflects_completed_and_outdated_stages(self, client, synthetic_pdf_bytes):
+    def test_single_navbar_unlocks_dashboard_after_resume_upload(self, client, synthetic_pdf_bytes):
         import io
         up_res = client.post(
             "/api/upload",
@@ -46,49 +47,24 @@ class TestPhase2DUIAccessibility:
 
         with client.session_transaction() as sess:
             sess["analyzed_filename"] = filename
+            sess["analyzed_role"] = "Backend Engineer"
             sess["target_role"] = "Backend Engineer"
             sess["resume_status"] = "completed"
-            sess["resume_analysis"] = {
-                "ats_score": 82,
-                "interview_score": 74,
-                "is_fallback": False,
-                "is_partial": False,
-            }
-            sess["last_review"] = {
-                "total_score": 88,
-                "logic_score": 35,
-                "syntax_score": 18,
-                "readability_score": 13,
-                "complexity_score": 13,
-                "edge_cases_score": 9,
-                "language": "python",
-                "time_complexity": "O(n)",
-                "space_complexity": "O(n)",
-                "logic_feedback": "Good",
-                "syntax_feedback": "Valid",
-                "readability_feedback": "Clear",
-                "bugs": [],
-                "improvements": [],
-                "explanation": "Linear pass.",
-                "is_fallback": False,
-                "score_is_fallback": False,
-            }
-            sess["coding_status"] = "completed"
-            sess["coding_score"] = 88
-            sess["roadmap_stale"] = True
-            sess["roadmap_status"] = "completed"
-            sess["roadmap_data"] = {
-                "career_readiness": 80,
-                "roadmap": {"day_30": ["A"], "day_60": ["B"], "day_90": ["C"]},
-                "is_fallback": False,
-            }
+            sess["ats_score"] = 82
+            sess["resume_predicted_interview_score"] = 74
 
-        res = client.get(f"/dashboard?filename={filename}&role=Backend%20Engineer")
+        res = client.get("/dashboard")
         assert res.status_code == 200
         dash_html = res.get_data(as_text=True)
-        assert 'aria-disabled="true"' not in dash_html
-        assert "is-completed" in dash_html
-        assert "Outdated" in dash_html
+        # In State 3: Dashboard, Interview, and Coding are unlocked; Roadmap and Report remain locked
+        assert 'href="/dashboard"' in dash_html
+        assert 'href="/interview"' in dash_html
+        assert 'href="/coding"' in dash_html
+        assert 'aria-disabled="true"' in dash_html
+        assert 'href="/roadmap"' not in dash_html
+        assert 'href="/report"' not in dash_html
+        assert "workflow-stepper" not in dash_html
+        assert "Estimated ATS Match" in dash_html
 
     def test_upload_page_form_labels_and_recovery_controls(self, client):
         res = client.get("/upload")
@@ -105,6 +81,10 @@ class TestPhase2DUIAccessibility:
         assert "5 MB" in html
 
     def test_interview_page_labels_progress_and_live_region(self, client):
+        with client.session_transaction() as sess:
+            sess["analyzed_filename"] = "candidate.pdf"
+            sess["resume_status"] = "completed"
+            sess["ats_score"] = 80
         res = client.get("/interview")
         assert res.status_code == 200
         html = res.get_data(as_text=True)
@@ -117,6 +97,10 @@ class TestPhase2DUIAccessibility:
         assert 'aria-live="polite"' in html
 
     def test_coding_and_coding_result_advisory_and_accessibility(self, client):
+        with client.session_transaction() as sess:
+            sess["analyzed_filename"] = "candidate.pdf"
+            sess["resume_status"] = "completed"
+            sess["ats_score"] = 80
         res = client.get("/coding")
         assert res.status_code == 200
         coding_html = res.get_data(as_text=True)
@@ -125,7 +109,7 @@ class TestPhase2DUIAccessibility:
         assert 'for="code-diff"' in coding_html
         assert 'for="language-select"' in coding_html
         assert 'for="code-editor"' in coding_html
-        assert "Advisory Static Analysis" in coding_html
+        assert "AI-assisted static review" in coding_html
 
         with client.session_transaction() as sess:
             sess["last_review"] = {
@@ -152,7 +136,7 @@ class TestPhase2DUIAccessibility:
         assert res_result.status_code == 200
         result_html = res_result.get_data(as_text=True)
         assert result_html.count('role="progressbar"') == 5
-        assert "Advisory Static Analysis" in result_html
+        assert "AI-assisted static review" in result_html
         assert "Retry Coding Challenge" in result_html
 
     def test_dashboard_without_session_redirects_to_upload(self, client):
@@ -165,9 +149,16 @@ class TestPhase2DUIAccessibility:
         assert "Please upload and analyze your resume first." in followed.get_data(as_text=True)
 
     def test_roadmap_and_report_accessibility_and_print_layout(self, client):
+        # State 5: Roadmap unlocked, Final Report still locked
         with client.session_transaction() as sess:
-            sess["resume_filename"] = "candidate.pdf"
+            sess["analyzed_filename"] = "candidate.pdf"
             sess["target_role"] = "Software Engineer"
+            sess["resume_status"] = "completed"
+            sess["ats_score"] = 80
+            sess["interview_status"] = "completed"
+            sess["interview_score"] = 76
+            sess["coding_status"] = "completed"
+            sess["coding_score"] = 84
 
         res_rm = client.get("/roadmap")
         assert res_rm.status_code == 200
@@ -175,10 +166,19 @@ class TestPhase2DUIAccessibility:
         assert 'for="coach-input"' in rm_html
         assert 'id="coach-chat-history"' in rm_html
         assert 'aria-live="polite"' in rm_html
-        assert "Foundation &amp; Core Gaps" in rm_html
-        assert "Applied Projects &amp; Practice" in rm_html
-        assert "Mock Mastery &amp; Readiness" in rm_html
-        assert 'href="/report"' in rm_html
+        assert "Foundation and Skill Development" in rm_html
+        assert "Practical Projects and Applied Learning" in rm_html
+        assert "Interview Preparation and Career Readiness" in rm_html
+        assert 'href="/report"' not in rm_html
+        assert 'id="report-locked-note"' in rm_html
+
+        # State 6: Roadmap completed unlocks Final Report
+        with client.session_transaction() as sess:
+            sess["roadmap_status"] = "completed"
+            sess["overall_readiness"] = 82
+
+        res_rm_done = client.get("/roadmap")
+        assert 'href="/report"' in res_rm_done.get_data(as_text=True)
 
         res_rep = client.get("/report")
         assert res_rep.status_code == 200

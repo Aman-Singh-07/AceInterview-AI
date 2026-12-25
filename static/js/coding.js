@@ -45,7 +45,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 },
                 body: JSON.stringify(payload)
             });
-            const data = await res.json();
+            const data = await window.parseJsonSafe(res);
             
             if (res.ok && data.status === 'success') {
                 populateWorkspace(data.data);
@@ -58,6 +58,9 @@ document.addEventListener("DOMContentLoaded", () => {
                     parsedMins = 20;
                 }
                 startTimer(parsedMins * 60);
+            } else if (res.status === 403 && data.redirect) {
+                window.location.href = data.redirect;
+                return;
             } else {
                 window.showToast("Error: " + (data.message || "Failed to generate challenge."));
                 generateBtn.textContent = 'Generate Personal Challenge';
@@ -87,7 +90,7 @@ document.addEventListener("DOMContentLoaded", () => {
             clearInterval(timerIntervalId);
             timerIntervalId = null;
         }
-        setButtonLoading(submitBtn, "IBM BOB Reviewing...");
+        setButtonLoading(submitBtn, "Reviewing solution...");
         submitBtn.disabled = true;
 
         try {
@@ -102,25 +105,28 @@ document.addEventListener("DOMContentLoaded", () => {
                     language: languageSelect ? languageSelect.value : 'python'
                 })
             });
-            const data = await res.json();
+            const data = await window.parseJsonSafe(res);
             
             if (res.ok && data.status === 'success') {
                 window.location.href = data.redirect;
+            } else if (res.status === 403 && data.redirect) {
+                window.location.href = data.redirect;
+                return;
             } else {
                 window.showToast("Error: " + (data.message || "Failed to review code."));
-                submitBtn.textContent = 'Submit to IBM BOB';
+                submitBtn.textContent = 'Submit Solution';
                 submitBtn.disabled = false;
                 isSubmittingCode = false;
             }
         } catch (err) {
             window.showToast("Network error submitting code. Please try again.");
-            submitBtn.textContent = 'Submit to IBM BOB';
+            submitBtn.textContent = 'Submit Solution';
             submitBtn.disabled = false;
             isSubmittingCode = false;
         }
     }
 
-    // Submit Code to BOB
+    // Submit code solution for AI-assisted static review
     submitBtn.addEventListener("click", () => submitSolution(false));
 
     function populateWorkspace(prob) {
@@ -155,13 +161,15 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         let timer = duration, minutes, seconds;
         const display = document.getElementById("timer");
-        timerIntervalId = setInterval(function () {
+        function renderTick() {
             minutes = parseInt(timer / 60, 10);
             seconds = parseInt(timer % 60, 10);
             minutes = minutes < 10 ? "0" + minutes : minutes;
             seconds = seconds < 10 ? "0" + seconds : seconds;
             display.textContent = minutes + ":" + seconds;
-            
+        }
+        renderTick();
+        timerIntervalId = setInterval(function () {
             if (--timer < 0) {
                 clearInterval(timerIntervalId);
                 timerIntervalId = null;
@@ -170,7 +178,9 @@ document.addEventListener("DOMContentLoaded", () => {
                     window.showToast("Time is up! Auto-submitting your code...", "primary");
                 }
                 submitSolution(true);
+                return;
             }
+            renderTick();
         }, 1000);
     }
 

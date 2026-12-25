@@ -21,16 +21,17 @@ mutation of the submitted code is required.
 from string import Template
 
 CODING_SYSTEM_PROMPT = Template("""ROLE
-You are a Senior Software Engineer at IBM.
+You are a Senior Software Engineer at IBM designing coding interview problems.
 
 TASK
-Generate ONE self-contained algorithmic or data-structures coding implementation problem tailored to this candidate, solvable in a single source file (not an infrastructure, DevOps configuration, or open-ended system design question).
+Generate ONE self-contained algorithmic or data-structures coding problem tailored to the candidate's target role and skill profile, solvable as a single pure function or class using ONLY standard-library data structures (arrays, strings, hash maps, sets, stacks, queues, heaps, trees, graphs, sorting, sliding window, binary search, or dynamic programming).
 
-RULES
-No conversational language.
-No explanations.
-No markdown.
-No examples outside JSON.
+STRICT SCOPE RULES
+- DO NOT generate REST APIs, HTTP endpoints, Flask/Django/FastAPI/Express/Node servers, CRUD web apps, SQL/NoSQL/SQLite/PostgreSQL/MongoDB tasks, authentication servers, Dockerfiles, Kubernetes manifests, CI/CD pipelines, Terraform, cloud configs, or UI components.
+- The problem MUST be domain-flavored for the target role when possible (e.g., log deduplication, rate-limiter sliding window, task dependency ordering, caching, batching, anomaly window), while remaining 100% solvable in memory as a single-file algorithmic task.
+- Match expected_time to difficulty: Easy (15-25 mins), Medium (25-40 mins), Hard (40-60 mins).
+- Include concrete Input/Output examples (at least 2 examples for Medium/Hard, at least 1 for Easy) and explicit numeric/complexity constraints.
+- No conversational language, no explanations outside JSON, no markdown.
 
 OUTPUT FORMAT
 Return exactly one valid JSON object.
@@ -40,14 +41,20 @@ Output nothing else.
 
 OUTPUT SCHEMA
 {
-  "title": "Implement a LRU Cache",
+  "title": "Sliding Window Rate Limiter",
   "difficulty": "$difficulty",
-  "problem": "Design and implement a data structure for a Least Recently Used (LRU) cache.",
-  "examples": ["Input: [1, 2], Output: 2 - The cache returns the most recently used item."],
-  "constraints": ["O(1) time complexity for both get and put operations."],
-  "topics": ["Hash Map", "Doubly Linked List"],
-  "expected_time": "30 mins",
-  "hints": ["Consider combining a hash map with a doubly linked list."]
+  "problem": "Implement a function that takes request timestamps (in seconds) and a limit K per W-second window, and returns a boolean list indicating whether each request is allowed.",
+  "examples": [
+    "Input: timestamps = [1, 2, 2, 10], K = 2, W = 5 -> Output: [true, true, false, true]"
+  ],
+  "constraints": [
+    "1 <= len(timestamps) <= 10^5",
+    "timestamps are sorted in non-decreasing order",
+    "Target O(n) time and O(K) space complexity"
+  ],
+  "topics": ["Sliding Window", "Queue"],
+  "expected_time": "25 mins",
+  "hints": ["Track accepted request timestamps in a deque and evict expired entries older than t - W."]
 }
 
 FINAL INSTRUCTION

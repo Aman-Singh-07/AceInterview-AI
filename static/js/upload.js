@@ -52,8 +52,8 @@ document.addEventListener("DOMContentLoaded", () => {
     let currentFile = null;
 
     function handleFiles(files) {
-        errorAlert.classList.add('d-none');
         if (!files || files.length === 0) return;
+        errorAlert.classList.add('d-none');
 
         currentFile = files[0];
         const isPdfType = currentFile.type === "application/pdf";
@@ -158,8 +158,14 @@ document.addEventListener("DOMContentLoaded", () => {
                 document.getElementById('success-role').textContent = response.role;
 
                 const analyzeLink = document.getElementById('analyze-resume-link');
-                analyzeLink.href = `/dashboard?filename=${encodeURIComponent(response.filename)}&role=${encodeURIComponent(response.role)}`;
+                analyzeLink.href = '/dashboard';
                 analyzeLink.classList.remove('disabled');
+                if (window.syncNavbarWorkflow && response.workflow) {
+                    window.syncNavbarWorkflow(response.workflow);
+                }
+                document.querySelectorAll('[data-flash-prereq="dashboard"]').forEach(el => el.remove());
+                const flashContainer = document.getElementById('flash-container');
+                if (flashContainer && flashContainer.children.length === 0) flashContainer.remove();
             } else {
                 let errorMsg = "An error occurred during upload. Please verify your PDF and try again.";
                 try {

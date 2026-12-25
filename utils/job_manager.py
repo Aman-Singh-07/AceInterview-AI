@@ -122,8 +122,13 @@ class JobManager:
         with cls._job_lock(job_id):
             cls._atomic_write_json(job_file, job_data)
 
-        # Run cleanup whenever a new job is created
+        # Run cleanup whenever a new job is created (jobs + abandoned temp PDFs)
         cls.cleanup_stale_jobs()
+        try:
+            from utils.file_validator import cleanup_abandoned_resumes
+            cleanup_abandoned_resumes(current_app.config['UPLOAD_FOLDER'])
+        except Exception:
+            pass
         return job_id
 
     @classmethod
@@ -189,8 +194,39 @@ class JobManager:
             return job_data
 
     @classmethod
-    def cleanup_stale_jobs(cls, max_age_seconds=3600):
-        """Deletes job files and leftover temp files older than max_age_seconds (default 1 hour)."""
+    def find_active_job_for_owner_file(cls, owner_token, filename, role, timeout_seconds=300):
+        """
+        Scans job files on disk for an active (queued/running, non-expired) job
+        matching (owner_token, filename, role). Prevents duplicate jobs when two
+        tabs submit concurrently with pre-commit session snapshots.
+        """
+        if not owner_token or not filename:
+            return None
+        jobs_dir = cls._get_jobs_dir()
+        now = time.time()
+        for filepath in glob.glob(os.path.join(jobs_dir, "*.json")):
+            stem = os.path.splitext(os.path.basename(filepath))[0]
+            if not cls.is_valid_job_id(stem):
+                continue
+            try:
+                job_data = cls.get_job(stem, timeout_seconds=timeout_seconds)
+                if (
+                    isinstance(job_data, dict)
+                    and job_data.get('status') in ('queued', 'running')
+                    and job_data.get('owner_token') == owner_token
+                    and job_data.get('filename') == filename
+                    and job_data.get('role') == role
+                ):
+                    created_at = job_data.get('created_at', 0)
+                    if isinstance(created_at, (int, float)) and (now - created_at) <= timeout_seconds:
+                        return stem
+            except Exception:
+                continue
+        return None
+
+    @classmethod
+    def cleanup_stale_jobs(cls, max_age_seconds=900):
+        """Deletes job files and leftover temp files older than max_age_seconds (default 15 min)."""
         jobs_dir = cls._get_jobs_dir()
         now = time.time()
 

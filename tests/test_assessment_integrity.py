@@ -12,28 +12,52 @@ from utils.session_manager import (
 )
 
 
-def test_empty_and_partial_assessment_report_states(client):
-    # Empty session must not display fabricated passing scores (75/80/85)
-    rep = client.get("/report")
-    assert rep.status_code == 200
-    html = rep.get_data(as_text=True)
-    assert "Not Attempted" in html
-    assert "75%" not in html
-    assert "80%" not in html
-    assert "85%" not in html
+def test_empty_and_partial_assessment_report_states(app, client):
+    # Empty session must redirect away from /report AND expose no fabricated scores
+    rep = client.get("/report", follow_redirects=False)
+    assert rep.status_code == 302
+    assert "/upload" in rep.headers.get("Location", "")
+    with client.session_transaction():
+        pass
+    with app.test_request_context():
+        summary = get_assessment_summary()
+        assert summary["resume_status"] == STATUS_NOT_ATTEMPTED
+        assert summary["ats_score"] is None
+        assert summary["interview_score"] is None
+        assert summary["coding_score"] is None
+        assert summary["overall_readiness"] is None
 
-    # Partial session with resume baseline only distinguishes baseline from mock interview
+    # Partial session with resume baseline only stays locked from /report and distinguishes baseline
     with client.session_transaction() as sess:
         sess["target_role"] = "Backend Developer"
         sess["resume_status"] = STATUS_COMPLETED
         sess["ats_score"] = 72
         sess["resume_predicted_interview_score"] = 64
 
-    rep2 = client.get("/report")
-    html2 = rep2.get_data(as_text=True)
-    assert "72%" in html2
-    assert "Resume Baseline: 64%" in html2
-    assert "Not Attempted" in html2
+    rep2 = client.get("/report", follow_redirects=False)
+    assert rep2.status_code == 302
+    assert "/dashboard" in rep2.headers.get("Location", "")
+    rep2_followed = client.get("/report", follow_redirects=True)
+    assert rep2_followed.status_code == 200
+    assert "75%" not in rep2_followed.get_data(as_text=True)
+    assert "80%" not in rep2_followed.get_data(as_text=True)
+    assert "85%" not in rep2_followed.get_data(as_text=True)
+
+    # Full State 6 session renders report cleanly with exact scores
+    with client.session_transaction() as sess:
+        sess["interview_status"] = STATUS_COMPLETED
+        sess["interview_score"] = 70
+        sess["coding_status"] = STATUS_COMPLETED
+        sess["coding_score"] = 81
+        sess["roadmap_status"] = STATUS_COMPLETED
+        sess["overall_readiness"] = 74
+    rep3 = client.get("/report")
+    assert rep3.status_code == 200
+    html3 = rep3.get_data(as_text=True)
+    assert "72%" in html3
+    assert "70%" in html3
+    assert "81%" in html3
+    assert "74%" in html3
 
 
 def test_zero_and_boundary_scores_preserved_across_pipeline(client, mock_granite_ai, synthetic_pdf_bytes):
@@ -63,7 +87,7 @@ def test_zero_and_boundary_scores_preserved_across_pipeline(client, mock_granite
             break
         time.sleep(0.05)
 
-    dash = client.get(f"/dashboard?filename={fn}&role=SWE")
+    dash = client.get("/dashboard")
     assert dash.status_code == 200
     assert b"0%" in dash.data
     assert b"100%" in dash.data
@@ -107,11 +131,22 @@ def test_zero_and_boundary_scores_preserved_across_pipeline(client, mock_granite
 
     rep = client.get("/report").get_data(as_text=True)
     assert rep.count('<div class="score-value">0%</div>') == 4
-    assert "Deterministic Stage Average: 0%" in rep
+    assert "Assessment Average: 0%" in rep
 
 
 def test_coding_score_sync_and_roadmap_invalidation(app, client, mock_granite_ai):
-    # Generate roadmap before coding -> must NOT freeze fake 85 coding score
+    # Seed completed Resume, Interview, and initial Coding (State 5)
+    with client.session_transaction() as sess:
+        sess["analyzed_filename"] = "resume_sync.pdf"
+        sess["uploaded_filename"] = "resume_sync.pdf"
+        sess["target_role"] = "SWE"
+        sess["resume_status"] = STATUS_COMPLETED
+        sess["ats_score"] = 80
+        sess["interview_status"] = STATUS_COMPLETED
+        sess["interview_score"] = 75
+        sess["coding_status"] = STATUS_COMPLETED
+        sess["coding_score"] = 60
+
     mock_granite_ai.return_value = (json.dumps({
         "overall_readiness": 70, "summary": "Initial",
         "priority_skills": ["DSA"], "day_30_plan": ["A"],
@@ -120,10 +155,9 @@ def test_coding_score_sync_and_roadmap_invalidation(app, client, mock_granite_ai
     }), None)
     rm1 = client.post("/api/roadmap/generate", json={})
     assert rm1.status_code == 200
-    with client.session_transaction() as sess:
-        assert sess.get("coding_score") is None
+    assert rm1.get_json()["report_unlocked"] is True
 
-    # Now generate & submit coding challenge scoring 40
+    # Starting a new coding challenge clears coding score, invalidates roadmap, and re-locks /report
     mock_granite_ai.return_value = (json.dumps({
         "title": "Two Sum", "difficulty": "Medium", "problem": "Find pair",
         "examples": [], "constraints": [], "topics": [], "expected_time": "20 mins", "hints": []
@@ -131,8 +165,10 @@ def test_coding_score_sync_and_roadmap_invalidation(app, client, mock_granite_ai
     assert client.post("/api/coding/generate", json={"role": "SWE", "difficulty": "Medium"}).status_code == 200
     with client.session_transaction() as sess:
         assert sess.get("coding_status") == STATUS_IN_PROGRESS
+        assert sess.get("coding_score") is None
         assert sess.get("roadmap_stale") is True
         assert sess.get("overall_readiness") is None
+    assert client.get("/report", follow_redirects=False).status_code == 302
 
     mock_granite_ai.return_value = (json.dumps({
         "syntax_score": 10, "logic_score": 10, "readability_score": 10,
@@ -143,13 +179,12 @@ def test_coding_score_sync_and_roadmap_invalidation(app, client, mock_granite_ai
     }), None)
     assert client.post("/api/coding/submit", json={"code": "def solve(): return []"}).status_code == 200
 
-    # Report immediately reflects 40% and outdated readiness (not stale 70% or fake 85%)
-    rep = client.get("/report").get_data(as_text=True)
-    assert "40%" in rep
-    assert "85%" not in rep
-    assert "Outdated (Re-generate Roadmap)" in rep
+    # Report stays locked until roadmap is regenerated after coding retake
+    locked_rep = client.get("/report", follow_redirects=False)
+    assert locked_rep.status_code == 302
+    assert "/roadmap" in locked_rep.headers.get("Location", "")
 
-    # Regenerating roadmap recalculates with updated coding score and clears stale flag
+    # Regenerating roadmap recalculates with updated coding score (40%) and unlocks report
     mock_granite_ai.return_value = (json.dumps({
         "overall_readiness": 52, "summary": "Updated with coding",
         "priority_skills": ["Algorithms"], "day_30_plan": ["A"],
@@ -159,6 +194,12 @@ def test_coding_score_sync_and_roadmap_invalidation(app, client, mock_granite_ai
     rm2 = client.post("/api/roadmap/generate", json={})
     assert rm2.status_code == 200
     assert rm2.get_json()["data"]["overall_readiness"] == 52
+    assert rm2.get_json()["report_unlocked"] is True
+
+    rep = client.get("/report").get_data(as_text=True)
+    assert "40%" in rep
+    assert "85%" not in rep
+    assert "52%" in rep
 
     # Second call with unchanged upstream scores hits cache without calling AI again
     call_count_before = mock_granite_ai.call_count
@@ -170,8 +211,14 @@ def test_coding_score_sync_and_roadmap_invalidation(app, client, mock_granite_ai
 
 def test_interview_retake_clears_old_score_and_invalidates_roadmap(client, mock_granite_ai):
     with client.session_transaction() as sess:
+        sess["analyzed_filename"] = "resume_retake.pdf"
+        sess["uploaded_filename"] = "resume_retake.pdf"
+        sess["resume_status"] = STATUS_COMPLETED
+        sess["ats_score"] = 80
         sess["interview_score"] = 90
         sess["interview_status"] = STATUS_COMPLETED
+        sess["coding_score"] = 85
+        sess["coding_status"] = STATUS_COMPLETED
         sess["overall_readiness"] = 85
         sess["roadmap_status"] = STATUS_COMPLETED
 
@@ -205,9 +252,19 @@ def test_fallback_partial_and_failed_ai_responses_handled_explicitly(client, moc
     assert st["is_fallback"] is True
     assert st["quality"] == "fallback"
 
-    dash_html = client.get(f"/dashboard?filename={fn}&role=SWE").get_data(as_text=True)
+    dash_html = client.get("/dashboard").get_data(as_text=True)
     assert "Fallback Result:" in dash_html
     assert "N/A" in dash_html
+    # Fallback resume keeps Interview & Coding locked
+    assert client.post("/api/interview/start", json={"type": "Technical", "difficulty": "Medium", "num_questions": 1}).status_code == 403
+    assert client.post("/api/coding/generate", json={"role": "SWE", "difficulty": "Easy"}).status_code == 403
+
+    # Seed valid completed resume for interview/coding fallback checks
+    with client.session_transaction() as sess:
+        sess["resume_status"] = STATUS_COMPLETED
+        sess["resume_is_fallback"] = False
+        sess["resume_score_is_fallback"] = False
+        sess["ats_score"] = 75
 
     # 2. Interview evaluator unparseable JSON -> fallback excluded from official score
     mock_granite_ai.return_value = (json.dumps({
@@ -246,7 +303,13 @@ def test_fallback_partial_and_failed_ai_responses_handled_explicitly(client, moc
     with client.session_transaction() as sess:
         assert sess.get("coding_status") == STATUS_FAILED
 
-    # 5. Roadmap genuine API failure -> HTTP 503 and failed status
+    # 5. Roadmap genuine API failure -> HTTP 503 and failed status (when assessments complete)
+    with client.session_transaction() as sess:
+        sess["interview_status"] = STATUS_COMPLETED
+        sess["interview_score"] = 70
+        sess["interview_unscored_count"] = 0
+        sess["coding_status"] = STATUS_COMPLETED
+        sess["coding_score"] = 80
     rm_err = client.post("/api/roadmap/generate", json={})
     assert rm_err.status_code == 503
     with client.session_transaction() as sess:

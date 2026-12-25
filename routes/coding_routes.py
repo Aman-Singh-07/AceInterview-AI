@@ -1,8 +1,9 @@
-from flask import Blueprint, render_template, request, jsonify, session
+from flask import Blueprint, render_template, request, jsonify, session, redirect, flash
 from agents.coding.coding_agent import generate_coding_problem
 from agents.coding.code_review import review_code
 from utils.session_manager import (
     get_skills_summary,
+    get_stage_access,
     start_coding_session,
     save_coding_result,
     mark_coding_failed,
@@ -14,10 +15,23 @@ coding_bp = Blueprint('coding', __name__)
 from extensions import limiter
 
 
+def _coding_locked_json(redirect_url, reason):
+    return jsonify({
+        "status": "error",
+        "code": "prerequisite_required",
+        "message": reason,
+        "redirect": redirect_url,
+    }), 403
+
+
 @coding_bp.route('/coding', methods=['GET'])
 def coding_setup():
-    """Renders the coding challenge setup, pre-filling the target role
-    from the candidate's resume analysis instead of a hardcoded default."""
+    """Renders the coding challenge setup once resume analysis is complete."""
+    allowed, redirect_url, reason = get_stage_access('coding')
+    if not allowed:
+        flash(reason, "prereq_coding")
+        return redirect(redirect_url)
+
     target_role = session.get('target_role', 'Software Engineer')
     return render_template('coding.html', target_role=target_role)
 
@@ -25,6 +39,10 @@ def coding_setup():
 @coding_bp.route('/api/coding/generate', methods=['POST'])
 @limiter.limit("5 per minute")
 def api_generate_coding():
+    allowed, redirect_url, reason = get_stage_access('coding')
+    if not allowed:
+        return _coding_locked_json(redirect_url, reason)
+
     raw_body = request.get_data()
     data = request.get_json(silent=True)
     if (raw_body and data is None) or (data is not None and not isinstance(data, dict)):
@@ -52,7 +70,10 @@ def api_generate_coding():
         start_coding_session(result['data'])
         return jsonify(result)
     mark_coding_failed()
-    return jsonify({"status": "error", "message": "Failed to generate coding problem. Please try again."}), 503
+    return jsonify({
+        "status": "error",
+        "message": result.get('message') or "Failed to generate coding problem. Please try again."
+    }), 503
 
 
 SUPPORTED_LANGUAGES = {
@@ -66,6 +87,10 @@ SUPPORTED_LANGUAGES = {
 @coding_bp.route('/api/coding/submit', methods=['POST'])
 @limiter.limit("5 per minute")
 def api_submit_code():
+    allowed, redirect_url, reason = get_stage_access('coding')
+    if not allowed:
+        return _coding_locked_json(redirect_url, reason)
+
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({"status": "error", "message": "Invalid or missing JSON object"}), 400
@@ -106,8 +131,16 @@ def api_submit_code():
         problem = session.get('active_problem', {})
         title = problem.get('title', 'Unknown Problem')
         desc = problem.get('problem', 'No description available.')
+        examples = problem.get('examples') if isinstance(problem.get('examples'), list) else []
+        constraints = problem.get('constraints') if isinstance(problem.get('constraints'), list) else []
+        desc_parts = [desc]
+        if examples:
+            desc_parts.append("Examples:\n" + "\n".join(f"- {e}" for e in examples))
+        if constraints:
+            desc_parts.append("Constraints:\n" + "\n".join(f"- {c}" for c in constraints))
+        full_problem_desc = "\n\n".join(desc_parts)
 
-        review_result = review_code(title, desc, code, language=language_label)
+        review_result = review_code(title, full_problem_desc, code, language=language_label)
 
         if review_result['status'] == 'success':
             is_fallback = bool(review_result.get('is_fallback', False))
@@ -124,13 +157,19 @@ def api_submit_code():
             return jsonify({"status": "success", "redirect": "/coding/result"})
 
         mark_coding_failed()
-        return jsonify({"status": "error", "message": "Failed to evaluate code. Please try again."}), 503
+        return jsonify({
+            "status": "error",
+            "message": review_result.get('message') or "Failed to evaluate code. Please try again."
+        }), 503
 
 
 @coding_bp.route('/coding/result', methods=['GET'])
 def coding_result():
-    from flask import redirect, flash
-    
+    allowed, redirect_url, reason = get_stage_access('coding')
+    if not allowed:
+        flash(reason, "prereq_coding")
+        return redirect(redirect_url)
+
     if 'last_review' not in session:
         flash("Please complete a coding challenge before viewing results.", "warning")
         return redirect('/coding')
@@ -140,8 +179,10 @@ def coding_result():
     if not raw_review or not isinstance(raw_review, dict):
         raw_review = {}
 
-    from utils.json_cleaner import merge_with_fallback
-    safe_review = merge_with_fallback(raw_review, FALLBACK_REVIEW)
+    from utils.json_cleaner import merge_with_fallback_meta
+    safe_review, _, fallback_missing = merge_with_fallback_meta(raw_review, FALLBACK_REVIEW)
+    prior_missing = raw_review.get('missing_fields') if isinstance(raw_review.get('missing_fields'), list) else []
+    safe_review['missing_fields'] = list(dict.fromkeys(list(prior_missing) + list(fallback_missing)))
 
     problem = session.get('active_problem', {})
     return render_template('coding_result.html', review=safe_review, problem=problem)

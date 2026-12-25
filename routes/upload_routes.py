@@ -5,6 +5,9 @@ from utils.file_validator import (
     validate_file,
     generate_secure_filename,
     resolve_safe_resume_path,
+    is_resume_within_retention,
+    delete_resume_if_inactive,
+    cleanup_abandoned_resumes,
 )
 from services.resume_service import run_dashboard_analysis
 from utils.job_manager import JobManager
@@ -12,6 +15,7 @@ from utils.session_manager import (
     save_resume_analysis,
     is_resume_already_analyzed,
     get_full_resume_profile,
+    get_workflow_state,
     clear_pipeline_state,
     check_session_expiration,
     register_uploaded_resume,
@@ -19,6 +23,8 @@ from utils.session_manager import (
     get_or_create_job_owner_token,
     register_active_job,
     owns_job,
+    try_session_submission_lock,
+    STATUS_FAILED,
 )
 
 # Create Blueprint
@@ -58,15 +64,14 @@ def handle_upload():
     if role_err:
         return jsonify({'status': 'error', 'message': role_err}), 400
 
-    # Clear any stale data from previous pipeline runs
-    clear_pipeline_state()
-
-    # 1. Validate File (extension, size, PDF header, PDF structure)
+    # 1. Validate File (extension, size, PDF header, PDF structure) BEFORE clearing session state
     is_valid, error_message = validate_file(file)
     if not is_valid:
         return jsonify({'status': 'error', 'message': error_message}), 400
 
-    # 2. Secure and Save within canonical resumes directory
+    # 2. Secure and Save within canonical resumes directory BEFORE clearing existing session progress
+    safe_filepath = None
+    saved = False
     try:
         safe_filename = generate_secure_filename(file.filename)
         resume_dir = os.path.join(current_app.config['UPLOAD_FOLDER'], 'resumes')
@@ -77,60 +82,132 @@ def handle_upload():
             return jsonify({'status': 'error', 'message': 'Invalid target file path.'}), 400
 
         file.save(safe_filepath)
+        saved = True
+
+        previous_filename = session.get('uploaded_filename')
+
+        # Clear prior pipeline state strictly after the new PDF is validated AND persisted
+        clear_pipeline_state()
         register_uploaded_resume(safe_filename, target_role)
 
-        # 3. Return Success
+        # Clean up previous session PDF (if inactive) and any expired abandoned temp PDFs
+        if previous_filename and previous_filename != safe_filename:
+            delete_resume_if_inactive(current_app.config['UPLOAD_FOLDER'], previous_filename)
+        cleanup_abandoned_resumes(current_app.config['UPLOAD_FOLDER'])
+
+        # 3. Return Success along with authoritative server-side workflow state for navbar sync
         return jsonify({
             'status': 'success',
             'filename': safe_filename,
             'role': target_role,
-            'message': 'Resume uploaded successfully. Ready for AI Analysis.'
+            'workflow': get_workflow_state(),
+            'message': 'Resume uploaded successfully. Ready for analysis.'
         }), 200
 
     except Exception:
+        if not saved and safe_filepath and os.path.isfile(safe_filepath) and not os.path.islink(safe_filepath):
+            try:
+                os.remove(safe_filepath)
+            except OSError:
+                pass
         return jsonify({'status': 'error', 'message': 'Internal server error during upload.'}), 500
 
 
 @upload_bp.route('/dashboard', methods=['GET'])
 def render_dashboard():
     from flask import flash, redirect
-    filename = request.args.get('filename')
-    raw_role = request.args.get('role')
+    query_filename = request.args.get('filename')
+    query_role = request.args.get('role')
     force_refresh = request.args.get('refresh') == '1'
 
     check_session_expiration()
 
+    # Validate legacy query parameters defensively, never trusting them to select
+    # another session's resume or override the server-side target role.
+    if query_filename is not None:
+        legacy_path = resolve_safe_resume_path(current_app.config['UPLOAD_FOLDER'], query_filename)
+        if not legacy_path:
+            return render_template('errors/message.html', code=400, title="Invalid Resume Link", message="The resume identifier is invalid. Please upload your PDF again."), 400
+        session_role = session.get('analyzed_role') or session.get('uploaded_role') or 'Software Engineer'
+        if not owns_resume_file(query_filename) and not is_resume_already_analyzed(query_filename, session_role):
+            return render_template('errors/message.html', code=403, title="Access Denied", message="This resume does not belong to your current session. Please upload your own PDF."), 403
+        return redirect('/dashboard')
+
+    if query_role is not None:
+        return redirect('/dashboard')
+
+    filename = session.get('analyzed_filename') or session.get('uploaded_filename')
     if not filename:
-        session_filename = session.get('analyzed_filename') or session.get('uploaded_filename')
-        if session_filename:
-            filename = session_filename
-            if not raw_role:
-                raw_role = session.get('target_role')
-        else:
-            flash("Please upload and analyze your resume first.", "warning")
-            return redirect('/upload')
+        flash("Please upload and analyze your resume first.", "prereq_dashboard")
+        return redirect('/upload')
 
-    role, role_err = _normalize_role(raw_role)
-
-    if role_err:
-        return f"Error: {role_err}", 400
+    role = session.get('uploaded_role') or session.get('target_role') or 'Software Engineer'
 
     safe_filepath = resolve_safe_resume_path(current_app.config['UPLOAD_FOLDER'], filename)
     if not safe_filepath:
-        return "Error: Invalid resume filename.", 400
+        return render_template('errors/message.html', code=400, title="Invalid Resume Link", message="The resume identifier is invalid. Please upload your PDF again."), 400
 
     if not owns_resume_file(filename) and not is_resume_already_analyzed(filename, role):
-        return "Error: Unauthorized access to resume.", 403
+        return render_template('errors/message.html', code=403, title="Access Denied", message="This resume does not belong to your current session. Please upload your own PDF."), 403
+
+    # Preserve authoritative server-side role bound to the owned uploaded resume
+    if owns_resume_file(filename) and session.get('uploaded_role'):
+        role = session.get('uploaded_role')
 
     if not force_refresh and is_resume_already_analyzed(filename, role):
         cached_data = get_full_resume_profile()
         return render_template('dashboard.html', data=cached_data)
 
-    if not os.path.isfile(safe_filepath):
-        return "Error: Resume file not found on the server.", 404
+    # Check existing job state so refresh/back never silently restarts a failed job
+    existing_job_id = session.get('active_job_id')
+    if existing_job_id and owns_resume_file(filename):
+        existing_job = JobManager.get_job(existing_job_id)
+        if existing_job and existing_job.get('filename') == filename and existing_job.get('owner_token') == session.get('job_owner_token'):
+            if existing_job.get('status') in ('queued', 'running'):
+                return render_template(
+                    'dashboard.html',
+                    data=None,
+                    role=role,
+                    initial_state='loading',
+                    existing_job_id=existing_job_id,
+                    can_retry=False,
+                    error_message='',
+                    resume_expired=False,
+                )
+            if existing_job.get('status') == 'failed':
+                session['resume_status'] = STATUS_FAILED
+                session.modified = True
+                file_available = is_resume_within_retention(safe_filepath)
+                can_retry = bool(existing_job.get('retryable', False)) and file_available
+                return render_template(
+                    'dashboard.html',
+                    data=None,
+                    role=role,
+                    initial_state='failed',
+                    existing_job_id=existing_job_id,
+                    can_retry=can_retry,
+                    error_message=existing_job.get('error') or 'We could not analyze your resume. Please try again.',
+                    resume_expired=(not file_available),
+                )
 
-    # Render loading state. The JS will call /api/dashboard/start
-    return render_template('dashboard.html', data=None, filename=filename, role=role)
+    if not os.path.isfile(safe_filepath):
+        return render_template('errors/message.html', code=404, title="Resume Expired or Missing", message="Your temporary resume has expired or been removed after analysis. Please upload your PDF again to run a fresh analysis."), 404
+
+    if not is_resume_within_retention(safe_filepath):
+        delete_resume_if_inactive(current_app.config['UPLOAD_FOLDER'], filename)
+        return render_template('errors/message.html', code=404, title="Resume Expired or Missing", message="Your temporary resume exceeded the retention window for privacy. Please upload your PDF again."), 404
+
+    # Render loading state. The JS will call /api/dashboard/start once.
+    return render_template(
+        'dashboard.html',
+        data=None,
+        role=role,
+        initial_state='loading',
+        existing_job_id='',
+        can_retry=False,
+        error_message='',
+        resume_expired=False,
+    )
 
 
 @upload_bp.route('/api/dashboard/start', methods=['POST'])
@@ -141,12 +218,16 @@ def api_dashboard_start():
         return jsonify({'status': 'error', 'message': 'Invalid or missing JSON object.'}), 400
 
     filename = data.get('filename')
+    if filename is None:
+        filename = session.get('uploaded_filename')
     if not isinstance(filename, str) or not filename.strip():
-        return jsonify({'status': 'error', 'message': 'Invalid or missing filename.'}), 400
+        return jsonify({'status': 'error', 'message': 'Invalid or missing resume reference.'}), 400
 
-    role, role_err = _normalize_role(data.get('role'))
+    _, role_err = _normalize_role(data.get('role'))
     if role_err:
         return jsonify({'status': 'error', 'message': role_err}), 400
+
+    is_retry = bool(data.get('retry') is True)
 
     safe_filepath = resolve_safe_resume_path(current_app.config['UPLOAD_FOLDER'], filename)
     if not safe_filepath:
@@ -155,32 +236,83 @@ def api_dashboard_start():
     if not owns_resume_file(filename):
         return jsonify({'status': 'error', 'message': 'Unauthorized access to resume.'}), 403
 
-    # Prevent duplicate background jobs if one is already running for this file & role
-    existing_job_id = session.get('active_job_id')
-    if existing_job_id:
-        existing_job = JobManager.get_job(existing_job_id)
-        if (
-            existing_job
-            and existing_job.get('status') in ('queued', 'running')
-            and existing_job.get('filename') == filename
-            and existing_job.get('role') == role
-        ):
-            return jsonify({"status": "success", "job_id": existing_job_id})
+    # Authoritative role from session upload — never trust client role override
+    role = session.get('uploaded_role') or _normalize_role(data.get('role'))[0]
 
-    if not os.path.isfile(safe_filepath):
-        return jsonify({'status': 'error', 'message': 'File not found'}), 404
+    with try_session_submission_lock('dashboard_start') as acquired:
+        if not acquired:
+            return jsonify({
+                'status': 'error',
+                'message': 'Resume analysis is already being started. Please wait.'
+            }), 409
 
-    owner_token = get_or_create_job_owner_token()
-    job_id = JobManager.create_job(filename=filename, role=role, owner_token=owner_token)
-    register_active_job(job_id)
+        # Also check on-disk active jobs so two tabs submitting Retry concurrently
+        # with pre-commit session snapshots always share ONE single job_id.
+        owner_token = get_or_create_job_owner_token()
+        disk_active_job = JobManager.find_active_job_for_owner_file(owner_token, filename, role)
+        if disk_active_job:
+            register_active_job(disk_active_job, role=role)
+            return jsonify({"status": "success", "job_id": disk_active_job})
 
-    thread = threading.Thread(
-        target=run_dashboard_analysis,
-        args=(current_app._get_current_object(), safe_filepath, role, job_id, filename)
-    )
-    thread.start()
+        # Reuse active job if one is already running for this file & role (prevents duplicates across tabs)
+        existing_job_id = session.get('active_job_id')
+        if existing_job_id:
+            existing_job = JobManager.get_job(existing_job_id)
+            if (
+                existing_job
+                and existing_job.get('owner_token') == session.get('job_owner_token')
+                and existing_job.get('filename') == filename
+                and existing_job.get('role') == role
+            ):
+                if existing_job.get('status') in ('queued', 'running'):
+                    return jsonify({"status": "success", "job_id": existing_job_id})
+                if existing_job.get('status') == 'completed' and is_resume_already_analyzed(filename, role):
+                    return jsonify({"status": "success", "job_id": existing_job_id, "already_completed": True})
+                if existing_job.get('status') == 'failed' and not is_retry:
+                    file_ok = is_resume_within_retention(safe_filepath)
+                    return jsonify({
+                        "status": "failed",
+                        "job_id": existing_job_id,
+                        "error": existing_job.get('error') or 'Analysis failed.',
+                        "retryable": bool(existing_job.get('retryable', False)),
+                        "resume_available": file_ok,
+                    })
+                if existing_job.get('status') == 'failed' and is_retry and not existing_job.get('retryable', False):
+                    return jsonify({
+                        "status": "error",
+                        "message": "This failure cannot be retried automatically. Please upload a different resume.",
+                        "retryable": False,
+                        "resume_available": False,
+                    }), 409
 
-    return jsonify({"status": "success", "job_id": job_id})
+        if not os.path.isfile(safe_filepath):
+            return jsonify({
+                'status': 'error',
+                'message': 'Your temporary resume is no longer available. Please upload it again.',
+                'resume_available': False,
+                'retryable': False,
+            }), 404
+
+        if not is_resume_within_retention(safe_filepath):
+            delete_resume_if_inactive(current_app.config['UPLOAD_FOLDER'], filename)
+            return jsonify({
+                'status': 'error',
+                'message': 'Your temporary resume has expired. Please upload it again.',
+                'resume_available': False,
+                'retryable': False,
+            }), 410
+
+        owner_token = get_or_create_job_owner_token()
+        job_id = JobManager.create_job(filename=filename, role=role, owner_token=owner_token)
+        register_active_job(job_id, role=role)
+
+        thread = threading.Thread(
+            target=run_dashboard_analysis,
+            args=(current_app._get_current_object(), safe_filepath, role, job_id, filename, owner_token)
+        )
+        thread.start()
+
+        return jsonify({"status": "success", "job_id": job_id})
 
 
 @upload_bp.route('/api/dashboard/status/<job_id>', methods=['GET'])
@@ -196,14 +328,18 @@ def api_dashboard_status(job_id):
     if not job_data:
         return jsonify({"status": "error", "message": "Job not found"}), 404
 
+    expected_role = session.get('active_job_role') or session.get('uploaded_role')
     if (
         job_data.get('owner_token') != session.get('job_owner_token')
         or job_data.get('filename') != session.get('uploaded_filename')
+        or (expected_role is not None and job_data.get('role') != expected_role)
     ):
         return jsonify({"status": "error", "message": "Unauthorized access to job."}), 403
 
-    if job_data.get('status') == 'failed':
-        session['resume_status'] = 'failed'
+    if job_data.get('status') == 'failed' and not is_resume_already_analyzed(
+        job_data.get('filename'), job_data.get('role')
+    ):
+        session['resume_status'] = STATUS_FAILED
         session.modified = True
 
     if job_data.get('status') == 'completed' and not is_resume_already_analyzed(
@@ -211,5 +347,12 @@ def api_dashboard_status(job_id):
     ):
         save_resume_analysis(job_data['data'], job_data['role'], filename=job_data['filename'])
 
-    public_job = {k: v for k, v in job_data.items() if k != 'owner_token'}
+    public_job = {k: v for k, v in job_data.items() if k not in ('owner_token', 'filename')}
+    if job_data.get('status') == 'failed':
+        safe_path = resolve_safe_resume_path(current_app.config['UPLOAD_FOLDER'], job_data.get('filename'))
+        file_ok = is_resume_within_retention(safe_path)
+        if not file_ok and safe_path:
+            delete_resume_if_inactive(current_app.config['UPLOAD_FOLDER'], job_data.get('filename'))
+        public_job['resume_available'] = file_ok
+        public_job['retryable'] = bool(job_data.get('retryable', False)) and file_ok
     return jsonify(public_job)

@@ -60,8 +60,8 @@ def generate_personalized_roadmap(role: str, ats, interview, coding, missing: st
         result["data"] = data
     return result
 
-def chat_with_coach(role: str, readiness, user_message: str) -> str:
-    """Handles conversational Q&A with the Career Coach."""
+def chat_with_coach_result(role: str, readiness, user_message: str):
+    """Handles conversational Q&A with the Career Coach, returning (reply, error)."""
     from agents.clients.granite_client import generate_ai_response
     from prompts.roadmap_prompt import CAREER_COACH_CHAT_SYSTEM_PROMPT, CAREER_COACH_CHAT_USER_PROMPT
 
@@ -72,6 +72,16 @@ def chat_with_coach(role: str, readiness, user_message: str) -> str:
     )
     response_text, error = generate_ai_response(system_prompt, user_prompt)
 
-    if error or not response_text:
+    if error:
+        return None, error
+    if not response_text:
+        return None, "The AI service returned an empty response. Please try again."
+    return response_text.replace("```", "").strip(), None
+
+
+def chat_with_coach(role: str, readiness, user_message: str) -> str:
+    """Backward-compatible helper returning a string reply."""
+    reply, error = chat_with_coach_result(role, readiness, user_message)
+    if error or not reply:
         return "I'm having trouble connecting right now, but keep focusing on your 30-day plan!"
-    return response_text.replace("```", "").strip()
+    return reply

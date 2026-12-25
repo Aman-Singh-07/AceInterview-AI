@@ -22,8 +22,9 @@ def test_api_upload_success(client, synthetic_pdf_bytes):
     json_data = response.get_json()
     assert json_data['status'] == 'success'
     assert json_data['role'] == 'Frontend Developer'
-    assert json_data['filename'].startswith('resume_test_')
-    assert json_data['filename'].endswith('.pdf')
+    import re
+    assert re.fullmatch(r'resume_[0-9a-f]{32}\.pdf', json_data['filename'])
+    assert 'test' not in json_data['filename']
 
 
 def test_api_upload_no_file(client):

@@ -24,17 +24,21 @@
     <main id="main-content" class="flex-grow-1" tabindex="-1">
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
-            <div class="container pt-3">
+            <div class="container pt-3" id="flash-container">
                 {% for category, msg in messages %}
-                <div class="alert alert-{{ 'warning' if category == 'message' else category }} alert-dismissible fade show" role="alert">
-                    {{ msg }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close notification"></button>
-                </div>
+                    {% set is_prereq = category.startswith('prereq_') %}
+                    {% set prereq_stage = category[7:] if is_prereq else '' %}
+                    {% set stage_now_unlocked = is_prereq and workflow and workflow.get(prereq_stage ~ '_unlocked', False) %}
+                    {% if not stage_now_unlocked %}
+                    <div class="alert alert-{{ 'warning' if (category == 'message' or is_prereq) else category }} alert-dismissible fade show" role="alert"{% if is_prereq %} data-flash-prereq="{{ prereq_stage }}"{% endif %}>
+                        {{ msg }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close notification"></button>
+                    </div>
+                    {% endif %}
                 {% endfor %}
             </div>
             {% endif %}
         {% endwith %}
-        {% block workflow_bar %}{% endblock %}
         {% block content %}{% endblock %}
     </main>
 
