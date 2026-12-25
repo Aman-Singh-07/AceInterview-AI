@@ -216,7 +216,7 @@ textarea:focus-visible,
 .card {
     background-color: var(--bg-surface) !important;
     color: var(--text-primary) !important;
-    border-color: var(--border-subtle) !important;
+    border-color: var(--border-subtle);
 }
 
 .card-text {

@@ -45,7 +45,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 },
                 body: JSON.stringify(payload)
             });
-            const data = await res.json();
+            const data = await window.parseJsonSafe(res);
             
             if (res.ok && data.status === 'success') {
                 populateWorkspace(data.data);
@@ -102,7 +102,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     language: languageSelect ? languageSelect.value : 'python'
                 })
             });
-            const data = await res.json();
+            const data = await window.parseJsonSafe(res);
             
             if (res.ok && data.status === 'success') {
                 window.location.href = data.redirect;
@@ -155,13 +155,15 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         let timer = duration, minutes, seconds;
         const display = document.getElementById("timer");
-        timerIntervalId = setInterval(function () {
+        function renderTick() {
             minutes = parseInt(timer / 60, 10);
             seconds = parseInt(timer % 60, 10);
             minutes = minutes < 10 ? "0" + minutes : minutes;
             seconds = seconds < 10 ? "0" + seconds : seconds;
             display.textContent = minutes + ":" + seconds;
-            
+        }
+        renderTick();
+        timerIntervalId = setInterval(function () {
             if (--timer < 0) {
                 clearInterval(timerIntervalId);
                 timerIntervalId = null;
@@ -170,7 +172,9 @@ document.addEventListener("DOMContentLoaded", () => {
                     window.showToast("Time is up! Auto-submitting your code...", "primary");
                 }
                 submitSolution(true);
+                return;
             }
+            renderTick();
         }, 1000);
     }
 

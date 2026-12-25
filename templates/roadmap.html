@@ -4,19 +4,15 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/roadmap.css') }}">
 {% endblock %}
 
-{% block workflow_bar %}
-{% set active_stage = 'roadmap' %}
-{% include 'components/workflow_stepper.html' %}
-{% endblock %}
-
 {% block content %}
-<div class="container pb-5">
+<div class="container py-4 pb-5">
     
     <div id="loading-overlay" class="text-center py-5" aria-live="polite">
         <div class="spinner-border text-ibm-blue mb-3" style="width: 3rem; height: 3rem;" role="status">
             <span class="visually-hidden">Generating personalized career roadmap...</span>
         </div>
-        <h1 class="h3 font-poppins text-light">IBM Granite is generating your personalized career roadmap...</h1>
+        <h1 class="h3 font-poppins text-light">Generating your personalized career roadmap...</h1>
+        <p class="text-secondary small mb-1">Powered by IBM Watsonx.ai ({{ model_display_name }})</p>
         <p class="text-secondary">Analyzing resume, interview, and coding scores.</p>
     </div>
 
@@ -31,7 +27,7 @@
             <div class="col-md-4 text-start text-md-end mt-3 mt-md-0">
                 <div class="card bg-dark-slate border-secondary p-3 text-center shadow">
                     <h2 class="h5 text-secondary mb-2">AI-Estimated Readiness</h2>
-                    <p class="display-6 fw-bold text-ibm-blue mb-1"><span id="rm-readiness">0</span>%</p>
+                    <p class="display-6 fw-bold text-ibm-blue mb-1"><span id="rm-readiness">0%</span></p>
                     <small class="text-secondary">Stage Average: <span id="rm-deterministic" class="text-light">Not yet assessed</span></small>
                 </div>
             </div>
@@ -47,7 +43,7 @@
             </div>
 
             <div class="col-md-4">
-                <div class="card bg-dark-slate border-secondary h-100 p-4 shadow timeline-card border-top border-4 border-danger">
+                <div class="card bg-dark-slate border-danger h-100 p-4 shadow timeline-card border-2">
                     <h2 class="h4 font-poppins fw-bold mb-1 text-light">Phase 1: 30 Days</h2>
                     <p class="small text-danger fw-semibold mb-3"><i class="bi bi-1-circle me-1" aria-hidden="true"></i>Foundation &amp; Core Gaps</p>
                     <ul class="list-unstyled text-secondary mb-0" id="rm-30-day"></ul>
@@ -55,7 +51,7 @@
             </div>
             
             <div class="col-md-4">
-                <div class="card bg-dark-slate border-secondary h-100 p-4 shadow timeline-card border-top border-4 border-warning">
+                <div class="card bg-dark-slate border-warning h-100 p-4 shadow timeline-card border-2">
                     <h2 class="h4 font-poppins fw-bold mb-1 text-light">Phase 2: 60 Days</h2>
                     <p class="small text-warning fw-semibold mb-3"><i class="bi bi-2-circle me-1" aria-hidden="true"></i>Applied Projects &amp; Practice</p>
                     <ul class="list-unstyled text-secondary mb-0" id="rm-60-day"></ul>
@@ -63,7 +59,7 @@
             </div>
 
             <div class="col-md-4">
-                <div class="card bg-dark-slate border-secondary h-100 p-4 shadow timeline-card border-top border-4 border-success">
+                <div class="card bg-dark-slate border-success h-100 p-4 shadow timeline-card border-2">
                     <h2 class="h4 font-poppins fw-bold mb-1 text-light">Phase 3: 90 Days</h2>
                     <p class="small text-success fw-semibold mb-3"><i class="bi bi-3-circle me-1" aria-hidden="true"></i>Mock Mastery &amp; Readiness</p>
                     <ul class="list-unstyled text-secondary mb-0" id="rm-90-day"></ul>

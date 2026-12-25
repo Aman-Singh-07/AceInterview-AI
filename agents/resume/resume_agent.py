@@ -49,15 +49,12 @@ def analyze_resume(pdf_path: str, job_role: str) -> ResumeAnalysisResult:
         resume_text=resume_text
     )
 
-    # 4. Call IBM Granite Client
+    # 4. Call IBM Watsonx.ai Client
     ai_response, ai_error = generate_ai_response(system_prompt, user_prompt)
-    
+
     if ai_error:
         return {"status": "error", "message": ai_error}
-        
-    from utils.json_cleaner import clean_and_parse_json
-    parsed = clean_and_parse_json(ai_response)
-        
+
     # 5. Return structured JSON wrapper
     result = {
         "status": "success",
@@ -65,7 +62,7 @@ def analyze_resume(pdf_path: str, job_role: str) -> ResumeAnalysisResult:
             "target_role": job_role,
             "raw_markdown": ai_response
         },
-        "message": "Resume successfully analyzed by IBM Granite."
+        "message": "Resume successfully analyzed via IBM Watsonx.ai."
     }
     
     if cache_key:

@@ -39,7 +39,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 },
                 body: JSON.stringify(payload)
             });
-            const data = await res.json();
+            const data = await window.parseJsonSafe(res);
             
             if (res.ok && data.status === 'success') {
                 totalQuestions = data.total_questions;
@@ -87,7 +87,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 },
                 body: JSON.stringify({ answer: answerText, question_index: currentQuestionIndex })
             });
-            const data = await res.json();
+            const data = await window.parseJsonSafe(res);
             
             removeTypingIndicator(typingId);
             
@@ -291,8 +291,15 @@ document.addEventListener("DOMContentLoaded", () => {
         roadmapLink.className = "btn btn-outline-light rounded-pill px-4";
         roadmapLink.textContent = "View Career Roadmap";
 
+        const restartBtn = document.createElement("button");
+        restartBtn.type = "button";
+        restartBtn.className = "btn btn-outline-secondary rounded-pill px-4";
+        restartBtn.textContent = "Start New Interview";
+        restartBtn.addEventListener("click", () => window.location.reload());
+
         actions.appendChild(proceedLink);
         actions.appendChild(roadmapLink);
+        actions.appendChild(restartBtn);
         div.appendChild(title);
         div.appendChild(summary);
         div.appendChild(actions);

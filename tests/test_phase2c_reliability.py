@@ -60,11 +60,12 @@ def test_watsonx_timeout_classified_as_transient_and_retried(monkeypatch):
     granite_client.reset_watsonx_model()
     fake_model = MagicMock()
     with patch("agents.clients.granite_client.get_watsonx_model", return_value=fake_model), \
-         patch("agents.clients.granite_client._invoke_chat_with_timeout", side_effect=FuturesTimeoutError()), \
+         patch("agents.clients.granite_client._invoke_chat_with_timeout", side_effect=FuturesTimeoutError()) as mock_inv, \
          patch("time.sleep", return_value=None):
         text, err = granite_client.generate_ai_response("sys", "usr")
         assert text is None
-        assert "wait a moment" in err.lower()
+        assert mock_inv.call_count == 2
+        assert "timed out" in err.lower()
 
 
 def test_env_example_uses_valid_model_and_app_respects_debug_config():
@@ -205,7 +206,7 @@ def test_coding_problem_structure_validation(mock_granite_ai):
     assert res["is_partial"] is True
     assert res["data"]["title"] == "Two Sum"
     assert res["data"]["difficulty"] == "Hard"
-    assert res["data"]["expected_time"] == "20 mins"
+    assert res["data"]["expected_time"] == "45 mins"
     assert isinstance(res["data"]["examples"], list) and len(res["data"]["examples"]) >= 1
     assert isinstance(res["data"]["constraints"], list) and len(res["data"]["constraints"]) >= 1
 

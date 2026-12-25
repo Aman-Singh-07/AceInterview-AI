@@ -4,11 +4,6 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
 {% endblock %}
 
-{% block workflow_bar %}
-{% set active_stage = 'dashboard' %}
-{% include 'components/workflow_stepper.html' %}
-{% endblock %}
-
 {% block content %}
 <div class="container py-4 pb-5 dashboard-container">
     {% if not data %}
@@ -16,7 +11,8 @@
         <div class="spinner-border text-ibm-blue mb-3" style="width: 3rem; height: 3rem;" role="status">
             <span class="visually-hidden">Analyzing resume...</span>
         </div>
-        <h1 class="h3 font-poppins text-light">IBM Granite is analyzing your resume...</h1>
+        <h1 class="h3 font-poppins text-light">Analyzing your resume with IBM Watsonx.ai...</h1>
+        <p class="text-secondary small mb-2">Model: {{ model_display_name }}</p>
         <p class="text-secondary">Extracting skills and calculating ATS compatibility.</p>
         <p class="text-secondary" id="polling-status">Starting job...</p>
     </div>

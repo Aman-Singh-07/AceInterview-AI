@@ -23,18 +23,19 @@ class TestPhase2DUIAccessibility:
         assert 'aria-label="Toggle navigation"' in html
         assert 'rel="noopener noreferrer"' in html
 
-    def test_workflow_stepper_locks_analysis_until_resume_uploaded(self, client):
+    def test_single_navbar_locks_analysis_until_resume_uploaded(self, client):
         res = client.get("/upload")
         assert res.status_code == 200
         html = res.get_data(as_text=True)
 
-        assert 'aria-label="Assessment progress"' in html
-        assert 'aria-current="step"' in html
+        assert 'aria-label="Primary navigation"' in html
+        assert 'aria-current="page"' in html
         assert 'aria-disabled="true"' in html
-        assert "1. Resume" in html
-        assert "2. Analysis" in html
+        assert "workflow-stepper" not in html
+        assert "Dashboard" in html
+        assert "Upload" in html
 
-    def test_workflow_stepper_reflects_completed_and_outdated_stages(self, client, synthetic_pdf_bytes):
+    def test_single_navbar_unlocks_dashboard_after_resume_upload(self, client, synthetic_pdf_bytes):
         import io
         up_res = client.post(
             "/api/upload",
@@ -46,49 +47,18 @@ class TestPhase2DUIAccessibility:
 
         with client.session_transaction() as sess:
             sess["analyzed_filename"] = filename
+            sess["analyzed_role"] = "Backend Engineer"
             sess["target_role"] = "Backend Engineer"
             sess["resume_status"] = "completed"
-            sess["resume_analysis"] = {
-                "ats_score": 82,
-                "interview_score": 74,
-                "is_fallback": False,
-                "is_partial": False,
-            }
-            sess["last_review"] = {
-                "total_score": 88,
-                "logic_score": 35,
-                "syntax_score": 18,
-                "readability_score": 13,
-                "complexity_score": 13,
-                "edge_cases_score": 9,
-                "language": "python",
-                "time_complexity": "O(n)",
-                "space_complexity": "O(n)",
-                "logic_feedback": "Good",
-                "syntax_feedback": "Valid",
-                "readability_feedback": "Clear",
-                "bugs": [],
-                "improvements": [],
-                "explanation": "Linear pass.",
-                "is_fallback": False,
-                "score_is_fallback": False,
-            }
-            sess["coding_status"] = "completed"
-            sess["coding_score"] = 88
-            sess["roadmap_stale"] = True
-            sess["roadmap_status"] = "completed"
-            sess["roadmap_data"] = {
-                "career_readiness": 80,
-                "roadmap": {"day_30": ["A"], "day_60": ["B"], "day_90": ["C"]},
-                "is_fallback": False,
-            }
+            sess["ats_score"] = 82
+            sess["resume_predicted_interview_score"] = 74
 
         res = client.get(f"/dashboard?filename={filename}&role=Backend%20Engineer")
         assert res.status_code == 200
         dash_html = res.get_data(as_text=True)
         assert 'aria-disabled="true"' not in dash_html
-        assert "is-completed" in dash_html
-        assert "Outdated" in dash_html
+        assert "workflow-stepper" not in dash_html
+        assert "ATS Compatibility" in dash_html
 
     def test_upload_page_form_labels_and_recovery_controls(self, client):
         res = client.get("/upload")

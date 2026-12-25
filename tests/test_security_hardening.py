@@ -207,7 +207,7 @@ def test_legitimate_upload_and_dashboard_analysis_workflow(app, client, mock_gra
 
     loading_page = client.get(f"/dashboard?filename={filename}&role=Backend+Developer")
     assert loading_page.status_code == 200
-    assert b"IBM Granite is analyzing your resume" in loading_page.data
+    assert b"Analyzing your resume with IBM Watsonx.ai" in loading_page.data
 
     start_res = client.post(
         "/api/dashboard/start",

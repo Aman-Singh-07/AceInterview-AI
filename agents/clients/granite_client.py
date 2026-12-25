@@ -9,7 +9,7 @@ from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_excep
 
 _model_instance = None
 _model_lock = threading.Lock()
-DEFAULT_REQUEST_TIMEOUT = 45
+DEFAULT_REQUEST_TIMEOUT = 30
 _CHAT_MAX_WORKERS = 4
 _chat_executor = ThreadPoolExecutor(max_workers=_CHAT_MAX_WORKERS, thread_name_prefix="watsonx-chat")
 _chat_slots = threading.BoundedSemaphore(_CHAT_MAX_WORKERS)
@@ -109,31 +109,55 @@ def _invoke_chat_with_timeout(model, messages, params=None, timeout_seconds=DEFA
 
 
 def _classify_ibm_error(exc):
-    """Classifies Watsonx exceptions into TransientIBMError vs PermanentIBMError."""
-    if isinstance(exc, (TransientIBMError, TimeoutError, ConnectionError)):
-        return TransientIBMError(str(exc) or "Transient IBM API error.")
+    """Classifies Watsonx exceptions into accurate, credential-safe error categories."""
+    if isinstance(exc, TransientIBMError):
+        return exc
     if isinstance(exc, PermanentIBMError):
         return exc
+    if isinstance(exc, TimeoutError):
+        return TransientIBMError("IBM Watsonx request timed out. Please retry.")
+    if isinstance(exc, ConnectionError):
+        return TransientIBMError("Unable to reach IBM Watsonx right now. Please retry.")
 
+    status_code = getattr(exc, "status_code", None)
     error_msg = str(exc)
     lower = error_msg.lower()
-    if any(tok in error_msg for tok in ("401", "403")) or "unauthorized" in lower or "forbidden" in lower:
-        return PermanentIBMError("IBM Watsonx Auth Error: Check your API Key.")
     if (
-        any(tok in error_msg for tok in ("429", "500", "502", "503", "504"))
-        or "timeout" in lower
-        or "timed out" in lower
-        or "rate limit" in lower
-        or "temporarily unavailable" in lower
+        status_code in (401, 403)
+        or "invalidcredentials" in type(exc).__name__.lower()
+        or "bxnim0415" in lower
+        or "api key" in lower and ("not found" in lower or "invalid" in lower)
+        or any(tok in error_msg for tok in ("401", "403"))
+        or "unauthorized" in lower
+        or "forbidden" in lower
     ):
-        return TransientIBMError("Transient IBM API error.")
-    logging.error(f"Permanent IBM Error: {error_msg}")
-    return PermanentIBMError("AI Generation Error: Unable to process request.")
+        logging.error("IBM Watsonx auth/permission failure (type=%s, status=%s)", type(exc).__name__, status_code)
+        return PermanentIBMError("IBM Watsonx authentication failed: verify API key and project permissions.")
+    if (
+        status_code == 404
+        or "lifecycle_withdrawn" in lower
+        or "model_not_supported" in lower
+        or "model not supported" in lower
+        or ("not found" in lower and "model" in lower)
+    ):
+        logging.error("IBM Watsonx model unavailable (type=%s, status=%s)", type(exc).__name__, status_code)
+        return PermanentIBMError("Configured IBM Watsonx model is unavailable or withdrawn in this region.")
+    if status_code == 429 or "429" in error_msg or "rate limit" in lower or "quota" in lower:
+        logging.warning("IBM Watsonx rate limit/quota hit (type=%s, status=%s)", type(exc).__name__, status_code)
+        return TransientIBMError("IBM Watsonx rate limit or quota reached. Please wait a moment and try again.")
+    if "timeout" in lower or "timed out" in lower:
+        logging.warning("IBM Watsonx timeout (type=%s, status=%s)", type(exc).__name__, status_code)
+        return TransientIBMError("IBM Watsonx request timed out. Please try again.")
+    if status_code in (500, 502, 503, 504) or any(tok in error_msg for tok in ("500", "502", "503", "504")) or "temporarily unavailable" in lower:
+        logging.warning("IBM Watsonx server error (type=%s, status=%s)", type(exc).__name__, status_code)
+        return TransientIBMError("IBM Watsonx service is temporarily unavailable. Please try again.")
+    logging.error("Permanent IBM Watsonx error (type=%s, status=%s): %s", type(exc).__name__, status_code, error_msg[:240])
+    return PermanentIBMError("AI generation error: unable to process the request right now.")
 
 
 @retry(
-    stop=stop_after_attempt(3),
-    wait=wait_exponential(multiplier=1, min=2, max=10),
+    stop=stop_after_attempt(2),
+    wait=wait_exponential(multiplier=1, min=1, max=3),
     retry=retry_if_exception_type(TransientIBMError),
     reraise=True,
 )
@@ -151,7 +175,7 @@ def _call_granite_with_retry(model, system_prompt, user_prompt, params=None, tim
             extracted_text = str(content).strip()
             if extracted_text:
                 return extracted_text
-        raise PermanentIBMError("Unexpected response format from IBM Watsonx")
+        raise PermanentIBMError("Unexpected empty response format from IBM Watsonx.")
     except Exception as exc:
         raise _classify_ibm_error(exc) from exc
 
@@ -171,10 +195,10 @@ def generate_ai_response(system_prompt, user_prompt=None, params=None, timeout_s
             timeout_seconds=timeout_seconds,
         )
         return response_text, None
-    except TransientIBMError:
-        return None, "IBM Lite Tier Limit or Server Error: Please wait a moment and try again."
+    except TransientIBMError as e:
+        return None, str(e) or "IBM Watsonx request failed temporarily. Please try again."
     except PermanentIBMError as e:
         return None, str(e)
     except Exception as e:
-        logging.error(f"Unexpected Error: {str(e)}")
-        return None, "Unexpected Error: Please try again."
+        classified = _classify_ibm_error(e)
+        return None, str(classified)

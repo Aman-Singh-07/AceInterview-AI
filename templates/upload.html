@@ -4,11 +4,6 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/upload.css') }}">
 {% endblock %}
 
-{% block workflow_bar %}
-{% set active_stage = 'upload' %}
-{% include 'components/workflow_stepper.html' %}
-{% endblock %}
-
 {% block content %}
 <div class="container py-5">
     <div class="row justify-content-center align-items-center">

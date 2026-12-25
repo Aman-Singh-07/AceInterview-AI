@@ -7,6 +7,28 @@ document.addEventListener("DOMContentLoaded", () => {
     const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl));
 });
 
+// Safely parse JSON API responses (handles non-JSON 400/429/502 HTML errors cleanly)
+window.parseJsonSafe = async function(res) {
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (ct.includes('application/json')) {
+        try {
+            return await res.json();
+        } catch (err) {
+            return { status: 'error', message: 'Invalid JSON response from server. Please try again.' };
+        }
+    }
+    if (res.status === 429) {
+        return { status: 'error', message: 'Too many requests right now. Please wait a few seconds and retry.' };
+    }
+    if (res.status === 400) {
+        return { status: 'error', message: 'Session security check failed. Please refresh the page and try again.' };
+    }
+    if (res.status === 502 || res.status === 504) {
+        return { status: 'error', message: 'The server timed out while waiting for the AI service. Please retry.' };
+    }
+    return { status: 'error', message: `Unexpected server response (HTTP ${res.status}). Please try again.` };
+};
+
 // Global UI Helper for friendly error messages
 window.showToast = function(message, type = 'danger') {
     let container = document.getElementById('toast-container');

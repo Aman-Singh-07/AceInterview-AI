@@ -4,13 +4,8 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/interview.css') }}">
 {% endblock %}
 
-{% block workflow_bar %}
-{% set active_stage = 'interview' %}
-{% include 'components/workflow_stepper.html' %}
-{% endblock %}
-
 {% block content %}
-<div class="container pb-5">
+<div class="container py-4 pb-5">
     
     <div id="setup-section" class="row justify-content-center min-vh-75 align-items-center">
         <div class="col-lg-6 col-md-8">

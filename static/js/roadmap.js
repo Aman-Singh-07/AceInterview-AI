@@ -11,7 +11,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             },
             body: JSON.stringify({})
         });
-        const result = await res.json();
+        const result = await window.parseJsonSafe(res);
         
         if (res.ok && result.status === 'success') {
             const data = result.data;
@@ -29,7 +29,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
             
             document.getElementById('rm-summary').textContent = data.summary;
-            document.getElementById('rm-readiness').textContent = (result.is_fallback || result.score_is_fallback) ? 'N/A' : data.overall_readiness;
+            const readinessDisplay = (result.is_fallback || result.score_is_fallback) ? 'N/A' : `${data.overall_readiness}%`;
+            document.getElementById('rm-readiness').textContent = readinessDisplay;
             const detEl = document.getElementById('rm-deterministic');
             if (detEl) {
                 detEl.textContent = (result.deterministic_aggregate_score !== null && result.deterministic_aggregate_score !== undefined)
@@ -84,7 +85,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
             const msg = document.createElement('p');
             msg.className = 'text-secondary font-inter';
-            msg.textContent = 'An error occurred while generating your plan.';
+            msg.textContent = (err && err.message) ? err.message : 'An error occurred while generating your plan.';
 
             const retryBtn = document.createElement('button');
             retryBtn.type = 'button';
@@ -146,7 +147,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     },
                     body: JSON.stringify({ message: text })
                 });
-                const data = await res.json();
+                const data = await window.parseJsonSafe(res);
                 
                 document.getElementById(typingId).remove();
                 

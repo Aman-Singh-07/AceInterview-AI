@@ -7,26 +7,45 @@
             <span class="navbar-toggler-icon"></span>
         </button>
         <div class="collapse navbar-collapse" id="navbarNav">
+            {% if request.path == '/' %}
             <ul class="navbar-nav ms-auto mb-2 mb-lg-0 font-inter align-items-lg-center gap-lg-1">
-                <li class="nav-item"><a class="nav-link {{ 'active' if request.path == '/' else '' }}" href="/">Home</a></li>
-                <li class="nav-item"><a class="nav-link {{ 'active' if request.path == '/upload' else '' }}" href="/upload">Upload</a></li>
+                <li class="nav-item"><a class="nav-link" href="/#features">Features</a></li>
+                <li class="nav-item"><a class="nav-link" href="/#workflow">Workflow</a></li>
+                <li class="nav-item"><a class="nav-link" href="/#tech">Technology</a></li>
+            </ul>
+            <div class="d-flex ms-lg-3 mt-2 mt-lg-0">
+                <a href="/upload" class="btn btn-ibm-blue rounded-pill px-4">Get Started</a>
+            </div>
+            {% else %}
+            <ul class="navbar-nav ms-auto mb-2 mb-lg-0 font-inter align-items-lg-center gap-lg-1">
+                <li class="nav-item">
+                    <a class="nav-link {{ 'active' if request.path == '/upload' else '' }}" {% if request.path == '/upload' %}aria-current="page"{% endif %} href="/upload">Upload</a>
+                </li>
                 {% if pipeline_nav and pipeline_nav.resume_filename %}
                 <li class="nav-item">
-                    <a class="nav-link {{ 'active' if request.path == '/dashboard' else '' }}" href="/dashboard?filename={{ pipeline_nav.resume_filename | urlencode }}&role={{ pipeline_nav.summary.target_role | urlencode }}">Dashboard</a>
+                    <a class="nav-link {{ 'active' if request.path == '/dashboard' else '' }}" {% if request.path == '/dashboard' %}aria-current="page"{% endif %} href="/dashboard?filename={{ pipeline_nav.resume_filename | urlencode }}&role={{ pipeline_nav.summary.target_role | urlencode }}">Dashboard</a>
                 </li>
                 {% else %}
                 <li class="nav-item">
-                    <span class="nav-link disabled" aria-disabled="true" title="Upload a resume first">Dashboard</span>
+                    <span class="nav-link disabled" aria-disabled="true" title="Upload a resume first">
+                        <i class="bi bi-lock small me-1" aria-hidden="true"></i>Dashboard
+                    </span>
                 </li>
                 {% endif %}
-                <li class="nav-item"><a class="nav-link {{ 'active' if request.path == '/interview' else '' }}" href="/interview">Interview</a></li>
-                <li class="nav-item"><a class="nav-link {{ 'active' if request.path.startswith('/coding') else '' }}" href="/coding">Coding</a></li>
-                <li class="nav-item"><a class="nav-link {{ 'active' if request.path == '/roadmap' else '' }}" href="/roadmap">Roadmap</a></li>
-                <li class="nav-item"><a class="nav-link {{ 'active' if request.path == '/report' else '' }}" href="/report">Report</a></li>
+                <li class="nav-item">
+                    <a class="nav-link {{ 'active' if request.path == '/interview' else '' }}" {% if request.path == '/interview' %}aria-current="page"{% endif %} href="/interview">Interview</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {{ 'active' if request.path.startswith('/coding') else '' }}" {% if request.path.startswith('/coding') %}aria-current="page"{% endif %} href="/coding">Coding</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {{ 'active' if request.path == '/roadmap' else '' }}" {% if request.path == '/roadmap' %}aria-current="page"{% endif %} href="/roadmap">Roadmap</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {{ 'active' if request.path == '/report' else '' }}" {% if request.path == '/report' %}aria-current="page"{% endif %} href="/report">Report</a>
+                </li>
             </ul>
-            <div class="d-flex ms-lg-3 mt-2 mt-lg-0">
-                <a href="/upload" class="btn btn-ibm-blue rounded-pill px-4">Start Prep</a>
-            </div>
+            {% endif %}
         </div>
     </div>
 </nav>

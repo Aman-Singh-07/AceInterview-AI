@@ -1,5 +1,7 @@
 import os
-from flask import Flask, jsonify, render_template
+from flask import Flask, jsonify, render_template, request
+from flask_wtf.csrf import CSRFError
+from werkzeug.exceptions import HTTPException
 from config import Config
 from routes.upload_routes import upload_bp
 from routes.interview_routes import interview_bp  # <--- NEW IMPORT
@@ -58,14 +60,49 @@ def create_app():
             get_score_color_class=get_score_color_class,
             get_readiness_label=get_readiness_label,
             pipeline_nav=pipeline_nav,
+            model_display_name=Config.get_model_display_name(),
         )
+
+    @app.errorhandler(CSRFError)
+    def handle_csrf_error(e):
+        if request.path.startswith('/api/'):
+            return jsonify({
+                "status": "error",
+                "message": "Security token missing or expired. Please refresh the page and try again.",
+            }), 400
+        return render_template(
+            'errors/message.html',
+            code=400,
+            title="Session Security Check Failed",
+            message="Your form token expired or the referrer header was missing. Please refresh and try again.",
+        ), 400
+
+    @app.errorhandler(HTTPException)
+    def handle_http_exception(e):
+        if request.path.startswith('/api/'):
+            msg = "Too many requests. Please wait a moment and try again." if e.code == 429 else (e.description or e.name)
+            return jsonify({"status": "error", "message": msg}), e.code or 500
+        if e.code == 404:
+            return render_template('errors/404.html'), 404
+        if e.code == 500:
+            return render_template('errors/500.html'), 500
+        return render_template(
+            'errors/message.html',
+            code=e.code or 500,
+            title=e.name,
+            message=e.description or "Unable to complete this request.",
+        ), e.code or 500
 
     @app.errorhandler(404)
     def page_not_found(e):
+        if request.path.startswith('/api/'):
+            return jsonify({"status": "error", "message": "API endpoint not found."}), 404
         return render_template('errors/404.html'), 404
 
     @app.errorhandler(500)
     def internal_server_error(e):
+        if request.path.startswith('/api/'):
+            return jsonify({"status": "error", "message": "Internal server error. Please try again."}), 500
         return render_template('errors/500.html'), 500
 
     @app.route('/health', methods=['GET'])
