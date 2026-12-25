@@ -158,7 +158,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 document.getElementById('success-role').textContent = response.role;
 
                 const analyzeLink = document.getElementById('analyze-resume-link');
-                analyzeLink.href = `/dashboard?filename=${encodeURIComponent(response.filename)}&role=${encodeURIComponent(response.role)}`;
+                analyzeLink.href = '/dashboard';
                 analyzeLink.classList.remove('disabled');
                 if (window.syncNavbarWorkflow && response.workflow) {
                     window.syncNavbarWorkflow(response.workflow);

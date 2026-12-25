@@ -1,3 +1,4 @@
+from datetime import datetime
 import logging
 import os
 import threading
@@ -123,6 +124,7 @@ def create_app():
             pipeline_nav=pipeline_nav,
             workflow=workflow,
             model_display_name=Config.get_model_display_name(),
+            current_year=datetime.now().year,
         )
 
     @app.errorhandler(CSRFError)

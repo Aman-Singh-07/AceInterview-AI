@@ -154,7 +154,7 @@ class TestHealthAndDeploymentConfig:
             ".env",
             ".env.local",
             "flask_session/0123456789abcdef0123456789abcdef",
-            "uploads/resumes/resume_test_1234abcd.pdf",
+            "uploads/resumes/resume_" + "1" * 32 + ".pdf",
             "uploads/jobs/00000000-0000-4000-8000-000000000000.json",
             "venv/bin/python",
             "__pycache__/app.cpython-313.pyc",
@@ -194,14 +194,15 @@ class TestHealthAndDeploymentConfig:
 
 class TestConcurrentRequestsAndSessionIntegrity:
     def test_polling_and_health_stay_responsive_during_slow_ai_and_duplicate_blocked(self, app, mock_granite_ai):
+        conc_fn = "resume_" + "2" * 32 + ".pdf"
         with app.app_context():
-            job_id = JobManager.create_job(filename="resume_conc_1234abcd.pdf", role="SWE", owner_token="owner-tok")
+            job_id = JobManager.create_job(filename=conc_fn, role="SWE", owner_token="owner-tok")
 
         ai_client = app.test_client()
         with ai_client.session_transaction() as sess:
             sess["job_owner_token"] = "owner-tok"
-            sess["uploaded_filename"] = "resume_conc_1234abcd.pdf"
-            sess["analyzed_filename"] = "resume_conc_1234abcd.pdf"
+            sess["uploaded_filename"] = conc_fn
+            sess["analyzed_filename"] = conc_fn
             sess["resume_status"] = "completed"
             sess["ats_score"] = 80
             sess["active_job_id"] = job_id
@@ -244,7 +245,7 @@ class TestConcurrentRequestsAndSessionIntegrity:
         poll_client = app.test_client()
         with poll_client.session_transaction() as sess:
             sess["job_owner_token"] = "owner-tok"
-            sess["uploaded_filename"] = "resume_conc_1234abcd.pdf"
+            sess["uploaded_filename"] = conc_fn
             sess["active_job_id"] = job_id
 
         t0 = time.monotonic()
@@ -262,8 +263,8 @@ class TestConcurrentRequestsAndSessionIntegrity:
         dup_client = app.test_client()
         with dup_client.session_transaction() as sess:
             sess["job_owner_token"] = "owner-tok"
-            sess["uploaded_filename"] = "resume_conc_1234abcd.pdf"
-            sess["analyzed_filename"] = "resume_conc_1234abcd.pdf"
+            sess["uploaded_filename"] = conc_fn
+            sess["analyzed_filename"] = conc_fn
             sess["resume_status"] = "completed"
             sess["ats_score"] = 80
             sess["interview_questions"] = [{"id": 1, "question": "Q1?"}, {"id": 2, "question": "Q2?"}]

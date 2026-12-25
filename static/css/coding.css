@@ -26,10 +26,6 @@
         height: 100%;
         resize: none;
     }
-
-    .coding-result-detail {
-        max-height: 60vh;
-    }
 }
 
 /* Dark theme editor styling with accessible focus ring */

@@ -179,8 +179,10 @@ def coding_result():
     if not raw_review or not isinstance(raw_review, dict):
         raw_review = {}
 
-    from utils.json_cleaner import merge_with_fallback
-    safe_review = merge_with_fallback(raw_review, FALLBACK_REVIEW)
+    from utils.json_cleaner import merge_with_fallback_meta
+    safe_review, _, fallback_missing = merge_with_fallback_meta(raw_review, FALLBACK_REVIEW)
+    prior_missing = raw_review.get('missing_fields') if isinstance(raw_review.get('missing_fields'), list) else []
+    safe_review['missing_fields'] = list(dict.fromkeys(list(prior_missing) + list(fallback_missing)))
 
     problem = session.get('active_problem', {})
     return render_template('coding_result.html', review=safe_review, problem=problem)

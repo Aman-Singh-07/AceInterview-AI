@@ -12,7 +12,7 @@ from utils.file_validator import (
 from utils.job_manager import JobManager
 
 
-def run_dashboard_analysis(app, filepath, role, job_id, filename):
+def run_dashboard_analysis(app, filepath, role, job_id, filename, owner_token=None):
     with app.app_context():
         JobManager.update_job(job_id, 'running')
         safe_path = resolve_safe_resume_path(current_app.config['UPLOAD_FOLDER'], filename)
@@ -29,7 +29,17 @@ def run_dashboard_analysis(app, filepath, role, job_id, filename):
                 )
                 return
 
-            analysis_result = analyze_resume(safe_path, role, correlation_id=str(job_id)[:8])
+            if owner_token is None:
+                job_meta = JobManager.get_job(job_id)
+                if isinstance(job_meta, dict):
+                    owner_token = job_meta.get('owner_token')
+
+            analysis_result = analyze_resume(
+                safe_path,
+                role,
+                correlation_id=str(job_id)[:8],
+                owner_token=owner_token,
+            )
             if analysis_result['status'] == 'error':
                 is_retryable = bool(analysis_result.get('retryable', False))
                 should_delete_file = not is_retryable

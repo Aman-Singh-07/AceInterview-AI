@@ -35,8 +35,8 @@ def test_startup_sweep_and_deduplicated_periodic_sweeper(tmp_path, monkeypatch, 
     sess_dir.mkdir()
 
     old_ts = time.time() - (RESUME_RETENTION_SECONDS + 300)
-    expired_pdf = resumes_dir / "resume_expired_aaaa1111.pdf"
-    active_pdf = resumes_dir / "resume_active_bbbb2222.pdf"
+    expired_pdf = resumes_dir / ("resume_" + "a" * 32 + ".pdf")
+    active_pdf = resumes_dir / ("resume_" + "b" * 32 + ".pdf")
     expired_job = jobs_dir / "11111111-1111-4111-8111-111111111111.json"
     active_job = jobs_dir / "22222222-2222-4222-8222-222222222222.json"
 
@@ -66,7 +66,7 @@ def test_startup_sweep_and_deduplicated_periodic_sweeper(tmp_path, monkeypatch, 
         assert app_module._cleanup_sweepers[key]["thread"].is_alive()
 
         # Re-add an abandoned PDF and verify _run_retention_sweep removes it without uploads
-        orphan = resumes_dir / "resume_orphan_cccc3333.pdf"
+        orphan = resumes_dir / ("resume_" + "c" * 32 + ".pdf")
         orphan.write_bytes(synthetic_pdf_bytes)
         os.utime(orphan, (old_ts, old_ts))
         app_module._run_retention_sweep(test_app)
@@ -95,7 +95,7 @@ def test_delayed_sdk_init_exhausting_deadline_skips_inference_and_retries(monkey
         # Budget 0.6s -> slow init (0.75s) exhausts deadline before attempt 1
         text, err = gc.generate_ai_response("sys", "usr", deadline=time.monotonic() + 0.6)
         assert text is None
-        assert "timed out" in err.lower()
+        assert "took too long" in err.lower()
         m_chat.assert_not_called()
         assert gc.get_last_ai_error_meta()["category"] == "timeout"
 

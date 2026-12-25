@@ -3,8 +3,60 @@ import os
 import threading
 import pytest
 from unittest.mock import patch
+
+# Prevent real .env Watsonx credentials from loading into automated tests BEFORE
+# importing config.py (load_dotenv() respects existing env vars with override=False).
+os.environ["WATSONX_API_KEY"] = ""
+os.environ["WATSONX_PROJECT_ID"] = ""
+os.environ["WATSONX_URL"] = "https://127.0.0.1.invalid"
+
 from config import Config
 from app import create_app
+
+
+def _join_request_worker_threads(timeout=2.0):
+    """Joins any non-daemon request-scoped worker threads (e.g. dashboard analysis)."""
+    for t in threading.enumerate():
+        if (
+            t is not threading.main_thread()
+            and not t.daemon
+            and not t.name.startswith("watsonx-chat")
+            and t.is_alive()
+        ):
+            t.join(timeout=timeout)
+
+
+def _blocked_provider_call(*args, **kwargs):
+    raise RuntimeError(
+        "Blocked attempt to initialize or invoke live IBM Watsonx provider inside automated tests."
+    )
+
+
+@pytest.fixture(autouse=True)
+def block_live_watsonx_in_tests(monkeypatch):
+    """
+    Test-only isolation layer preventing accidental real Watsonx credential
+    inheritance, SDK client creation, or network inference even if real env vars
+    are present on the host. Tests that simulate provider behavior explicitly
+    patch `granite_client.ModelInference`, `granite_client.Credentials`,
+    `get_watsonx_model`, or `generate_ai_response` inside the test body.
+    """
+    monkeypatch.delenv("WATSONX_API_KEY", raising=False)
+    monkeypatch.delenv("WATSONX_PROJECT_ID", raising=False)
+    monkeypatch.setenv("WATSONX_URL", "https://127.0.0.1.invalid")
+    monkeypatch.setattr(Config, "WATSONX_API_KEY", None, raising=False)
+    monkeypatch.setattr(Config, "WATSONX_PROJECT_ID", None, raising=False)
+
+    from agents.clients import granite_client as gc
+    gc.reset_watsonx_model()
+
+    with patch("agents.clients.granite_client.ModelInference", side_effect=_blocked_provider_call), \
+         patch("agents.clients.granite_client.Credentials", side_effect=_blocked_provider_call):
+        yield
+        # Always wait for background analysis threads before tearing down mocks.
+        _join_request_worker_threads(timeout=3.0)
+
+    gc.reset_watsonx_model()
 
 
 def build_synthetic_pdf(text="Python Flask Developer with AWS and SQL experience in backend engineering"):
@@ -65,14 +117,7 @@ def app(tmp_path, monkeypatch):
     yield app
 
     # Ensure request-scoped background worker threads finish before tmp_path cleanup
-    for t in threading.enumerate():
-        if (
-            t is not threading.main_thread()
-            and not t.daemon
-            and not t.name.startswith("watsonx-chat")
-            and t.is_alive()
-        ):
-            t.join(timeout=2.0)
+    _join_request_worker_threads(timeout=3.0)
 
 
 @pytest.fixture
@@ -101,3 +146,6 @@ def mock_granite_ai():
         mock_base.side_effect = mock_helper
 
         yield mock_helper
+        # Join request-scoped background threads BEFORE exiting the patch context
+        # so an in-flight thread can never invoke unmocked generate_ai_response().
+        _join_request_worker_threads(timeout=3.0)

@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}AI Interview Coach | AceInterview AI{% endblock %}
+{% block title %}Mock Interview | AceInterview AI{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/interview.css') }}">
 {% endblock %}
@@ -38,7 +38,7 @@
                         <label for="int-count" class="form-label text-secondary">Number of Questions</label>
                         <input type="number" class="form-control border-secondary form-dark" id="int-count" value="3" min="1" max="10">
                     </div>
-                    <button type="submit" id="start-btn" class="btn btn-ibm-blue w-100 rounded-pill py-2">Start AI Interview</button>
+                    <button type="submit" id="start-btn" class="btn btn-ibm-blue w-100 rounded-pill py-2">Start Interview</button>
                 </form>
             </div>
         </div>
@@ -59,7 +59,7 @@
             <div id="chat-history" class="p-3 p-md-4 flex-grow-1 overflow-auto bg-dark-slate" aria-live="polite" aria-relevant="additions">
                 </div>
             
-            <div class="p-3 bg-surface border-top border-secondary">
+            <div id="chat-composer" class="p-3 bg-surface border-top border-secondary">
                 <form id="chat-form" class="d-flex gap-2 align-items-end">
                     <label for="user-answer" class="visually-hidden">Your interview answer</label>
                     <textarea id="user-answer" class="form-control border-secondary form-dark" rows="2" placeholder="Type your answer here... Use the STAR method if applicable." required></textarea>

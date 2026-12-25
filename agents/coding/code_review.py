@@ -98,6 +98,7 @@ def review_code(
         parsed["is_fallback"] = bool(result.get("is_fallback", False))
         parsed["is_partial"] = bool(result.get("is_partial", False) or score_fallback_triggered)
         parsed["score_is_fallback"] = score_fallback_triggered
+        parsed["missing_fields"] = list(missing_fields)
         parsed["quality"] = result.get("quality", "valid")
         result["score_is_fallback"] = score_fallback_triggered
         result["is_partial"] = parsed["is_partial"]

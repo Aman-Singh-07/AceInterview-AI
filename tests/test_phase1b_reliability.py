@@ -271,8 +271,11 @@ def test_recoverable_429_preserves_pdf_and_role_retries_without_reupload_and_del
     assert client.get("/interview", follow_redirects=False).status_code == 302
     assert client.get("/coding", follow_redirects=False).status_code == 302
 
-    # 26 & 27: Refreshing /dashboard after failure MUST render failed state with NO spinner and NO auto-start!
-    dash_failed = client.get(f"/dashboard?filename={fn}&role=Backend+Developer").get_data(as_text=True)
+    # 26 & 27: Legacy owned URL redirects to clean /dashboard; refresh renders failed state with NO spinner and NO auto-start!
+    legacy_redir = client.get(f"/dashboard?filename={fn}&role=Backend+Developer", follow_redirects=False)
+    assert legacy_redir.status_code == 302
+    assert legacy_redir.headers.get("Location", "").endswith("/dashboard")
+    dash_failed = client.get("/dashboard").get_data(as_text=True)
     assert 'id="initial-state-data" value="failed"' in dash_failed
     assert 'id="loading-active" class="d-none"' in dash_failed
     assert 'id="retry-analysis-btn"' in dash_failed
@@ -329,8 +332,8 @@ def test_expired_pdf_recovery_and_abandoned_cleanup_respects_active_jobs(app, cl
     # 21. Abandoned cleanup deletes old inactive PDF while preserving active-job PDF and unrelated files
     resumes_dir = Path(app.config["UPLOAD_FOLDER"]) / "resumes"
     resumes_dir.mkdir(parents=True, exist_ok=True)
-    abandoned = resumes_dir / "resume_stale_deadbeef.pdf"
-    active_pdf = resumes_dir / "resume_active_cafe1234.pdf"
+    abandoned = resumes_dir / ("resume_" + "d" * 32 + ".pdf")
+    active_pdf = resumes_dir / ("resume_" + "e" * 32 + ".pdf")
     unrelated = resumes_dir / "notes.txt"
     abandoned.write_bytes(synthetic_pdf_bytes)
     active_pdf.write_bytes(synthetic_pdf_bytes)

@@ -10,7 +10,7 @@ from utils.job_manager import JobManager
 
 def test_concurrent_job_reads_and_writes_never_corrupt(app):
     with app.app_context():
-        job_id = JobManager.create_job(filename="resume_test_1234abcd.pdf", role="SWE")
+        job_id = JobManager.create_job(filename="resume_" + "a" * 32 + ".pdf", role="SWE")
 
     corrupt_hits = []
     exceptions = []

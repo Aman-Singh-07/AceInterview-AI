@@ -209,7 +209,7 @@ def test_state2_uploaded_pending_failed_and_fallback_keep_downstream_locked(app,
     # Full fallback resume -> State 2 stays locked & dashboard hides assessment CTAs
     fn, _, fb_st = _complete_resume_via_job(client, mock_granite_ai, synthetic_pdf_bytes, quality_override="fallback")
     assert fb_st["is_fallback"] is True
-    dash_html = client.get(f"/dashboard?filename={fn}&role=Backend+Developer").get_data(as_text=True)
+    dash_html = client.get("/dashboard").get_data(as_text=True)
     assert "Re-upload Resume to Unlock Assessments" in dash_html
     assert 'href="/interview"' not in dash_html
     assert 'href="/coding"' not in dash_html
@@ -222,7 +222,7 @@ def test_state2_uploaded_pending_failed_and_fallback_keep_downstream_locked(app,
         assert sess["ats_score"] is None
     assert client.get("/interview", follow_redirects=False).status_code == 302
     assert client.get("/coding", follow_redirects=False).status_code == 302
-    dash_p = client.get(f"/dashboard?filename={fn_p}&role=Backend+Developer").get_data(as_text=True)
+    dash_p = client.get("/dashboard").get_data(as_text=True)
     assert 'href="/interview"' not in dash_p
 
 
@@ -363,8 +363,10 @@ def test_assessment_restart_resume_replacement_and_invalid_replacement(client, m
     assert client.get("/report", follow_redirects=False).status_code == 302
 
     # Valid replacement resume resets everything back to State 2
+    import re
     new_fn = _upload_pdf(client, synthetic_pdf_bytes, name="v2.pdf", role="Cloud Engineer")
-    assert new_fn.startswith("resume_v2_")
+    assert re.fullmatch(r"resume_[0-9a-f]{32}\.pdf", new_fn)
+    assert "v2" not in new_fn
     with client.session_transaction() as sess:
         assert sess.get("resume_status") == STATUS_IN_PROGRESS
         assert sess.get("ats_score") is None
@@ -425,8 +427,13 @@ def test_refresh_and_back_navigation_preserve_completed_state(client, mock_grani
     _complete_roadmap(client, mock_granite_ai, readiness=80)
 
     calls_before = mock_granite_ai.call_count
+    # Legacy owned query URL safely redirects to clean /dashboard
+    legacy = client.get(f"/dashboard?filename={fn}&role=Backend+Developer", follow_redirects=False)
+    assert legacy.status_code == 302
+    assert legacy.headers.get("Location", "").endswith("/dashboard")
+
     # Visiting/refreshing Dashboard, Interview, Coding Result, Roadmap, and Report keeps State 6 with zero extra AI calls
-    for url in (f"/dashboard?filename={fn}&role=Backend+Developer", "/dashboard", "/interview", "/coding/result", "/roadmap", "/report"):
+    for url in ("/dashboard", "/interview", "/coding/result", "/roadmap", "/report"):
         res = client.get(url)
         assert res.status_code == 200, f"Unexpected status on {url}: {res.status_code}"
     assert mock_granite_ai.call_count == calls_before

@@ -3,6 +3,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const chatSection = document.getElementById("chat-section");
     const setupForm = document.getElementById("setup-form");
     const chatForm = document.getElementById("chat-form");
+    const chatComposer = document.getElementById("chat-composer");
     const chatHistory = document.getElementById("chat-history");
     const userAnswerInput = document.getElementById("user-answer");
     const startBtn = document.getElementById("start-btn");
@@ -21,7 +22,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // 1. Start Interview
     setupForm.addEventListener("submit", async (e) => {
         e.preventDefault();
-        setButtonLoading(startBtn, "Preparing AI...");
+        setButtonLoading(startBtn, "Preparing your interview...");
         startBtn.disabled = true;
 
         const payload = {
@@ -61,12 +62,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 return;
             } else {
                 window.showToast("Error: " + (data.message || "Unable to start interview."));
-                startBtn.textContent = 'Start AI Interview';
+                startBtn.textContent = 'Start Interview';
                 startBtn.disabled = false;
             }
         } catch (err) {
             window.showToast("Network error starting interview. Please try again.");
-            startBtn.textContent = 'Start AI Interview';
+            startBtn.textContent = 'Start Interview';
             startBtn.disabled = false;
         }
     });
@@ -107,6 +108,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 
                 if (data.is_complete) {
                     updateProgress(totalQuestions + 1);
+                    if (chatComposer) chatComposer.classList.add("d-none");
                     appendCompletionSummary(data);
                 } else {
                     setTimeout(() => {
@@ -165,7 +167,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const headerIcon = document.createElement("i");
         headerIcon.className = "bi bi-graph-up-arrow text-ibm-blue";
         headerTitle.appendChild(headerIcon);
-        headerTitle.appendChild(document.createTextNode(" AI Evaluation"));
+        headerTitle.appendChild(document.createTextNode(" AI Feedback"));
 
         const scoreBadge = document.createElement("span");
         scoreBadge.className = "badge bg-surface border border-secondary fs-6";
@@ -209,7 +211,7 @@ document.addEventListener("DOMContentLoaded", () => {
         colWeaknesses.className = "col-md-6 mb-3";
         const weaknessesLabel = document.createElement("strong");
         weaknessesLabel.className = "text-light";
-        weaknessesLabel.textContent = "Areas to Improve:";
+        weaknessesLabel.textContent = "Areas for Improvement:";
         const weaknessesList = document.createElement("ul");
         weaknessesList.className = "list-unstyled mb-0 mt-1";
         safeWeaknesses.forEach(w => {
@@ -231,7 +233,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const improvedIcon = document.createElement("i");
         improvedIcon.className = "bi bi-stars";
         improvedLabel.appendChild(improvedIcon);
-        improvedLabel.appendChild(document.createTextNode(" Sample Stronger Answer:"));
+        improvedLabel.appendChild(document.createTextNode(" How to Improve Your Answer:"));
         const improvedSpan = document.createElement("span");
         improvedSpan.className = "text-light d-block mt-1";
         improvedSpan.textContent = String(feedback.improved_answer || "");
@@ -245,7 +247,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const tipIcon = document.createElement("i");
         tipIcon.className = "bi bi-lightbulb";
         tipLabel.appendChild(tipIcon);
-        tipLabel.appendChild(document.createTextNode(" Pro Tip:"));
+        tipLabel.appendChild(document.createTextNode(" Interview Tip:"));
         const tipSpan = document.createElement("span");
         tipSpan.className = "text-secondary";
         tipSpan.textContent = " " + String(feedback.interview_tip || "");
@@ -370,7 +372,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const totalEvaluated = (typeof scoredCount === "number" ? scoredCount : 0) + unscoredCount;
         title.appendChild(document.createTextNode(
             isCompleted
-                ? "Interview Complete"
+                ? "Interview Completed"
                 : (scoredCount > 0 && unscoredCount > 0
                     ? `Interview Incomplete (${scoredCount} of ${totalEvaluated} Scored)`
                     : "Interview Finished (Not Scored)")
@@ -382,11 +384,11 @@ document.addEventListener("DOMContentLoaded", () => {
             const avgText = (partialAvg !== null && partialAvg !== undefined) ? ` Scored answers average: ${partialAvg}%.` : "";
             summary.textContent = `Your valid feedback and scores are preserved above.${avgText} Retry the unscored question(s) below or restart the interview to record an official score and unlock downstream stages.`;
         } else if (!isCompleted) {
-            summary.textContent = "Your session finished, but fallback evaluations were excluded from an official score. Please retry the unscored question(s) or restart the mock interview to count this stage as completed.";
+            summary.textContent = "Your session finished, but fallback evaluations were excluded from an official score. Please retry the unscored question(s) or restart the interview to count this stage as completed.";
         } else if (workflow && workflow.roadmap_unlocked) {
-            summary.textContent = `Overall Mock Interview Score: ${overallScore}%. Both assessments are complete — your personalized 90-day roadmap is now unlocked!`;
+            summary.textContent = `Overall Interview Score: ${overallScore}%. Both assessments are complete — your 90-day roadmap is now unlocked.`;
         } else {
-            summary.textContent = `Overall Mock Interview Score: ${overallScore}%. Complete the Coding Challenge next to unlock your personalized 90-day roadmap.`;
+            summary.textContent = `Overall Interview Score: ${overallScore}%. Complete the Coding Challenge next to unlock your 90-day roadmap.`;
         }
 
         const actions = document.createElement("div");
@@ -409,7 +411,7 @@ document.addEventListener("DOMContentLoaded", () => {
             roadmapLink.id = "proceed-to-roadmap-btn";
             roadmapLink.href = "/roadmap";
             roadmapLink.className = "btn btn-ibm-blue rounded-pill px-4";
-            roadmapLink.textContent = "Generate Personalized Roadmap";
+            roadmapLink.textContent = "Generate My Roadmap";
             actions.appendChild(roadmapLink);
 
             const codingLink = document.createElement("a");
@@ -431,21 +433,21 @@ document.addEventListener("DOMContentLoaded", () => {
             proceedLink.id = "proceed-to-coding-btn";
             proceedLink.href = "/coding";
             proceedLink.className = "btn btn-ibm-blue rounded-pill px-4";
-            proceedLink.textContent = "Proceed to Coding Challenge";
+            proceedLink.textContent = "Continue to Coding Challenge";
             actions.appendChild(proceedLink);
         } else {
             const proceedLink = document.createElement("a");
             proceedLink.id = "proceed-to-coding-btn";
             proceedLink.href = "/coding";
             proceedLink.className = "btn btn-outline-light rounded-pill px-4";
-            proceedLink.textContent = "Proceed to Coding Challenge";
+            proceedLink.textContent = "Continue to Coding Challenge";
             actions.appendChild(proceedLink);
         }
 
         const restartBtn = document.createElement("button");
         restartBtn.type = "button";
         restartBtn.className = isCompleted ? "btn btn-outline-secondary rounded-pill px-4" : "btn btn-outline-light rounded-pill px-4";
-        restartBtn.textContent = isCompleted ? "Start New Interview" : "Restart Mock Interview";
+        restartBtn.textContent = isCompleted ? "Start New Interview" : "Restart Interview";
         restartBtn.addEventListener("click", () => window.location.reload());
 
         actions.appendChild(restartBtn);

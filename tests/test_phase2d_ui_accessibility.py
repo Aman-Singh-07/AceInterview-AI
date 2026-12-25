@@ -53,7 +53,7 @@ class TestPhase2DUIAccessibility:
             sess["ats_score"] = 82
             sess["resume_predicted_interview_score"] = 74
 
-        res = client.get(f"/dashboard?filename={filename}&role=Backend%20Engineer")
+        res = client.get("/dashboard")
         assert res.status_code == 200
         dash_html = res.get_data(as_text=True)
         # In State 3: Dashboard, Interview, and Coding are unlocked; Roadmap and Report remain locked
@@ -64,7 +64,7 @@ class TestPhase2DUIAccessibility:
         assert 'href="/roadmap"' not in dash_html
         assert 'href="/report"' not in dash_html
         assert "workflow-stepper" not in dash_html
-        assert "ATS Compatibility" in dash_html
+        assert "Estimated ATS Match" in dash_html
 
     def test_upload_page_form_labels_and_recovery_controls(self, client):
         res = client.get("/upload")
@@ -109,7 +109,7 @@ class TestPhase2DUIAccessibility:
         assert 'for="code-diff"' in coding_html
         assert 'for="language-select"' in coding_html
         assert 'for="code-editor"' in coding_html
-        assert "Advisory Static Analysis" in coding_html
+        assert "AI-assisted static review" in coding_html
 
         with client.session_transaction() as sess:
             sess["last_review"] = {
@@ -136,7 +136,7 @@ class TestPhase2DUIAccessibility:
         assert res_result.status_code == 200
         result_html = res_result.get_data(as_text=True)
         assert result_html.count('role="progressbar"') == 5
-        assert "Advisory Static Analysis" in result_html
+        assert "AI-assisted static review" in result_html
         assert "Retry Coding Challenge" in result_html
 
     def test_dashboard_without_session_redirects_to_upload(self, client):
@@ -166,9 +166,9 @@ class TestPhase2DUIAccessibility:
         assert 'for="coach-input"' in rm_html
         assert 'id="coach-chat-history"' in rm_html
         assert 'aria-live="polite"' in rm_html
-        assert "Foundation &amp; Core Gaps" in rm_html
-        assert "Applied Projects &amp; Practice" in rm_html
-        assert "Mock Mastery &amp; Readiness" in rm_html
+        assert "Foundation and Skill Development" in rm_html
+        assert "Practical Projects and Applied Learning" in rm_html
+        assert "Interview Preparation and Career Readiness" in rm_html
         assert 'href="/report"' not in rm_html
         assert 'id="report-locked-note"' in rm_html
 

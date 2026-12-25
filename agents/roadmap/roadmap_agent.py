@@ -75,7 +75,7 @@ def chat_with_coach_result(role: str, readiness, user_message: str):
     if error:
         return None, error
     if not response_text:
-        return None, "IBM Watsonx returned an empty response. Please try again."
+        return None, "The AI service returned an empty response. Please try again."
     return response_text.replace("```", "").strip(), None
 
 
