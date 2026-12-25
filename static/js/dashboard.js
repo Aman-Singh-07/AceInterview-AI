@@ -7,10 +7,31 @@ document.addEventListener("DOMContentLoaded", async () => {
         const filename = filenameInput.value;
         const role = roleInput.value;
         const statusText = document.getElementById('polling-status');
-        
+        const loadingOverlay = document.getElementById('loading-overlay');
+        const MAX_POLLS = 45;
+        let pollTimer = null;
+
+        function showRetryState(message) {
+            if (pollTimer !== null) {
+                clearTimeout(pollTimer);
+                pollTimer = null;
+            }
+            statusText.textContent = message;
+            statusText.classList.remove('text-secondary');
+            statusText.classList.add('text-danger');
+            if (loadingOverlay && !document.getElementById('dashboard-retry-btn')) {
+                const retryBtn = document.createElement('button');
+                retryBtn.type = 'button';
+                retryBtn.id = 'dashboard-retry-btn';
+                retryBtn.className = 'btn btn-outline-light rounded-pill px-4 mt-3';
+                retryBtn.textContent = 'Retry Analysis';
+                retryBtn.addEventListener('click', () => window.location.reload());
+                loadingOverlay.appendChild(retryBtn);
+            }
+        }
+
         try {
             statusText.textContent = 'Starting analysis job...';
-            // Start Job
             const startRes = await fetch('/api/dashboard/start', {
                 method: 'POST',
                 headers: {
@@ -21,45 +42,66 @@ document.addEventListener("DOMContentLoaded", async () => {
             });
             const startData = await startRes.json();
             
-            if (startData.status !== 'success') {
+            if (!startRes.ok || startData.status !== 'success') {
                 throw new Error(startData.message || 'Failed to start job');
             }
             
             const jobId = startData.job_id;
-            let pollingInterval;
-            
-            // Poll Job Status
-            pollingInterval = setInterval(async () => {
-                try {
-                    statusText.textContent = 'Analyzing...';
-                    const statusRes = await fetch(`/api/dashboard/status/${jobId}`);
-                    const statusData = await statusRes.json();
-                    
-                    if (statusData.status === 'completed') {
-                        clearInterval(pollingInterval);
-                        statusText.textContent = 'Analysis complete! Reloading...';
-                        window.location.reload(); // Reload to render Jinja template with cached data
-                    } else if (statusData.status === 'failed') {
-                        clearInterval(pollingInterval);
-                        statusText.textContent = 'Error: ' + (statusData.error || 'Unknown error occurred.');
-                        statusText.classList.replace('text-secondary', 'text-danger');
-                    }
-                } catch (e) {
-                    clearInterval(pollingInterval);
-                    statusText.textContent = 'Error polling status: ' + e.message;
-                    statusText.classList.replace('text-secondary', 'text-danger');
+            let attempt = 0;
+
+            async function pollOnce() {
+                attempt += 1;
+                if (attempt > MAX_POLLS) {
+                    showRetryState('Analysis timed out while waiting for AI response. Please try again.');
+                    return;
                 }
-            }, 2000); // poll every 2 seconds
+                try {
+                    statusText.textContent = `Analyzing... (${attempt}/${MAX_POLLS})`;
+                    const statusRes = await fetch(`/api/dashboard/status/${jobId}`);
+                    if (statusRes.status === 429) {
+                        const backoffDelay = Math.min(2000 * Math.pow(1.25, attempt), 8000);
+                        pollTimer = setTimeout(pollOnce, backoffDelay);
+                        return;
+                    }
+                    const statusData = await statusRes.json();
+                    if (!statusRes.ok) {
+                        throw new Error(statusData.message || 'Failed to fetch status');
+                    }
+
+                    if (statusData.status === 'completed') {
+                        statusText.textContent = 'Analysis complete! Reloading...';
+                        window.location.reload();
+                        return;
+                    }
+                    if (statusData.status === 'failed') {
+                        showRetryState('Error: ' + (statusData.error || 'Analysis failed.'));
+                        return;
+                    }
+
+                    const delay = Math.min(1500 * Math.pow(1.15, attempt), 5000);
+                    pollTimer = setTimeout(pollOnce, delay);
+                } catch (e) {
+                    showRetryState('Error polling status: ' + e.message);
+                }
+            }
+
+            pollTimer = setTimeout(pollOnce, 1500);
+
+            window.addEventListener('beforeunload', () => {
+                if (pollTimer !== null) {
+                    clearTimeout(pollTimer);
+                    pollTimer = null;
+                }
+            });
             
         } catch (error) {
-            statusText.textContent = 'Error: ' + error.message;
-            statusText.classList.replace('text-secondary', 'text-danger');
+            showRetryState('Error: ' + error.message);
         }
     } else {
         // We are on the real dashboard view.
         // Initialize circular progress bars
         document.querySelectorAll('.circular-progress').forEach(el => {
-            const score = parseInt(el.getAttribute('data-score') || 0);
+            const score = parseInt(el.getAttribute('data-score') || 0, 10);
             const color = el.getAttribute('data-color') || '#EF4444';
             el.style.background = `conic-gradient(${color} ${score * 3.6}deg, #334155 0deg)`;
         });

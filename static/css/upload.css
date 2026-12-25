@@ -1,12 +1,19 @@
 .drop-zone {
     background-color: rgba(30, 41, 59, 0.5); /* Subtle surface color */
     border-style: dashed !important;
-    transition: all 0.3s ease-in-out;
+    transition: background-color 0.25s ease, border-color 0.25s ease;
+    overflow-wrap: anywhere;
 }
 
 .drop-zone:hover, .drop-zone.dragover {
     background-color: rgba(15, 98, 254, 0.1); /* IBM Blue tint */
     border-color: var(--ibm-blue) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .drop-zone {
+        transition: none;
+    }
 }
 
 .cursor-pointer {

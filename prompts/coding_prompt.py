@@ -24,7 +24,7 @@ CODING_SYSTEM_PROMPT = Template("""ROLE
 You are a Senior Software Engineer at IBM.
 
 TASK
-Generate ONE coding problem tailored to this candidate.
+Generate ONE self-contained algorithmic or data-structures coding implementation problem tailored to this candidate, solvable in a single source file (not an infrastructure, DevOps configuration, or open-ended system design question).
 
 RULES
 No conversational language.
@@ -100,9 +100,10 @@ OUTPUT SCHEMA
 
 BOB_REVIEW_USER_PROMPT = Template("""Coding Problem: $problem_title
 Description: $problem_desc
+Programming Language: $language
 
 Candidate Submission:
-```
+```$language
 $code_submission
 ```
 

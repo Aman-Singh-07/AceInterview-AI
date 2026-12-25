@@ -4,13 +4,18 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/interview.css') }}">
 {% endblock %}
 
+{% block workflow_bar %}
+{% set active_stage = 'interview' %}
+{% include 'components/workflow_stepper.html' %}
+{% endblock %}
+
 {% block content %}
 <div class="container pb-5">
     
     <div id="setup-section" class="row justify-content-center min-vh-75 align-items-center">
         <div class="col-lg-6 col-md-8">
-            <div class="card shadow-lg border-secondary rounded-4 p-5">
-                <h2 class="text-center font-poppins fw-bold mb-2">Configure Interview</h2>
+            <div class="card shadow-lg border-secondary rounded-4 p-4 p-md-5">
+                <h1 class="h2 text-center font-poppins fw-bold mb-2">Configure Interview</h1>
                 <!-- THE FIX: shows the candidate's real target role, pulled
                      from their resume analysis, so it's clear the questions
                      will be personalized to it rather than a generic role. -->
@@ -19,15 +24,15 @@
                 </p>
                 <form id="setup-form">
                     <div class="mb-3">
-                        <label class="form-label text-secondary">Interview Type</label>
+                        <label for="int-type" class="form-label text-secondary">Interview Type</label>
                         <select class="form-select border-secondary form-dark" id="int-type">
-                            <option value="HR">HR & Behavioral</option>
+                            <option value="HR">HR &amp; Behavioral</option>
                             <option value="Technical" selected>Technical</option>
                             <option value="Mixed">Mixed</option>
                         </select>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label text-secondary">Difficulty</label>
+                        <label for="int-diff" class="form-label text-secondary">Difficulty</label>
                         <select class="form-select border-secondary form-dark" id="int-diff">
                             <option value="Easy">Easy</option>
                             <option value="Medium" selected>Medium</option>
@@ -35,7 +40,7 @@
                         </select>
                     </div>
                     <div class="mb-4">
-                        <label class="form-label text-secondary">Number of Questions</label>
+                        <label for="int-count" class="form-label text-secondary">Number of Questions</label>
                         <input type="number" class="form-control border-secondary form-dark" id="int-count" value="3" min="1" max="10">
                     </div>
                     <button type="submit" id="start-btn" class="btn btn-ibm-blue w-100 rounded-pill py-2">Start AI Interview</button>
@@ -45,24 +50,25 @@
     </div>
 
     <div id="chat-section" class="d-none">
-        <div class="d-flex justify-content-between align-items-end mb-3">
-            <h3 class="font-poppins fw-bold mb-0">Live Interview Session</h3>
-            <div class="text-end">
+        <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+            <h2 class="h3 font-poppins fw-bold mb-0">Live Interview Session</h2>
+            <div class="text-start text-sm-end">
                 <p class="text-secondary small mb-1">Question <span id="current-q-num">1</span> of <span id="total-q-num">5</span></p>
-                <div class="progress" style="width: 150px; height: 8px;">
-                    <div id="interview-progress" class="progress-bar bg-ibm-blue" style="width: 0%;"></div>
+                <div class="progress interview-progress-track">
+                    <div id="interview-progress" class="progress-bar bg-ibm-blue" role="progressbar" aria-label="Interview progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
                 </div>
             </div>
         </div>
 
-        <div class="card border-secondary shadow-lg rounded-4 overflow-hidden d-flex flex-column" style="height: 65vh;">
-            <div id="chat-history" class="p-4 flex-grow-1 overflow-auto bg-dark-slate">
+        <div class="card border-secondary shadow-lg rounded-4 overflow-hidden d-flex flex-column interview-chat-card">
+            <div id="chat-history" class="p-3 p-md-4 flex-grow-1 overflow-auto bg-dark-slate" aria-live="polite" aria-relevant="additions">
                 </div>
             
             <div class="p-3 bg-surface border-top border-secondary">
-                <form id="chat-form" class="d-flex gap-2">
-                    <textarea id="user-answer" class="form-control border-secondary form-dark" rows="2" placeholder="Type your answer here... Use the STAR method if applicable." required style="border: 1px solid #0F62FE !important;"></textarea>
-                    <button type="submit" id="send-btn" class="btn btn-ibm-blue rounded-3 px-4" aria-label="Submit Answer"><i class="bi bi-send-fill"></i></button>
+                <form id="chat-form" class="d-flex gap-2 align-items-end">
+                    <label for="user-answer" class="visually-hidden">Your interview answer</label>
+                    <textarea id="user-answer" class="form-control border-secondary form-dark" rows="2" placeholder="Type your answer here... Use the STAR method if applicable." required></textarea>
+                    <button type="submit" id="send-btn" class="btn btn-ibm-blue rounded-3 px-3 px-sm-4" aria-label="Submit Answer"><i class="bi bi-send-fill" aria-hidden="true"></i></button>
                 </form>
             </div>
         </div>

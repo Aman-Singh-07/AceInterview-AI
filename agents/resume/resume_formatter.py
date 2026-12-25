@@ -18,9 +18,10 @@ field. This now routes through utils/json_cleaner.py, which recovers
 all of those partial-failure cases before ever calling json.loads().
 """
 
-from utils.json_cleaner import clean_and_parse_json, merge_with_fallback
+import math
+from utils.json_cleaner import clean_and_parse_json, merge_with_fallback_meta
 
-# The exact schema requested in agents/prompt_templates.py's
+# The exact schema requested in prompts/prompt_templates.py's
 # RESUME_ANALYSIS_PROMPT. Kept in sync with that prompt intentionally.
 EXPECTED_KEYS = [
     "candidate_summary", "ats_score", "interview_score",
@@ -41,6 +42,55 @@ FALLBACK_DATA = {
 }
 
 
+def parse_granite_json_with_meta(raw_text):
+    """
+    Cleans and parses Granite's resume-analysis response and returns
+    `(data_dict, quality, missing_fields)` where `quality` is `'valid'`,
+    `'partial'`, or `'fallback'`. Validates score bounds (0..100).
+    """
+    import logging
+
+    if not raw_text:
+        logging.error("Error: AI returned empty text.")
+        return dict(FALLBACK_DATA), "fallback", list(FALLBACK_DATA.keys())
+
+    logging.debug("\n--- RAW AI RESUME ANALYSIS ---")
+    logging.debug(raw_text)
+    logging.debug("------------------------------\n")
+
+    parsed = clean_and_parse_json(raw_text, expected_keys=EXPECTED_KEYS)
+
+    if parsed is None or not isinstance(parsed, dict):
+        logging.error("Error: No recoverable JSON found in resume analysis.")
+        return dict(FALLBACK_DATA), "fallback", list(FALLBACK_DATA.keys())
+
+    merged, quality, missing_fields = merge_with_fallback_meta(parsed, FALLBACK_DATA)
+
+    for score_key in ("ats_score", "interview_score"):
+        if score_key in missing_fields:
+            continue
+        raw_val = parsed.get(score_key)
+        valid = False
+        if not isinstance(raw_val, bool) and raw_val is not None:
+            try:
+                num = float(raw_val)
+                if math.isfinite(num) and 0 <= num <= 100:
+                    merged[score_key] = int(num)
+                    valid = True
+            except (TypeError, ValueError):
+                pass
+        if not valid:
+            merged[score_key] = FALLBACK_DATA[score_key]
+            missing_fields.append(score_key)
+
+    if len(missing_fields) == len(FALLBACK_DATA):
+        quality = "fallback"
+    elif missing_fields:
+        quality = "partial"
+
+    return merged, quality, missing_fields
+
+
 def parse_granite_json(raw_text):
     """
     Cleans and parses Granite's resume-analysis response into a Python
@@ -49,26 +99,5 @@ def parse_granite_json(raw_text):
     backfilled from FALLBACK_DATA so the dashboard template never
     KeyErrors on a missing key.
     """
-    if not raw_text:
-        import logging
-        logging.error("Error: AI returned empty text.")
-        return dict(FALLBACK_DATA)
-
-    import logging
-    logging.debug("\n--- RAW AI RESUME ANALYSIS ---")
-    logging.debug(raw_text)
-    logging.debug("------------------------------\n")
-
-    parsed = clean_and_parse_json(raw_text, expected_keys=EXPECTED_KEYS)
-
-    if parsed is None:
-        import logging
-        logging.error("Error: No recoverable JSON found in resume analysis.")
-        return dict(FALLBACK_DATA)
-
-    if not isinstance(parsed, dict):
-        import logging
-        logging.error(f"Error: Parsed resume analysis was a {type(parsed).__name__}, not a dict.")
-        return dict(FALLBACK_DATA)
-
-    return merge_with_fallback(parsed, FALLBACK_DATA)
+    data, _, _ = parse_granite_json_with_meta(raw_text)
+    return data

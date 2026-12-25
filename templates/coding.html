@@ -4,16 +4,22 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/coding.css') }}">
 {% endblock %}
 
+{% block workflow_bar %}
+{% set active_stage = 'coding' %}
+{% include 'components/workflow_stepper.html' %}
+{% endblock %}
+
 {% block content %}
-<div class="container-fluid py-4 px-4 h-100">
+<div class="container-fluid py-4 px-3 px-md-4">
 
     <div id="coding-setup" class="row justify-content-center min-vh-75 align-items-center">
-        <div class="col-md-6">
-            <div class="card shadow-lg border-secondary rounded-4 p-5">
-                <h2 class="text-center font-poppins fw-bold mb-4">Start Coding Challenge</h2>
+        <div class="col-lg-6 col-md-8">
+            <div class="card shadow-lg border-secondary rounded-4 p-4 p-md-5">
+                <h1 class="h2 text-center font-poppins fw-bold mb-2">Start Coding Challenge</h1>
+                <p class="text-center text-secondary small mb-4">AI-assisted static code review evaluates structure, logic, syntax, readability, and complexity without running untrusted code.</p>
                 <form id="coding-form">
                     <div class="mb-3">
-                        <label class="form-label text-secondary">Target Role</label>
+                        <label for="code-role" class="form-label text-secondary">Target Role</label>
                         <!-- THE FIX: pre-filled from the candidate's real
                              session data (resume analysis) instead of a
                              hardcoded "Software Engineer" default. Still
@@ -22,7 +28,7 @@
                         <input type="text" class="form-control border-secondary form-dark" id="code-role" value="{{ target_role }}">
                     </div>
                     <div class="mb-4">
-                        <label class="form-label text-secondary">Difficulty</label>
+                        <label for="code-diff" class="form-label text-secondary">Difficulty</label>
                         <select class="form-select border-secondary form-dark" id="code-diff">
                             <option value="Easy">Easy</option>
                             <option value="Medium" selected>Medium</option>
@@ -35,11 +41,17 @@
         </div>
     </div>
 
-    <div id="coding-workspace" class="d-none h-100 flex-column">
-        <div class="d-flex justify-content-between align-items-center mb-3">
-            <h3 class="font-poppins fw-bold mb-0" id="problem-title">Problem Title</h3>
-            <div class="d-flex align-items-center gap-3">
-                <span class="badge bg-danger text-light px-3 py-2 fs-6" id="timer">20:00</span>
+    <div id="coding-workspace" class="d-none flex-column">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+            <div>
+                <h2 class="h3 font-poppins fw-bold mb-1" id="problem-title">Problem Title</h2>
+                <span class="badge bg-surface border border-secondary text-secondary">
+                    <i class="bi bi-shield-check text-ibm-blue me-1" aria-hidden="true"></i>Advisory Static Analysis (no code execution)
+                </span>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2 gap-sm-3">
+                <span class="badge bg-danger text-light px-3 py-2 fs-6" id="timer" aria-label="Remaining time">20:00</span>
+                <label for="language-select" class="visually-hidden">Programming language</label>
                 <select id="language-select" class="form-select border-secondary w-auto form-dark">
                     <option value="java">Java</option>
                     <option value="python" selected>Python</option>
@@ -50,22 +62,22 @@
             </div>
         </div>
 
-        <div class="row flex-grow-1" style="height: 70vh;">
-            <div class="col-md-5 h-100">
-                <div class="card bg-dark-slate border-secondary h-100 overflow-auto p-4 custom-scrollbar">
+        <div class="row g-3 flex-grow-1 coding-split-row">
+            <div class="col-md-5 coding-pane">
+                <div class="card bg-dark-slate border-secondary h-100 overflow-auto p-3 p-md-4 custom-scrollbar">
                     <div class="mb-3">
                         <span class="badge bg-surface border border-secondary text-info me-2" id="prob-diff">Medium</span>
                         <span class="badge bg-surface border border-secondary text-warning" id="prob-time">20 mins</span>
                     </div>
                     <p class="text-light fs-5" id="prob-desc">Problem description goes here...</p>
                     
-                    <h5 class="text-secondary mt-4 mb-2">Examples</h5>
-                    <div id="prob-examples" class="bg-surface p-3 rounded text-monospace small mb-4"></div>
+                    <h3 class="h5 text-secondary mt-4 mb-2">Examples</h3>
+                    <div id="prob-examples" class="bg-surface p-3 rounded font-monospace small mb-4"></div>
                     
-                    <h5 class="text-secondary mb-2">Constraints</h5>
+                    <h3 class="h5 text-secondary mb-2">Constraints</h3>
                     <ul id="prob-constraints" class="text-light small"></ul>
                     
-                    <button class="btn btn-sm btn-outline-info mt-3 w-100" type="button" data-bs-toggle="collapse" data-bs-target="#hints">
+                    <button class="btn btn-sm btn-outline-info mt-3 w-100" type="button" data-bs-toggle="collapse" data-bs-target="#hints" aria-expanded="false" aria-controls="hints">
                         Show Hints
                     </button>
                     <div class="collapse mt-2" id="hints">
@@ -74,8 +86,9 @@
                 </div>
             </div>
 
-            <div class="col-md-7 h-100">
-                <textarea id="code-editor" class="form-control font-monospace h-100 p-3 border-secondary custom-scrollbar form-dark" spellcheck="false" placeholder="// Write your solution here..." style="border: 1px solid #334155 !important;"></textarea>
+            <div class="col-md-7 coding-pane">
+                <label for="code-editor" class="visually-hidden">Code solution editor</label>
+                <textarea id="code-editor" class="form-control font-monospace p-3 border-secondary custom-scrollbar form-dark" spellcheck="false" placeholder="// Write your solution here..."></textarea>
             </div>
         </div>
     </div>

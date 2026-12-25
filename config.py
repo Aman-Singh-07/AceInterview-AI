@@ -19,21 +19,52 @@ def _str_to_bool(value, default=False):
     return str(value).strip().lower() in ("1", "true", "yes", "on")
 
 
+def _is_weak_secret(secret_value):
+    """True when SECRET_KEY is missing, a template placeholder, or too short."""
+    if not secret_value or not isinstance(secret_value, str):
+        return True
+    cleaned = secret_value.strip()
+    if len(cleaned) < 16:
+        return True
+    lower = cleaned.lower()
+    return lower.startswith('your_') or lower in {'changeme', 'secret', 'default', 'dev'}
+
+
+def _build_runtime_settings(env=None):
+    """Derives environment-aware configuration without mutating process env."""
+    source = os.environ if env is None else env
+    flask_env = str(source.get('FLASK_ENV', '')).strip().lower()
+    is_production = flask_env == 'production'
+    debug = _str_to_bool(source.get('FLASK_DEBUG'), default=False)
+    raw_secret = source.get('SECRET_KEY')
+    cookie_secure = _str_to_bool(source.get('SESSION_COOKIE_SECURE'), default=is_production)
+    return {
+        'flask_env': flask_env,
+        'is_production': is_production,
+        'debug': debug,
+        'raw_secret': raw_secret,
+        'cookie_secure': cookie_secure,
+    }
+
+
 class Config:
     import secrets
-    SECRET_KEY = os.environ.get('SECRET_KEY')
-    if not SECRET_KEY or SECRET_KEY.startswith('your_'):
+    _settings = _build_runtime_settings()
+
+    SECRET_KEY = _settings['raw_secret']
+    if _is_weak_secret(SECRET_KEY) and not _settings['is_production']:
         SECRET_KEY = secrets.token_hex(32)
-    
-    DEBUG = _str_to_bool(os.environ.get('FLASK_DEBUG'), default=False)
-    if DEBUG and os.environ.get('FLASK_ENV') == 'production':
+
+    DEBUG = _settings['debug']
+    IS_PRODUCTION = _settings['is_production']
+    if DEBUG and IS_PRODUCTION:
         raise ValueError("FLASK_DEBUG=1 is not allowed in production!")
     WATSONX_API_KEY = os.environ.get('WATSONX_API_KEY')
     WATSONX_PROJECT_ID = os.environ.get('WATSONX_PROJECT_ID')
     WATSONX_URL = os.environ.get('WATSONX_URL')
     UPLOAD_FOLDER = os.path.join(os.path.dirname(__file__), 'uploads')
     MAX_CONTENT_LENGTH = 16 * 1024 * 1024
-    
+
     # Task 6.7: Validate GRANITE_MODEL_ID
     VALID_MODELS = [
         "ibm/granite-13b-chat-v2",
@@ -47,7 +78,7 @@ class Config:
     GRANITE_MODEL_ID = os.environ.get('GRANITE_MODEL_ID', "meta-llama/llama-3-3-70b-instruct")
     if GRANITE_MODEL_ID not in VALID_MODELS:
         raise ValueError(f"Invalid GRANITE_MODEL_ID: '{GRANITE_MODEL_ID}'. Must be one of {VALID_MODELS}")
-    
+
     # Server-Side Session configuration (Task 6.4)
     # Using filesystem backend to avoid Redis dependency for the prototype
     SESSION_TYPE = 'filesystem'
@@ -56,3 +87,34 @@ class Config:
     SESSION_USE_SIGNER = True
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = 'Lax'
+    SESSION_COOKIE_SECURE = _settings['cookie_secure']
+
+    @classmethod
+    def validate_for_runtime(cls, app_config=None, env=None):
+        """
+        Enforces strict production safeguards without breaking local dev or unit tests.
+        """
+        cfg = app_config or {}
+        if cfg.get('TESTING'):
+            return
+
+        source = os.environ if env is None else env
+        flask_env = str(source.get('FLASK_ENV', '')).strip().lower()
+        if flask_env != 'production':
+            return
+
+        if cfg.get('DEBUG') or _str_to_bool(source.get('FLASK_DEBUG'), default=False):
+            raise ValueError("FLASK_DEBUG must be disabled in production.")
+
+        secret_val = cfg.get('SECRET_KEY') if app_config is not None else source.get('SECRET_KEY')
+        if _is_weak_secret(secret_val):
+            raise ValueError("SECRET_KEY must be set to a strong non-placeholder value (at least 16 characters) in production.")
+
+        model_id = cfg.get('GRANITE_MODEL_ID', cls.GRANITE_MODEL_ID)
+        if model_id not in cls.VALID_MODELS:
+            raise ValueError(f"Invalid GRANITE_MODEL_ID: '{model_id}'.")
+
+        if 'SESSION_COOKIE_SECURE' in cfg and not cfg['SESSION_COOKIE_SECURE']:
+            # Allow explicit opt-out only if operator consciously sets SESSION_COOKIE_SECURE=0
+            if source.get('SESSION_COOKIE_SECURE') is None:
+                raise ValueError("SESSION_COOKIE_SECURE must be enabled in production.")

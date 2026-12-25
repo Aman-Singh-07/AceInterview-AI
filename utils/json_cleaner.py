@@ -350,6 +350,54 @@ def clean_and_parse_json(
     return unwrap_known_wrappers(parsed, expected_keys=expected_keys)
 
 
+def merge_with_fallback_meta(parsed: Any, fallback: dict) -> tuple[dict, str, list[str]]:
+    """
+    Merges `parsed` with `fallback` and reports data quality metadata:
+    returns `(merged_dict, quality, missing_fields)` where `quality` is one of
+    `'valid'`, `'partial'`, or `'fallback'`. Preserves legitimate zero scores.
+    """
+    if not isinstance(parsed, dict):
+        return dict(fallback), "fallback", list(fallback.keys())
+
+    merged = dict(parsed)
+    missing_fields = []
+    for key, default_value in fallback.items():
+        if key not in merged or merged[key] is None:
+            merged[key] = default_value
+            missing_fields.append(key)
+        else:
+            val = merged[key]
+            if isinstance(default_value, list) and not isinstance(val, list):
+                merged[key] = [str(val)]
+                missing_fields.append(key)
+            elif isinstance(default_value, str) and not isinstance(val, str):
+                if isinstance(val, list):
+                    merged[key] = ", ".join(str(x) for x in val)
+                else:
+                    merged[key] = str(val)
+            elif isinstance(default_value, (int, float)) and not isinstance(default_value, bool):
+                if isinstance(val, bool) or not isinstance(val, (int, float)):
+                    try:
+                        if isinstance(val, bool):
+                            raise ValueError("bool is not numeric")
+                        if isinstance(default_value, int):
+                            merged[key] = int(float(val))
+                        else:
+                            merged[key] = float(val)
+                    except (ValueError, TypeError):
+                        merged[key] = default_value
+                        missing_fields.append(key)
+
+    if len(missing_fields) == len(fallback) and fallback:
+        quality = "fallback"
+    elif missing_fields:
+        quality = "partial"
+    else:
+        quality = "valid"
+
+    return merged, quality, missing_fields
+
+
 def merge_with_fallback(parsed: Any, fallback: dict) -> dict:
     """
     Merges a successfully-parsed dict with a fallback/default dict,
@@ -360,31 +408,7 @@ def merge_with_fallback(parsed: Any, fallback: dict) -> dict:
     If `parsed` isn't a dict at all (e.g. the model returned a bare
     list or string), the fallback is returned untouched.
     """
-    if not isinstance(parsed, dict):
-        return dict(fallback)
-
-    merged = dict(parsed)
-    for key, default_value in fallback.items():
-        if key not in merged or merged[key] is None:
-            merged[key] = default_value
-        else:
-            val = merged[key]
-            if isinstance(default_value, list) and not isinstance(val, list):
-                merged[key] = [str(val)]
-            elif isinstance(default_value, str) and not isinstance(val, str):
-                if isinstance(val, list):
-                    merged[key] = ", ".join(str(x) for x in val)
-                else:
-                    merged[key] = str(val)
-            elif isinstance(default_value, (int, float)) and not isinstance(val, (int, float)):
-                try:
-                    if isinstance(default_value, int):
-                        merged[key] = int(float(val))
-                    else:
-                        merged[key] = float(val)
-                except (ValueError, TypeError):
-                    merged[key] = default_value
-                    
+    merged, _, _ = merge_with_fallback_meta(parsed, fallback)
     return merged
 
 
