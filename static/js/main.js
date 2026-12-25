@@ -29,6 +29,118 @@ window.parseJsonSafe = async function(res) {
     return { status: 'error', message: `Unexpected server response (HTTP ${res.status}). Please try again.` };
 };
 
+// Synchronizes every navbar item strictly from the authoritative server-side
+// workflow state returned by utils/session_manager.get_workflow_state().
+window.syncNavbarWorkflow = function(workflow) {
+    if (!workflow || typeof workflow !== 'object') return;
+    const lockReasons = (workflow.lock_reasons && typeof workflow.lock_reasons === 'object')
+        ? workflow.lock_reasons
+        : {};
+    const path = window.location.pathname;
+    const stages = [
+        {
+            stage: 'upload',
+            href: '/upload',
+            label: 'Upload',
+            active: path === '/upload',
+            unlocked: true,
+            completed: Boolean(workflow.resume_uploaded),
+            completedLabel: ' (Uploaded)',
+            reason: '',
+        },
+        {
+            stage: 'dashboard',
+            href: '/dashboard',
+            label: 'Dashboard',
+            active: path === '/dashboard',
+            unlocked: Boolean(workflow.dashboard_unlocked),
+            completed: Boolean(workflow.resume_completed),
+            completedLabel: ' (Completed)',
+            reason: lockReasons.dashboard || 'Upload a resume first.',
+        },
+        {
+            stage: 'interview',
+            href: '/interview',
+            label: 'Interview',
+            active: path === '/interview',
+            unlocked: Boolean(workflow.interview_unlocked),
+            completed: Boolean(workflow.interview_completed),
+            completedLabel: ' (Completed)',
+            reason: lockReasons.interview || 'Complete resume analysis first.',
+        },
+        {
+            stage: 'coding',
+            href: '/coding',
+            label: 'Coding',
+            active: path.startsWith('/coding'),
+            unlocked: Boolean(workflow.coding_unlocked),
+            completed: Boolean(workflow.coding_completed),
+            completedLabel: ' (Completed)',
+            reason: lockReasons.coding || 'Complete resume analysis first.',
+        },
+        {
+            stage: 'roadmap',
+            href: '/roadmap',
+            label: 'Roadmap',
+            active: path === '/roadmap',
+            unlocked: Boolean(workflow.roadmap_unlocked),
+            completed: Boolean(workflow.roadmap_completed),
+            completedLabel: ' (Completed)',
+            reason: lockReasons.roadmap || 'Complete both assessments first.',
+        },
+        {
+            stage: 'report',
+            href: '/report',
+            label: 'Report',
+            active: path === '/report',
+            unlocked: Boolean(workflow.report_unlocked),
+            completed: false,
+            completedLabel: '',
+            reason: lockReasons.report || 'Generate your personalized roadmap first.',
+        },
+    ];
+
+    stages.forEach((def) => {
+        const item = document.querySelector(`[data-nav-stage="${def.stage}"]`);
+        if (!item) return;
+        item.replaceChildren();
+        if (def.unlocked) {
+            const a = document.createElement('a');
+            a.className = 'nav-link' + (def.active ? ' active' : '');
+            if (def.active) a.setAttribute('aria-current', 'page');
+            a.href = def.href;
+            a.appendChild(document.createTextNode(def.label));
+            if (def.completed) {
+                const icon = document.createElement('i');
+                icon.className = 'bi bi-check-circle-fill text-success small ms-1';
+                icon.setAttribute('aria-hidden', 'true');
+                const sr = document.createElement('span');
+                sr.className = 'visually-hidden';
+                sr.textContent = def.completedLabel;
+                a.appendChild(document.createTextNode(' '));
+                a.appendChild(icon);
+                a.appendChild(sr);
+            }
+            item.appendChild(a);
+        } else {
+            const span = document.createElement('span');
+            span.className = 'nav-link disabled';
+            span.setAttribute('aria-disabled', 'true');
+            span.title = def.reason;
+            const lock = document.createElement('i');
+            lock.className = 'bi bi-lock small me-1';
+            lock.setAttribute('aria-hidden', 'true');
+            const sr = document.createElement('span');
+            sr.className = 'visually-hidden';
+            sr.textContent = ` (Locked: ${def.reason})`;
+            span.appendChild(lock);
+            span.appendChild(document.createTextNode(def.label));
+            span.appendChild(sr);
+            item.appendChild(span);
+        }
+    });
+};
+
 // Global UI Helper for friendly error messages
 window.showToast = function(message, type = 'danger') {
     let container = document.getElementById('toast-container');

@@ -110,8 +110,19 @@
     
     <div class="text-center mt-5 d-flex justify-content-center gap-3 flex-wrap">
         <a href="/coding" class="btn btn-outline-info rounded-pill px-4 py-3"><i class="bi bi-arrow-repeat me-2" aria-hidden="true"></i>Retry Coding Challenge</a>
-        <a href="/report" target="_blank" rel="noopener noreferrer" class="btn btn-outline-light rounded-pill px-4 py-3"><i class="bi bi-file-earmark-pdf-fill text-danger me-2" aria-hidden="true"></i> Download Full Interview Report</a>
+        {% if workflow and workflow.roadmap_unlocked %}
         <a href="/roadmap" class="btn btn-ibm-blue rounded-pill px-4 py-3">Generate Personalized Roadmap <i class="bi bi-arrow-right ms-2" aria-hidden="true"></i></a>
+        {% elif workflow and not workflow.interview_completed %}
+        <a href="/interview" class="btn btn-ibm-blue rounded-pill px-4 py-3"><i class="bi bi-mic-fill me-2" aria-hidden="true"></i>Complete Mock Interview</a>
+        {% endif %}
+        {% if workflow and workflow.report_unlocked %}
+        <a href="/report" target="_blank" rel="noopener noreferrer" class="btn btn-outline-light rounded-pill px-4 py-3"><i class="bi bi-file-earmark-pdf-fill text-danger me-2" aria-hidden="true"></i> Download Full Interview Report</a>
+        {% endif %}
     </div>
+    {% if workflow and not workflow.report_unlocked %}
+    <p class="text-center text-secondary small mt-3 mb-0">
+        <i class="bi bi-lock me-1" aria-hidden="true"></i>{{ workflow.lock_reasons.report }}
+    </p>
+    {% endif %}
 </div>
 {% endblock %}

@@ -1,8 +1,9 @@
-from flask import Blueprint, render_template, request, jsonify, session
+from flask import Blueprint, render_template, request, jsonify, session, redirect, flash
 from agents.coding.coding_agent import generate_coding_problem
 from agents.coding.code_review import review_code
 from utils.session_manager import (
     get_skills_summary,
+    get_stage_access,
     start_coding_session,
     save_coding_result,
     mark_coding_failed,
@@ -14,10 +15,23 @@ coding_bp = Blueprint('coding', __name__)
 from extensions import limiter
 
 
+def _coding_locked_json(redirect_url, reason):
+    return jsonify({
+        "status": "error",
+        "code": "prerequisite_required",
+        "message": reason,
+        "redirect": redirect_url,
+    }), 403
+
+
 @coding_bp.route('/coding', methods=['GET'])
 def coding_setup():
-    """Renders the coding challenge setup, pre-filling the target role
-    from the candidate's resume analysis instead of a hardcoded default."""
+    """Renders the coding challenge setup once resume analysis is complete."""
+    allowed, redirect_url, reason = get_stage_access('coding')
+    if not allowed:
+        flash(reason, "prereq_coding")
+        return redirect(redirect_url)
+
     target_role = session.get('target_role', 'Software Engineer')
     return render_template('coding.html', target_role=target_role)
 
@@ -25,6 +39,10 @@ def coding_setup():
 @coding_bp.route('/api/coding/generate', methods=['POST'])
 @limiter.limit("5 per minute")
 def api_generate_coding():
+    allowed, redirect_url, reason = get_stage_access('coding')
+    if not allowed:
+        return _coding_locked_json(redirect_url, reason)
+
     raw_body = request.get_data()
     data = request.get_json(silent=True)
     if (raw_body and data is None) or (data is not None and not isinstance(data, dict)):
@@ -69,6 +87,10 @@ SUPPORTED_LANGUAGES = {
 @coding_bp.route('/api/coding/submit', methods=['POST'])
 @limiter.limit("5 per minute")
 def api_submit_code():
+    allowed, redirect_url, reason = get_stage_access('coding')
+    if not allowed:
+        return _coding_locked_json(redirect_url, reason)
+
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({"status": "error", "message": "Invalid or missing JSON object"}), 400
@@ -143,8 +165,11 @@ def api_submit_code():
 
 @coding_bp.route('/coding/result', methods=['GET'])
 def coding_result():
-    from flask import redirect, flash
-    
+    allowed, redirect_url, reason = get_stage_access('coding')
+    if not allowed:
+        flash(reason, "prereq_coding")
+        return redirect(redirect_url)
+
     if 'last_review' not in session:
         flash("Please complete a coding challenge before viewing results.", "warning")
         return redirect('/coding')

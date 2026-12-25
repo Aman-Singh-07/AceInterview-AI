@@ -17,32 +17,61 @@
                 <a href="/upload" class="btn btn-ibm-blue rounded-pill px-4">Get Started</a>
             </div>
             {% else %}
+            {% set wf = workflow or (pipeline_nav.workflow if pipeline_nav else None) %}
+            {% set lock_reasons = wf.lock_reasons if wf else {} %}
             <ul class="navbar-nav ms-auto mb-2 mb-lg-0 font-inter align-items-lg-center gap-lg-1">
-                <li class="nav-item">
-                    <a class="nav-link {{ 'active' if request.path == '/upload' else '' }}" {% if request.path == '/upload' %}aria-current="page"{% endif %} href="/upload">Upload</a>
+                <li class="nav-item" data-nav-stage="upload">
+                    <a class="nav-link {{ 'active' if request.path == '/upload' else '' }}" {% if request.path == '/upload' %}aria-current="page"{% endif %} href="/upload">Upload{% if wf and wf.resume_uploaded %} <i class="bi bi-check-circle-fill text-success small ms-1" aria-hidden="true"></i><span class="visually-hidden"> (Uploaded)</span>{% endif %}</a>
                 </li>
-                {% if pipeline_nav and pipeline_nav.resume_filename %}
-                <li class="nav-item">
-                    <a class="nav-link {{ 'active' if request.path == '/dashboard' else '' }}" {% if request.path == '/dashboard' %}aria-current="page"{% endif %} href="/dashboard?filename={{ pipeline_nav.resume_filename | urlencode }}&role={{ pipeline_nav.summary.target_role | urlencode }}">Dashboard</a>
-                </li>
-                {% else %}
-                <li class="nav-item">
-                    <span class="nav-link disabled" aria-disabled="true" title="Upload a resume first">
-                        <i class="bi bi-lock small me-1" aria-hidden="true"></i>Dashboard
+                <li class="nav-item" data-nav-stage="dashboard">
+                    {% if wf and wf.dashboard_unlocked %}
+                    <a class="nav-link {{ 'active' if request.path == '/dashboard' else '' }}" {% if request.path == '/dashboard' %}aria-current="page"{% endif %} href="/dashboard">Dashboard{% if wf.resume_completed %} <i class="bi bi-check-circle-fill text-success small ms-1" aria-hidden="true"></i><span class="visually-hidden"> (Completed)</span>{% endif %}</a>
+                    {% else %}
+                    {% set r_dash = lock_reasons.get('dashboard', 'Upload a resume first.') %}
+                    <span class="nav-link disabled" aria-disabled="true" title="{{ r_dash }}">
+                        <i class="bi bi-lock small me-1" aria-hidden="true"></i>Dashboard<span class="visually-hidden"> (Locked: {{ r_dash }})</span>
                     </span>
+                    {% endif %}
                 </li>
-                {% endif %}
-                <li class="nav-item">
-                    <a class="nav-link {{ 'active' if request.path == '/interview' else '' }}" {% if request.path == '/interview' %}aria-current="page"{% endif %} href="/interview">Interview</a>
+                <li class="nav-item" data-nav-stage="interview">
+                    {% if wf and wf.interview_unlocked %}
+                    <a class="nav-link {{ 'active' if request.path == '/interview' else '' }}" {% if request.path == '/interview' %}aria-current="page"{% endif %} href="/interview">Interview{% if wf.interview_completed %} <i class="bi bi-check-circle-fill text-success small ms-1" aria-hidden="true"></i><span class="visually-hidden"> (Completed)</span>{% endif %}</a>
+                    {% else %}
+                    {% set r_int = lock_reasons.get('interview', 'Upload and analyze your resume first.') %}
+                    <span class="nav-link disabled" aria-disabled="true" title="{{ r_int }}">
+                        <i class="bi bi-lock small me-1" aria-hidden="true"></i>Interview<span class="visually-hidden"> (Locked: {{ r_int }})</span>
+                    </span>
+                    {% endif %}
                 </li>
-                <li class="nav-item">
-                    <a class="nav-link {{ 'active' if request.path.startswith('/coding') else '' }}" {% if request.path.startswith('/coding') %}aria-current="page"{% endif %} href="/coding">Coding</a>
+                <li class="nav-item" data-nav-stage="coding">
+                    {% if wf and wf.coding_unlocked %}
+                    <a class="nav-link {{ 'active' if request.path.startswith('/coding') else '' }}" {% if request.path.startswith('/coding') %}aria-current="page"{% endif %} href="/coding">Coding{% if wf.coding_completed %} <i class="bi bi-check-circle-fill text-success small ms-1" aria-hidden="true"></i><span class="visually-hidden"> (Completed)</span>{% endif %}</a>
+                    {% else %}
+                    {% set r_cod = lock_reasons.get('coding', 'Upload and analyze your resume first.') %}
+                    <span class="nav-link disabled" aria-disabled="true" title="{{ r_cod }}">
+                        <i class="bi bi-lock small me-1" aria-hidden="true"></i>Coding<span class="visually-hidden"> (Locked: {{ r_cod }})</span>
+                    </span>
+                    {% endif %}
                 </li>
-                <li class="nav-item">
-                    <a class="nav-link {{ 'active' if request.path == '/roadmap' else '' }}" {% if request.path == '/roadmap' %}aria-current="page"{% endif %} href="/roadmap">Roadmap</a>
+                <li class="nav-item" data-nav-stage="roadmap">
+                    {% if wf and wf.roadmap_unlocked %}
+                    <a class="nav-link {{ 'active' if request.path == '/roadmap' else '' }}" {% if request.path == '/roadmap' %}aria-current="page"{% endif %} href="/roadmap">Roadmap{% if wf.roadmap_completed %} <i class="bi bi-check-circle-fill text-success small ms-1" aria-hidden="true"></i><span class="visually-hidden"> (Completed)</span>{% endif %}</a>
+                    {% else %}
+                    {% set r_rm = lock_reasons.get('roadmap', 'Complete resume analysis, mock interview, and coding challenge first.') %}
+                    <span class="nav-link disabled" aria-disabled="true" title="{{ r_rm }}">
+                        <i class="bi bi-lock small me-1" aria-hidden="true"></i>Roadmap<span class="visually-hidden"> (Locked: {{ r_rm }})</span>
+                    </span>
+                    {% endif %}
                 </li>
-                <li class="nav-item">
+                <li class="nav-item" data-nav-stage="report">
+                    {% if wf and wf.report_unlocked %}
                     <a class="nav-link {{ 'active' if request.path == '/report' else '' }}" {% if request.path == '/report' %}aria-current="page"{% endif %} href="/report">Report</a>
+                    {% else %}
+                    {% set r_rep = lock_reasons.get('report', 'Generate your personalized roadmap first.') %}
+                    <span class="nav-link disabled" aria-disabled="true" title="{{ r_rep }}">
+                        <i class="bi bi-lock small me-1" aria-hidden="true"></i>Report<span class="visually-hidden"> (Locked: {{ r_rep }})</span>
+                    </span>
+                    {% endif %}
                 </li>
             </ul>
             {% endif %}

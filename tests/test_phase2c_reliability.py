@@ -122,6 +122,11 @@ def test_interview_question_count_and_structure_validation(mock_granite_ai):
 
 
 def test_interview_failure_preserves_state_and_prevents_duplicate_submission(client, mock_granite_ai):
+    with client.session_transaction() as sess:
+        sess["analyzed_filename"] = "resume.pdf"
+        sess["uploaded_filename"] = "resume.pdf"
+        sess["resume_status"] = "completed"
+        sess["ats_score"] = 80
     mock_granite_ai.return_value = (json.dumps({
         "questions": [
             {"id": 1, "category": "Technical", "difficulty": "Medium", "question": "Q1?"},
@@ -159,6 +164,10 @@ def test_interview_failure_preserves_state_and_prevents_duplicate_submission(cli
 
 def test_coding_language_propagated_and_invalid_language_rejected(client, mock_granite_ai):
     with client.session_transaction() as sess:
+        sess["analyzed_filename"] = "resume.pdf"
+        sess["uploaded_filename"] = "resume.pdf"
+        sess["resume_status"] = "completed"
+        sess["ats_score"] = 80
         sess["active_problem"] = {"title": "Reverse Array", "problem": "Reverse an array in-place."}
 
     # Invalid language rejected
@@ -258,6 +267,11 @@ def test_partial_ai_with_missing_score_cannot_create_official_score(client, mock
     assert "ats_score" in missing
 
     # Interview evaluator with out-of-range score (15/10) -> score_is_fallback=True, excluded from official average
+    with client.session_transaction() as sess:
+        sess["analyzed_filename"] = "resume.pdf"
+        sess["uploaded_filename"] = "resume.pdf"
+        sess["resume_status"] = "completed"
+        sess["ats_score"] = 80
     mock_granite_ai.return_value = (json.dumps({
         "questions": [{"id": 1, "category": "Technical", "difficulty": "Easy", "question": "Q1?"}]
     }), None)
@@ -339,7 +353,7 @@ def test_roadmap_generate_requires_post_and_csrf_and_js_controls_present(app, cl
     roadmap_js = (repo_root / "static" / "js" / "roadmap.js").read_text(encoding="utf-8")
 
     assert "MAX_POLLS" in dash_js
-    assert "dashboard-retry-btn" in dash_js
+    assert "retry-analysis-btn" in dash_js
     assert "proceed-to-coding-btn" in interview_js
     assert "Sample Stronger Answer" in interview_js
     assert "languageSelect" in coding_js
@@ -390,6 +404,10 @@ def test_concurrent_duplicate_interview_and_coding_submissions_rejected(app, cli
     # Pre-seed an interview session and coding problem with a stable job_owner_token
     with client.session_transaction() as sess:
         sess["job_owner_token"] = "concurrent-session-token"
+        sess["analyzed_filename"] = "resume.pdf"
+        sess["uploaded_filename"] = "resume.pdf"
+        sess["resume_status"] = "completed"
+        sess["ats_score"] = 80
         sess["interview_questions"] = [
             {"id": 1, "category": "Technical", "difficulty": "Medium", "question": "Q1?"},
             {"id": 2, "category": "Technical", "difficulty": "Medium", "question": "Q2?"},
@@ -428,6 +446,10 @@ def test_concurrent_duplicate_interview_and_coding_submissions_rejected(app, cli
     dup_status = app.test_client()
     with dup_status.session_transaction() as sess:
         sess["job_owner_token"] = "concurrent-session-token"
+        sess["analyzed_filename"] = "resume.pdf"
+        sess["uploaded_filename"] = "resume.pdf"
+        sess["resume_status"] = "completed"
+        sess["ats_score"] = 80
         sess["interview_questions"] = [{"id": 1, "question": "Q1?"}, {"id": 2, "question": "Q2?"}]
         sess["current_q_index"] = 0
     res2 = dup_status.post("/api/interview/answer", json={"answer": "Detailed answer to Q1", "question_index": 0})
@@ -475,6 +497,14 @@ def test_concurrent_duplicate_interview_and_coding_submissions_rejected(app, cli
 def test_coach_context_reflects_invalidated_readiness_after_upstream_change(client, mock_granite_ai):
     with client.session_transaction() as sess:
         sess["target_role"] = "Backend Developer"
+        sess["analyzed_filename"] = "resume.pdf"
+        sess["uploaded_filename"] = "resume.pdf"
+        sess["resume_status"] = "completed"
+        sess["ats_score"] = 80
+        sess["interview_status"] = "completed"
+        sess["interview_score"] = 78
+        sess["coding_status"] = "completed"
+        sess["coding_score"] = 82
         sess["overall_readiness"] = 85
         sess["roadmap_status"] = "completed"
         sess["active_problem"] = {"title": "Two Sum", "problem": "Find pair"}
@@ -489,10 +519,25 @@ def test_coach_context_reflects_invalidated_readiness_after_upstream_change(clie
     }), None)
     assert client.post("/api/coding/submit", json={"code": "def solve(): return [0, 1]", "language": "python"}).status_code == 200
 
-    # Coach chat now sees "Not yet assessed" instead of stale 85%
-    mock_granite_ai.return_value = ("Re-generate your roadmap for updated readiness.", None)
+    # Stale roadmap after coding review MUST lock Career Coach (403) instead of calling AI with stale/unassessed state
+    calls_before = mock_granite_ai.call_count
+    blocked_chat = client.post("/api/roadmap/chat", json={"message": "How am I doing?"})
+    assert blocked_chat.status_code == 403
+    assert blocked_chat.get_json()["code"] == "prerequisite_required"
+    assert mock_granite_ai.call_count == calls_before
+
+    # Regenerating roadmap with fresh readiness (74%) unlocks Career Coach with updated context
+    mock_granite_ai.return_value = (json.dumps({
+        "overall_readiness": 74, "summary": "Updated",
+        "priority_skills": ["Algorithms"], "day_30_plan": ["A"],
+        "day_60_plan": ["B"], "day_90_plan": ["C"],
+        "projects": ["P"], "certifications": [], "resources": [], "motivation": "Keep going"
+    }), None)
+    assert client.post("/api/roadmap/generate", json={}).status_code == 200
+
+    mock_granite_ai.return_value = ("Keep practicing graph problems.", None)
     chat = client.post("/api/roadmap/chat", json={"message": "How am I doing?"})
     assert chat.status_code == 200
     _, user_prompt = mock_granite_ai.call_args[0]
-    assert "Not yet assessed" in user_prompt
+    assert "74%" in user_prompt
     assert "85%" not in user_prompt

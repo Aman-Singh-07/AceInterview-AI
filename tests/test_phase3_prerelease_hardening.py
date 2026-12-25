@@ -201,6 +201,9 @@ class TestConcurrentRequestsAndSessionIntegrity:
         with ai_client.session_transaction() as sess:
             sess["job_owner_token"] = "owner-tok"
             sess["uploaded_filename"] = "resume_conc_1234abcd.pdf"
+            sess["analyzed_filename"] = "resume_conc_1234abcd.pdf"
+            sess["resume_status"] = "completed"
+            sess["ats_score"] = 80
             sess["active_job_id"] = job_id
             sess["interview_questions"] = [
                 {"id": 1, "category": "Technical", "difficulty": "Medium", "question": "Q1?"},
@@ -259,6 +262,10 @@ class TestConcurrentRequestsAndSessionIntegrity:
         dup_client = app.test_client()
         with dup_client.session_transaction() as sess:
             sess["job_owner_token"] = "owner-tok"
+            sess["uploaded_filename"] = "resume_conc_1234abcd.pdf"
+            sess["analyzed_filename"] = "resume_conc_1234abcd.pdf"
+            sess["resume_status"] = "completed"
+            sess["ats_score"] = 80
             sess["interview_questions"] = [{"id": 1, "question": "Q1?"}, {"id": 2, "question": "Q2?"}]
             sess["current_q_index"] = 0
         dup_res = dup_client.post(

@@ -160,6 +160,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 const analyzeLink = document.getElementById('analyze-resume-link');
                 analyzeLink.href = `/dashboard?filename=${encodeURIComponent(response.filename)}&role=${encodeURIComponent(response.role)}`;
                 analyzeLink.classList.remove('disabled');
+                if (window.syncNavbarWorkflow && response.workflow) {
+                    window.syncNavbarWorkflow(response.workflow);
+                }
+                document.querySelectorAll('[data-flash-prereq="dashboard"]').forEach(el => el.remove());
+                const flashContainer = document.getElementById('flash-container');
+                if (flashContainer && flashContainer.children.length === 0) flashContainer.remove();
             } else {
                 let errorMsg = "An error occurred during upload. Please verify your PDF and try again.";
                 try {

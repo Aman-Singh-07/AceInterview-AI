@@ -7,18 +7,54 @@
 {% block content %}
 <div class="container py-4 pb-5 dashboard-container">
     {% if not data %}
+    {% set is_failed_initial = (initial_state == 'failed') %}
     <div id="loading-overlay" class="text-center py-5" aria-live="polite">
-        <div class="spinner-border text-ibm-blue mb-3" style="width: 3rem; height: 3rem;" role="status">
-            <span class="visually-hidden">Analyzing resume...</span>
+        <div id="loading-active" class="{{ 'd-none' if is_failed_initial else '' }}">
+            <div class="spinner-border text-ibm-blue mb-3" style="width: 3rem; height: 3rem;" role="status">
+                <span class="visually-hidden">Analyzing resume...</span>
+            </div>
+            <h1 class="h3 font-poppins text-light">Analyzing your resume with IBM Watsonx.ai...</h1>
+            <p class="text-secondary small mb-2">Model: {{ model_display_name }}</p>
+            <p class="text-secondary">Extracting skills and calculating ATS compatibility.</p>
+            <p class="text-secondary" id="polling-status">Starting job...</p>
         </div>
-        <h1 class="h3 font-poppins text-light">Analyzing your resume with IBM Watsonx.ai...</h1>
-        <p class="text-secondary small mb-2">Model: {{ model_display_name }}</p>
-        <p class="text-secondary">Extracting skills and calculating ATS compatibility.</p>
-        <p class="text-secondary" id="polling-status">Starting job...</p>
+
+        <div id="analysis-error-state" class="row justify-content-center{{ '' if is_failed_initial else ' d-none' }}">
+            <div class="col-lg-7 col-md-9">
+                <div class="card bg-surface border-danger rounded-4 p-4 p-md-5 text-center shadow-lg">
+                    <i class="bi bi-exclamation-triangle-fill text-warning display-4 mb-3" aria-hidden="true"></i>
+                    <h1 class="h3 font-poppins fw-bold text-light mb-2" id="analysis-error-title">{{ 'Resume Analysis Paused' if can_retry else 'Resume Analysis Unavailable' }}</h1>
+                    <p class="text-secondary mb-2">
+                        <i class="bi bi-person-badge me-1" aria-hidden="true"></i>Target Role: <span class="text-light fw-semibold" id="analysis-error-role">{{ role }}</span>
+                    </p>
+                    <div id="analysis-error-message" class="alert alert-warning text-start my-3" role="alert">
+                        {{ error_message if error_message else 'Analysis could not be completed. Please try again.' }}
+                    </div>
+                    <p id="analysis-expired-note" class="text-secondary small mb-4{{ '' if (is_failed_initial and not can_retry) else ' d-none' }}">
+                        {% if resume_expired %}
+                        Your temporary resume has expired or is no longer available. Please upload your resume again to analyze.
+                        {% else %}
+                        This failure requires uploading a different resume or verifying the PDF file before retrying.
+                        {% endif %}
+                    </p>
+                    <div class="d-flex flex-wrap justify-content-center gap-3">
+                        <button type="button" id="retry-analysis-btn" class="btn btn-ibm-blue rounded-pill px-4{{ '' if can_retry else ' d-none' }}">
+                            <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Retry Analysis
+                        </button>
+                        <a href="/upload" id="upload-different-btn" class="btn {{ 'btn-outline-light' if can_retry else 'btn-ibm-blue' }} rounded-pill px-4">
+                            Upload Different Resume
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
-    
+
     <input type="hidden" id="filename-data" value="{{ filename }}">
     <input type="hidden" id="role-data" value="{{ role }}">
+    <input type="hidden" id="initial-state-data" value="{{ initial_state | default('loading') }}">
+    <input type="hidden" id="existing-job-data" value="{{ existing_job_id | default('') }}">
+    <input type="hidden" id="can-retry-data" value="{{ '1' if can_retry else '0' }}">
     
     {% else %}
     <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4 border-bottom border-secondary pb-3 animate-slide-up">
@@ -166,12 +202,42 @@
 
    <div class="row mt-5 pt-4 border-top border-secondary animate-slide-up" style="animation-delay: 0.5s;">
         <div class="col-12 text-center">
-            <h2 class="h4 font-poppins fw-bold mb-4">Ready for the next stage?</h2>
+            <h2 class="h4 font-poppins fw-bold mb-2">Ready for the next stage?</h2>
+            {% if workflow and workflow.next_action %}
+            <p class="text-secondary font-inter mb-4">{{ workflow.next_action.message }}</p>
+            {% endif %}
             <div class="d-flex flex-wrap justify-content-center gap-3">
-                <a href="/interview" class="btn btn-ibm-blue btn-lg rounded-pill px-4 shadow-lg"><i class="bi bi-mic-fill me-1" aria-hidden="true"></i> Start Mock Interview</a>
-                <a href="/coding" class="btn btn-outline-light btn-lg rounded-pill px-4"><i class="bi bi-code-slash me-1" aria-hidden="true"></i> Coding Challenge</a>
-                <a href="/roadmap" class="btn btn-outline-light btn-lg rounded-pill px-4"><i class="bi bi-map me-1" aria-hidden="true"></i> Career Roadmap</a>
-                <a href="/report" class="btn btn-outline-secondary btn-lg rounded-pill px-4"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i> View Report</a>
+                {% if not (workflow and workflow.interview_unlocked) %}
+                <a href="/upload" class="btn btn-ibm-blue btn-lg rounded-pill px-4 shadow-lg"><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i> Re-upload Resume to Unlock Assessments</a>
+                {% else %}
+                <a href="/interview" class="btn {{ 'btn-outline-light' if workflow.interview_completed else 'btn-ibm-blue shadow-lg' }} btn-lg rounded-pill px-4">
+                    <i class="bi {{ 'bi-check-circle-fill text-success' if workflow.interview_completed else 'bi-mic-fill' }} me-1" aria-hidden="true"></i>
+                    {{ 'Retake Mock Interview' if workflow.interview_completed else 'Start Mock Interview' }}
+                </a>
+                <a href="/coding" class="btn {{ 'btn-outline-light' if workflow.coding_completed else ('btn-ibm-blue shadow-lg' if workflow.interview_completed else 'btn-outline-light') }} btn-lg rounded-pill px-4">
+                    <i class="bi {{ 'bi-check-circle-fill text-success' if workflow.coding_completed else 'bi-code-slash' }} me-1" aria-hidden="true"></i>
+                    {{ 'Retry Coding Challenge' if workflow.coding_completed else 'Coding Challenge' }}
+                </a>
+                {% if workflow.roadmap_unlocked %}
+                <a href="/roadmap" class="btn {{ 'btn-outline-light' if workflow.roadmap_completed else 'btn-ibm-blue shadow-lg' }} btn-lg rounded-pill px-4">
+                    <i class="bi {{ 'bi-check-circle-fill text-success' if workflow.roadmap_completed else 'bi-map' }} me-1" aria-hidden="true"></i>
+                    {{ 'View Career Roadmap' if workflow.roadmap_completed else 'Generate Career Roadmap' }}
+                </a>
+                {% else %}
+                <button type="button" class="btn btn-outline-secondary btn-lg rounded-pill px-4" disabled aria-disabled="true" title="{{ workflow.lock_reasons.roadmap }}">
+                    <i class="bi bi-lock me-1" aria-hidden="true"></i> Career Roadmap
+                </button>
+                {% endif %}
+                {% if workflow.report_unlocked %}
+                <a href="/report" class="btn btn-ibm-blue btn-lg rounded-pill px-4 shadow-lg">
+                    <i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i> View &amp; Print Report
+                </a>
+                {% else %}
+                <button type="button" class="btn btn-outline-secondary btn-lg rounded-pill px-4" disabled aria-disabled="true" title="{{ workflow.lock_reasons.report }}">
+                    <i class="bi bi-lock me-1" aria-hidden="true"></i> Final Report
+                </button>
+                {% endif %}
+                {% endif %}
             </div>
         </div>
     </div>

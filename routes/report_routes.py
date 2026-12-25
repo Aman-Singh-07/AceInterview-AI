@@ -1,5 +1,5 @@
-from flask import Blueprint, render_template
-from utils.session_manager import get_assessment_summary
+from flask import Blueprint, render_template, redirect, flash
+from utils.session_manager import get_assessment_summary, get_stage_access
 
 report_bp = Blueprint('report', __name__)
 
@@ -7,6 +7,11 @@ report_bp = Blueprint('report', __name__)
 @report_bp.route('/report', methods=['GET'])
 def generate_report():
     """Renders a printable report summarizing real candidate assessment states and scores."""
+    allowed, redirect_url, reason = get_stage_access('report')
+    if not allowed:
+        flash(reason, "prereq_report")
+        return redirect(redirect_url)
+
     summary = get_assessment_summary()
 
     report_data = {

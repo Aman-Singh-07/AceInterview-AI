@@ -45,7 +45,10 @@ document.addEventListener("DOMContentLoaded", () => {
                 totalQuestions = data.total_questions;
                 currentQuestionIndex = 0;
                 document.getElementById("total-q-num").textContent = totalQuestions;
-                
+
+                syncNavStage("roadmap", false, "/roadmap", "Roadmap", false);
+                syncNavStage("report", false, "/report", "Report", false);
+
                 setupSection.classList.add("d-none");
                 chatSection.classList.remove("d-none");
                 if (data.is_fallback) {
@@ -53,6 +56,9 @@ document.addEventListener("DOMContentLoaded", () => {
                 }
                 appendAIMessage(data.first_question);
                 updateProgress(1);
+            } else if (res.status === 403 && data.redirect) {
+                window.location.href = data.redirect;
+                return;
             } else {
                 window.showToast("Error: " + (data.message || "Unable to start interview."));
                 startBtn.textContent = 'Start AI Interview';
@@ -101,7 +107,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 
                 if (data.is_complete) {
                     updateProgress(totalQuestions + 1);
-                    appendCompletionSummary(data.overall_interview_score, data.interview_status);
+                    appendCompletionSummary(data);
                 } else {
                     setTimeout(() => {
                         appendAIMessage(data.next_question);
@@ -257,7 +263,101 @@ document.addEventListener("DOMContentLoaded", () => {
         scrollToBottom();
     }
 
-    function appendCompletionSummary(overallScore, interviewStatus) {
+    function syncNavStage(stage, unlocked, href, label, completed) {
+        const item = document.querySelector(`[data-nav-stage="${stage}"]`);
+        if (!item) return;
+        item.replaceChildren();
+        if (unlocked) {
+            const a = document.createElement("a");
+            a.className = "nav-link" + (window.location.pathname === href ? " active" : "");
+            if (window.location.pathname === href) a.setAttribute("aria-current", "page");
+            a.href = href;
+            a.appendChild(document.createTextNode(label));
+            if (completed) {
+                const icon = document.createElement("i");
+                icon.className = "bi bi-check-circle-fill text-success small ms-1";
+                icon.setAttribute("aria-hidden", "true");
+                const sr = document.createElement("span");
+                sr.className = "visually-hidden";
+                sr.textContent = " (Completed)";
+                a.appendChild(document.createTextNode(" "));
+                a.appendChild(icon);
+                a.appendChild(sr);
+            }
+            item.appendChild(a);
+        } else {
+            const span = document.createElement("span");
+            span.className = "nav-link disabled";
+            span.setAttribute("aria-disabled", "true");
+            const lock = document.createElement("i");
+            lock.className = "bi bi-lock small me-1";
+            lock.setAttribute("aria-hidden", "true");
+            span.appendChild(lock);
+            span.appendChild(document.createTextNode(label));
+            item.appendChild(span);
+        }
+    }
+
+    function clearResolvedPrereqFlashes(stages) {
+        stages.forEach(stage => {
+            document.querySelectorAll(`[data-flash-prereq="${stage}"]`).forEach(el => el.remove());
+        });
+        const container = document.getElementById("flash-container");
+        if (container && container.children.length === 0) container.remove();
+    }
+
+    async function retryUnscoredQuestion(idx, btn) {
+        btn.disabled = true;
+        setButtonLoading(btn, "Retrying...");
+        try {
+            const res = await fetch('/api/interview/retry-question', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+                },
+                body: JSON.stringify({ question_index: idx })
+            });
+            const data = await window.parseJsonSafe(res);
+            if (res.ok && data.status === 'success') {
+                appendFeedbackCard(data.feedback);
+                const oldCard = document.getElementById("interview-completion-card");
+                if (oldCard) oldCard.remove();
+                appendCompletionSummary(data);
+            } else {
+                window.showToast(data.message || "Retry failed. Your valid scores were preserved.");
+                btn.disabled = false;
+                btn.textContent = `Retry Unscored Q${idx + 1}`;
+            }
+        } catch (err) {
+            window.showToast("Network error retrying question. Please try again.");
+            btn.disabled = false;
+            btn.textContent = `Retry Unscored Q${idx + 1}`;
+        }
+    }
+
+    function appendCompletionSummary(completionData) {
+        const overallScore = completionData.overall_interview_score;
+        const interviewStatus = completionData.interview_status;
+        const workflow = completionData.workflow || null;
+        const scoredCount = completionData.interview_scored_count;
+        const unscoredCount = completionData.interview_unscored_count || 0;
+        const partialAvg = completionData.interview_partial_average;
+        const unscoredIndices = Array.isArray(completionData.unscored_indices) ? completionData.unscored_indices : [];
+
+        const isCompleted = interviewStatus === "completed" && overallScore !== null && overallScore !== undefined && unscoredCount === 0;
+        syncNavStage("interview", true, "/interview", "Interview", isCompleted);
+        if (workflow && workflow.roadmap_unlocked) {
+            syncNavStage("roadmap", true, "/roadmap", "Roadmap", false);
+            clearResolvedPrereqFlashes(["interview", "roadmap"]);
+        } else {
+            syncNavStage("roadmap", false, "/roadmap", "Roadmap", false);
+            if (isCompleted) clearResolvedPrereqFlashes(["interview"]);
+        }
+        if (workflow && !workflow.report_unlocked) {
+            syncNavStage("report", false, "/report", "Report", false);
+        }
+
         const div = document.createElement("div");
         div.id = "interview-completion-card";
         div.className = "chat-bubble ai-msg w-100 shadow-sm border-ibm-blue";
@@ -265,40 +365,89 @@ document.addEventListener("DOMContentLoaded", () => {
         const title = document.createElement("h5");
         title.className = "font-poppins fw-bold mb-2";
         const icon = document.createElement("i");
-        icon.className = "bi bi-check-circle-fill text-success me-2";
+        icon.className = isCompleted ? "bi bi-check-circle-fill text-success me-2" : "bi bi-exclamation-triangle-fill text-warning me-2";
         title.appendChild(icon);
-        title.appendChild(document.createTextNode("Interview Complete"));
+        const totalEvaluated = (typeof scoredCount === "number" ? scoredCount : 0) + unscoredCount;
+        title.appendChild(document.createTextNode(
+            isCompleted
+                ? "Interview Complete"
+                : (scoredCount > 0 && unscoredCount > 0
+                    ? `Interview Incomplete (${scoredCount} of ${totalEvaluated} Scored)`
+                    : "Interview Finished (Not Scored)")
+        ));
 
         const summary = document.createElement("p");
         summary.className = "text-secondary mb-3";
-        if (interviewStatus === "fallback" || overallScore === null || overallScore === undefined) {
-            summary.textContent = "Your session finished, but fallback evaluations were excluded from an official score. Review your feedback above before proceeding.";
+        if (!isCompleted && scoredCount > 0 && unscoredCount > 0) {
+            const avgText = (partialAvg !== null && partialAvg !== undefined) ? ` Scored answers average: ${partialAvg}%.` : "";
+            summary.textContent = `Your valid feedback and scores are preserved above.${avgText} Retry the unscored question(s) below or restart the interview to record an official score and unlock downstream stages.`;
+        } else if (!isCompleted) {
+            summary.textContent = "Your session finished, but fallback evaluations were excluded from an official score. Please retry the unscored question(s) or restart the mock interview to count this stage as completed.";
+        } else if (workflow && workflow.roadmap_unlocked) {
+            summary.textContent = `Overall Mock Interview Score: ${overallScore}%. Both assessments are complete — your personalized 90-day roadmap is now unlocked!`;
         } else {
-            summary.textContent = `Overall Mock Interview Score: ${overallScore}%. Take your time reviewing the feedback and sample answers above before continuing.`;
+            summary.textContent = `Overall Mock Interview Score: ${overallScore}%. Complete the Coding Challenge next to unlock your personalized 90-day roadmap.`;
         }
 
         const actions = document.createElement("div");
         actions.className = "d-flex flex-wrap gap-2";
 
-        const proceedLink = document.createElement("a");
-        proceedLink.id = "proceed-to-coding-btn";
-        proceedLink.href = "/coding";
-        proceedLink.className = "btn btn-ibm-blue rounded-pill px-4";
-        proceedLink.textContent = "Proceed to Coding Challenge";
+        if (!isCompleted && unscoredIndices.length > 0) {
+            unscoredIndices.forEach(idx => {
+                const retryQBtn = document.createElement("button");
+                retryQBtn.type = "button";
+                retryQBtn.id = `retry-unscored-btn-${idx}`;
+                retryQBtn.className = "btn btn-warning text-dark rounded-pill px-4";
+                retryQBtn.textContent = `Retry Unscored Q${idx + 1}`;
+                retryQBtn.addEventListener("click", () => retryUnscoredQuestion(idx, retryQBtn));
+                actions.appendChild(retryQBtn);
+            });
+        }
 
-        const roadmapLink = document.createElement("a");
-        roadmapLink.href = "/roadmap";
-        roadmapLink.className = "btn btn-outline-light rounded-pill px-4";
-        roadmapLink.textContent = "View Career Roadmap";
+        if (isCompleted && workflow && workflow.roadmap_unlocked) {
+            const roadmapLink = document.createElement("a");
+            roadmapLink.id = "proceed-to-roadmap-btn";
+            roadmapLink.href = "/roadmap";
+            roadmapLink.className = "btn btn-ibm-blue rounded-pill px-4";
+            roadmapLink.textContent = "Generate Personalized Roadmap";
+            actions.appendChild(roadmapLink);
+
+            const codingLink = document.createElement("a");
+            codingLink.id = "proceed-to-coding-btn";
+            codingLink.href = "/coding";
+            codingLink.className = "btn btn-outline-light rounded-pill px-4";
+            codingLink.textContent = "Retry Coding Challenge";
+            actions.appendChild(codingLink);
+
+            if (workflow.report_unlocked) {
+                const reportLink = document.createElement("a");
+                reportLink.href = "/report";
+                reportLink.className = "btn btn-outline-light rounded-pill px-4";
+                reportLink.textContent = "View Final Report";
+                actions.appendChild(reportLink);
+            }
+        } else if (isCompleted) {
+            const proceedLink = document.createElement("a");
+            proceedLink.id = "proceed-to-coding-btn";
+            proceedLink.href = "/coding";
+            proceedLink.className = "btn btn-ibm-blue rounded-pill px-4";
+            proceedLink.textContent = "Proceed to Coding Challenge";
+            actions.appendChild(proceedLink);
+        } else {
+            const proceedLink = document.createElement("a");
+            proceedLink.id = "proceed-to-coding-btn";
+            proceedLink.href = "/coding";
+            proceedLink.className = "btn btn-outline-light rounded-pill px-4";
+            proceedLink.textContent = "Proceed to Coding Challenge";
+            actions.appendChild(proceedLink);
+        }
 
         const restartBtn = document.createElement("button");
         restartBtn.type = "button";
-        restartBtn.className = "btn btn-outline-secondary rounded-pill px-4";
-        restartBtn.textContent = "Start New Interview";
+        restartBtn.className = isCompleted ? "btn btn-outline-secondary rounded-pill px-4" : "btn btn-outline-light rounded-pill px-4";
+        restartBtn.textContent = isCompleted ? "Start New Interview" : "Restart Mock Interview";
         restartBtn.addEventListener("click", () => window.location.reload());
 
-        actions.appendChild(proceedLink);
-        actions.appendChild(roadmapLink);
         actions.appendChild(restartBtn);
         div.appendChild(title);
         div.appendChild(summary);

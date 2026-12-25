@@ -89,12 +89,25 @@ def save_resume_analysis(formatted_data, target_role, filename=None):
     Persists parsed resume analysis to the session.
     Distinguishes valid/partial AI output from full fallback defaults and stores
     the resume-predicted interview baseline separately from actual mock-interview scores.
+    Unscored or score-defaulted results are stored as fallback so they do not unlock
+    downstream assessment modules.
     """
     quality = formatted_data.get('quality', 'valid')
     is_fallback = bool(formatted_data.get('is_fallback', False) or quality == 'fallback')
     is_partial = bool(formatted_data.get('is_partial', False) or quality == 'partial')
-    score_is_fallback = bool(formatted_data.get('score_is_fallback', False) or is_fallback)
     missing_fields = set(formatted_data.get('missing_fields') or [])
+    parsed_ats = None if 'ats_score' in missing_fields else _safe_int(formatted_data.get('ats_score'), None)
+    parsed_predicted_interview = (
+        None
+        if 'interview_score' in missing_fields
+        else _safe_int(formatted_data.get('interview_score'), None)
+    )
+    score_is_fallback = bool(
+        formatted_data.get('score_is_fallback', False)
+        or is_fallback
+        or 'ats_score' in missing_fields
+        or parsed_ats is None
+    )
 
     session['target_role'] = target_role
     session['technical_skills'] = formatted_data.get('technical_skills', [])
@@ -112,21 +125,15 @@ def save_resume_analysis(formatted_data, target_role, filename=None):
     session['resume_score_is_fallback'] = score_is_fallback
     session['resume_missing_fields'] = list(missing_fields)
 
-    if is_fallback:
+    if is_fallback or score_is_fallback:
         session['resume_status'] = STATUS_FALLBACK
         session['ats_score'] = None
         session['resume_predicted_interview_score'] = None
     else:
         session['resume_status'] = STATUS_COMPLETED
-        session['ats_score'] = (
-            None
-            if 'ats_score' in missing_fields or score_is_fallback
-            else _safe_int(formatted_data.get('ats_score'), None)
-        )
+        session['ats_score'] = parsed_ats
         session['resume_predicted_interview_score'] = (
-            None
-            if 'interview_score' in missing_fields or score_is_fallback
-            else _safe_int(formatted_data.get('interview_score'), None)
+            None if 'interview_score' in missing_fields else parsed_predicted_interview
         )
 
     invalidate_downstream_roadmap()
@@ -177,13 +184,17 @@ def start_interview_session(questions):
     session['interview_status'] = STATUS_IN_PROGRESS
     session.pop('interview_score', None)
     session.pop('interview_is_partial', None)
+    session.pop('interview_scored_count', None)
+    session.pop('interview_unscored_count', None)
+    session.pop('interview_partial_average', None)
     invalidate_downstream_roadmap()
     session.modified = True
 
 
 def mark_interview_failed():
-    """Marks the interview stage as failed without overwriting valid prior scores unless active."""
+    """Marks the interview stage as failed and invalidates downstream roadmap/report state."""
     session['interview_status'] = STATUS_FAILED
+    invalidate_downstream_roadmap()
     session.modified = True
 
 
@@ -191,49 +202,109 @@ def save_interview_score(score):
     """Persists the measured interview score (preserving legitimate 0 scores)."""
     session['interview_score'] = _safe_int(score, 0)
     session['interview_status'] = STATUS_COMPLETED
+    session.pop('interview_unscored_count', None)
+    session.pop('interview_partial_average', None)
     invalidate_downstream_roadmap()
     session.modified = True
 
 
 def finalize_interview_score(results):
     """
-    Averages non-fallback per-answer scores (0-10 scale) into a 0-100 interview_score.
-    Preserves legitimate 0 scores; if all evaluations were fallback defaults,
-    marks the interview as 'fallback' without persisting a fabricated score.
+    Averages valid per-answer scores (0-10 scale) into a 0-100 interview_score.
+    Preserves legitimate 0 scores and preserves all valid answer feedback.
+
+    When EVERY entry has a valid score, computes round(sum/len * 10) and marks
+    the interview completed. When ANY entry failed, fell back, or lacked a valid
+    score, the interview is NOT marked completed (official interview_score stays
+    None), while scored-only stats are preserved transparently for recovery/retry.
     """
     scores = []
     any_partial = False
-    for entry in results:
-        feedback = entry.get('feedback', {})
+    unscored_count = 0
+    for entry in (results or []):
+        feedback = entry.get('feedback') if isinstance(entry, dict) else {}
+        if not isinstance(feedback, dict):
+            feedback = {}
         if (
-            entry.get('is_fallback')
+            not isinstance(entry, dict)
+            or entry.get('is_fallback')
             or entry.get('score_is_fallback')
+            or entry.get('evaluation_failed')
             or feedback.get('is_fallback')
             or feedback.get('score_is_fallback')
+            or 'score' not in feedback
+            or feedback.get('score') is None
+            or isinstance(feedback.get('score'), bool)
         ):
+            unscored_count += 1
+            continue
+        try:
+            val = float(feedback.get('score'))
+        except (TypeError, ValueError):
+            unscored_count += 1
+            continue
+        if not (0.0 <= val <= 10.0):
+            unscored_count += 1
             continue
         if entry.get('is_partial') or feedback.get('is_partial'):
             any_partial = True
-        raw_score = feedback.get('score', 0)
-        if isinstance(raw_score, bool):
-            continue
-        try:
-            val = float(raw_score)
-            scores.append(max(0.0, min(10.0, val)))
-        except (TypeError, ValueError):
-            continue
+        scores.append(val)
 
-    if scores:
+    session['interview_scored_count'] = len(scores)
+    session['interview_unscored_count'] = unscored_count
+
+    if scores and unscored_count == 0:
         average_out_of_10 = sum(scores) / len(scores)
         interview_score_percent = round(average_out_of_10 * 10)
         session['interview_is_partial'] = any_partial
         save_interview_score(interview_score_percent)
+        session['interview_scored_count'] = len(scores)
+        session['interview_unscored_count'] = 0
+    elif scores and unscored_count > 0:
+        # Mixed interview: preserve valid feedback and partial average for transparency,
+        # but do NOT mark completed or unlock downstream Roadmap/Report.
+        session['interview_score'] = None
+        session['interview_partial_average'] = round((sum(scores) / len(scores)) * 10)
+        session['interview_status'] = STATUS_FALLBACK
+        session['interview_is_partial'] = True
+        invalidate_downstream_roadmap()
+        session.modified = True
     else:
         session['interview_score'] = None
+        session.pop('interview_partial_average', None)
         session['interview_status'] = STATUS_FALLBACK
         session['interview_is_partial'] = False
         invalidate_downstream_roadmap()
         session.modified = True
+
+
+def get_unscored_interview_indices():
+    """Returns indices inside session['interview_results'] that fell back or lack a valid score."""
+    indices = []
+    for idx, entry in enumerate(session.get('interview_results') or []):
+        feedback = entry.get('feedback') if isinstance(entry, dict) else {}
+        if not isinstance(feedback, dict):
+            feedback = {}
+        is_bad = (
+            not isinstance(entry, dict)
+            or entry.get('is_fallback')
+            or entry.get('score_is_fallback')
+            or entry.get('evaluation_failed')
+            or feedback.get('is_fallback')
+            or feedback.get('score_is_fallback')
+            or 'score' not in feedback
+            or feedback.get('score') is None
+            or isinstance(feedback.get('score'), bool)
+        )
+        if not is_bad:
+            try:
+                val = float(feedback.get('score'))
+                is_bad = not (0.0 <= val <= 10.0)
+            except (TypeError, ValueError):
+                is_bad = True
+        if is_bad:
+            indices.append(idx)
+    return indices
 
 
 def start_coding_session(problem):
@@ -274,8 +345,9 @@ def save_coding_result(review_data, code, is_fallback=False, is_partial=False, s
 
 
 def mark_coding_failed():
-    """Marks the coding stage as failed."""
+    """Marks the coding stage as failed and invalidates downstream roadmap/report state."""
     session['coding_status'] = STATUS_FAILED
+    invalidate_downstream_roadmap()
     session.modified = True
 
 
@@ -403,6 +475,9 @@ def get_assessment_summary():
         'interview_status': interview_status,
         'interview_is_partial': bool(session.get('interview_is_partial', False)),
         'interview_score': interview_score,
+        'interview_scored_count': session.get('interview_scored_count'),
+        'interview_unscored_count': session.get('interview_unscored_count', 0),
+        'interview_partial_average': session.get('interview_partial_average'),
         'coding_status': coding_status,
         'coding_is_partial': bool(session.get('coding_is_partial', False)),
         'coding_score': coding_score,
@@ -427,37 +502,282 @@ def get_candidate_profile():
     return get_assessment_summary()
 
 
+def _clean_skill_items(items):
+    """Returns non-empty, non-placeholder candidate skill strings."""
+    cleaned = []
+    for item in (items or []):
+        text = str(item).strip()
+        if text and text.lower() != "not found":
+            cleaned.append(text)
+    return cleaned
+
+
 def get_skills_summary():
     """
-    Returns (skills, missing_skills) as comma-separated strings, ready to
-    drop directly into an AI prompt. Falls back to sensible generic text
-    if the candidate hasn't uploaded a resume yet in this session.
+    Returns (skills, missing_skills) as comma-separated strings derived solely
+    from the candidate's analyzed resume without fabricating placeholder skills.
     """
     profile = get_assessment_summary()
+    detected = _clean_skill_items(profile['technical_skills'])
+    gaps = _clean_skill_items(profile['missing_skills'])
 
-    skills = (
-        ", ".join(profile['technical_skills'])
-        if profile['technical_skills']
-        else "General programming and problem-solving skills"
-    )
-    missing = (
-        ", ".join(profile['missing_skills'])
-        if profile['missing_skills']
-        else "Not yet identified"
-    )
+    skills = ", ".join(detected) if detected else "Not identified from resume analysis"
+    missing = ", ".join(gaps) if gaps else "Not yet identified"
 
     return skills, missing
+
+
+def get_workflow_state():
+    """
+    Authoritative server-side 6-state progressive workflow contract.
+
+    State 1: Fresh session -> Upload only.
+    State 2: Valid resume uploaded (pending/failed/fallback analysis) -> Upload + Dashboard.
+    State 3: Resume analysis completed -> Dashboard + Interview + Coding unlocked.
+    State 4: Exactly one of Interview or Coding completed -> completed preserved, Roadmap/Report locked.
+    State 5: Both Interview and Coding completed -> Roadmap unlocked, Report locked.
+    State 6: Roadmap generated (non-stale, non-fallback) -> Final Report unlocked.
+
+    Genuine 0 scores count as completed; pending, failed, and unscored fallback results do not.
+    """
+    summary = get_assessment_summary()
+    resume_uploaded = bool(session.get('uploaded_filename') or session.get('analyzed_filename'))
+
+    resume_completed = (
+        summary['resume_status'] == STATUS_COMPLETED
+        and not summary['resume_is_fallback']
+        and not summary['resume_score_is_fallback']
+        and summary['ats_score'] is not None
+    )
+    interview_unscored_count = int(session.get('interview_unscored_count') or 0)
+    interview_completed = (
+        summary['interview_status'] == STATUS_COMPLETED
+        and summary['interview_score'] is not None
+        and interview_unscored_count == 0
+    )
+    coding_completed = (
+        summary['coding_status'] == STATUS_COMPLETED
+        and summary['coding_score'] is not None
+    )
+
+    dashboard_unlocked = resume_uploaded or summary['resume_status'] in (
+        STATUS_IN_PROGRESS, STATUS_COMPLETED, STATUS_FAILED, STATUS_FALLBACK
+    )
+    interview_unlocked = resume_completed
+    coding_unlocked = resume_completed
+    roadmap_unlocked = resume_completed and interview_completed and coding_completed
+    roadmap_completed = (
+        roadmap_unlocked
+        and summary['roadmap_status'] == STATUS_COMPLETED
+        and not summary['roadmap_stale']
+        and not summary['roadmap_is_fallback']
+        and summary['overall_readiness'] is not None
+    )
+    report_unlocked = roadmap_unlocked and roadmap_completed
+    coach_unlocked = report_unlocked
+
+    if not dashboard_unlocked:
+        state_number = 1
+        next_action = {
+            'stage': 'upload',
+            'url': '/upload',
+            'label': 'Upload Resume',
+            'message': 'Upload a valid PDF resume to begin your personalized preparation.',
+        }
+    elif not resume_completed:
+        state_number = 2
+        if summary['resume_status'] == STATUS_FALLBACK:
+            msg = 'Resume analysis used fallback defaults without an official score. Re-upload your PDF to retry.'
+            next_action = {'stage': 'upload', 'url': '/upload', 'label': 'Re-upload Resume', 'message': msg}
+        elif summary['resume_status'] == STATUS_FAILED:
+            msg = 'Resume analysis failed. Re-upload your PDF to retry and unlock assessments.'
+            next_action = {'stage': 'upload', 'url': '/upload', 'label': 'Re-upload Resume', 'message': msg}
+        else:
+            msg = 'Complete your resume analysis on the dashboard to unlock Interview and Coding.'
+            next_action = {'stage': 'dashboard', 'url': '/dashboard', 'label': 'View Analysis Dashboard', 'message': msg}
+    elif not interview_completed and not coding_completed:
+        state_number = 3
+        next_action = {
+            'stage': 'interview',
+            'url': '/interview',
+            'label': 'Start Mock Interview',
+            'message': 'Resume analysis complete! Complete the Mock Interview and Coding Challenge in either order.',
+        }
+    elif interview_completed and not coding_completed:
+        state_number = 4
+        next_action = {
+            'stage': 'coding',
+            'url': '/coding',
+            'label': 'Complete Coding Challenge',
+            'message': 'Mock Interview complete! Finish the Coding Challenge to unlock your personalized Roadmap.',
+        }
+    elif coding_completed and not interview_completed:
+        state_number = 4
+        next_action = {
+            'stage': 'interview',
+            'url': '/interview',
+            'label': 'Complete Mock Interview',
+            'message': 'Coding Challenge complete! Finish the Mock Interview to unlock your personalized Roadmap.',
+        }
+    elif not roadmap_completed:
+        state_number = 5
+        if summary['roadmap_stale']:
+            msg = 'Your assessment results changed. Re-generate your roadmap to unlock the updated Final Report.'
+        elif summary['roadmap_status'] == STATUS_FAILED:
+            msg = 'Roadmap generation failed. Retry generating your roadmap to unlock the Final Report.'
+        elif summary['roadmap_status'] == STATUS_FALLBACK:
+            msg = 'Roadmap generation used fallback defaults. Retry generating your roadmap to unlock the Final Report.'
+        else:
+            msg = 'Both assessments complete! Generate your personalized 90-day roadmap to unlock the Final Report.'
+        next_action = {'stage': 'roadmap', 'url': '/roadmap', 'label': 'Generate Career Roadmap', 'message': msg}
+    else:
+        state_number = 6
+        next_action = {
+            'stage': 'report',
+            'url': '/report',
+            'label': 'View & Print Final Report',
+            'message': 'All assessments and your roadmap are complete. Your Final Report is ready.',
+        }
+
+    # Clear prerequisite explanations for every locked module
+    dashboard_reason = "" if dashboard_unlocked else "Please upload and analyze your resume first."
+    if interview_unlocked:
+        interview_reason = ""
+    elif dashboard_unlocked:
+        interview_reason = "Complete your resume analysis on the dashboard before starting the mock interview."
+    else:
+        interview_reason = "Upload and analyze your resume first to unlock the mock interview."
+
+    if coding_unlocked:
+        coding_reason = ""
+    elif dashboard_unlocked:
+        coding_reason = "Complete your resume analysis on the dashboard before starting the coding challenge."
+    else:
+        coding_reason = "Upload and analyze your resume first to unlock the coding challenge."
+
+    if roadmap_unlocked:
+        roadmap_reason = ""
+    elif not dashboard_unlocked:
+        roadmap_reason = "Upload and analyze your resume, then complete both the mock interview and coding challenge to unlock your roadmap."
+    elif not resume_completed:
+        roadmap_reason = "Complete your resume analysis, mock interview, and coding challenge to unlock your roadmap."
+    elif not interview_completed and not coding_completed:
+        roadmap_reason = "Complete both the mock interview and coding challenge to unlock your personalized roadmap."
+    elif not interview_completed:
+        roadmap_reason = "Complete the mock interview to unlock your personalized roadmap."
+    else:
+        roadmap_reason = "Complete the coding challenge to unlock your personalized roadmap."
+
+    if report_unlocked:
+        report_reason = ""
+    elif not roadmap_unlocked:
+        report_reason = f"{roadmap_reason} Then generate your roadmap to unlock the final report."
+    elif summary['roadmap_stale']:
+        report_reason = "Your assessments changed. Re-generate your roadmap to unlock the updated final report."
+    elif summary['roadmap_status'] == STATUS_FAILED:
+        report_reason = "Roadmap generation failed. Retry generating your roadmap to unlock the final report."
+    elif summary['roadmap_status'] == STATUS_FALLBACK:
+        report_reason = "The roadmap used fallback defaults without an official readiness score. Retry generating your roadmap to unlock the final report."
+    else:
+        report_reason = "Generate your personalized 90-day roadmap first to unlock the final report."
+
+    if coach_unlocked:
+        coach_reason = ""
+    elif not roadmap_unlocked:
+        coach_reason = f"{roadmap_reason} Then generate your roadmap to unlock the AI Career Coach."
+    elif summary['roadmap_stale']:
+        coach_reason = "Your assessments changed. Re-generate your roadmap to unlock the AI Career Coach."
+    elif summary['roadmap_status'] == STATUS_FAILED:
+        coach_reason = "Roadmap generation failed. Retry generating your roadmap to unlock the AI Career Coach."
+    elif summary['roadmap_status'] == STATUS_FALLBACK:
+        coach_reason = "The roadmap used fallback defaults without an official readiness score. Retry generating your roadmap to unlock the AI Career Coach."
+    else:
+        coach_reason = "Generate your personalized 90-day roadmap first to unlock the AI Career Coach."
+
+    return {
+        'state_number': state_number,
+        'resume_uploaded': resume_uploaded,
+        'resume_completed': resume_completed,
+        'interview_completed': interview_completed,
+        'coding_completed': coding_completed,
+        'roadmap_completed': roadmap_completed,
+        'dashboard_unlocked': dashboard_unlocked,
+        'interview_unlocked': interview_unlocked,
+        'coding_unlocked': coding_unlocked,
+        'roadmap_unlocked': roadmap_unlocked,
+        'report_unlocked': report_unlocked,
+        'coach_unlocked': coach_unlocked,
+        'next_action': next_action,
+        'lock_reasons': {
+            'dashboard': dashboard_reason,
+            'interview': interview_reason,
+            'coding': coding_reason,
+            'roadmap': roadmap_reason,
+            'report': report_reason,
+            'coach': coach_reason,
+        },
+    }
+
+
+def get_stage_access(stage):
+    """
+    Returns (allowed, redirect_url, reason) for a pipeline stage using the
+    authoritative server-side workflow state.
+    """
+    wf = get_workflow_state()
+    reasons = wf['lock_reasons']
+
+    if stage == 'dashboard':
+        return wf['dashboard_unlocked'], '/upload', reasons['dashboard']
+
+    if stage in ('interview', 'coding'):
+        allowed = wf[f'{stage}_unlocked']
+        target = '/dashboard' if wf['dashboard_unlocked'] else '/upload'
+        return allowed, target, reasons[stage]
+
+    if stage == 'roadmap':
+        if wf['roadmap_unlocked']:
+            return True, '', ''
+        if not wf['dashboard_unlocked']:
+            return False, '/upload', reasons['roadmap']
+        if not wf['resume_completed']:
+            return False, '/dashboard', reasons['roadmap']
+        if not wf['interview_completed'] and not wf['coding_completed']:
+            return False, '/dashboard', reasons['roadmap']
+        if not wf['interview_completed']:
+            return False, '/interview', reasons['roadmap']
+        return False, '/coding', reasons['roadmap']
+
+    if stage in ('report', 'coach'):
+        allowed = wf['report_unlocked'] if stage == 'report' else wf['coach_unlocked']
+        if allowed:
+            return True, '', ''
+        if wf['roadmap_unlocked']:
+            return False, '/roadmap', reasons[stage]
+        _, target, _ = get_stage_access('roadmap')
+        return False, target, reasons[stage]
+
+    return False, '/upload', 'Please upload and analyze your resume first.'
 
 
 def check_session_expiration():
     """
     Basic session expiration strategy. If the pipeline state is older than
-    24 hours, clears it so abandoned sessions don't linger indefinitely.
+    24 hours, clears it (and removes any inactive retained temporary PDF).
     """
     start_time = session.get('pipeline_start_time')
     if start_time:
         if time.time() - start_time > 86400:
+            old_filename = session.get('uploaded_filename')
             clear_pipeline_state()
+            if old_filename:
+                try:
+                    from flask import has_app_context, current_app
+                    if has_app_context():
+                        from utils.file_validator import delete_resume_if_inactive
+                        delete_resume_if_inactive(current_app.config.get('UPLOAD_FOLDER'), old_filename)
+                except Exception:
+                    pass
 
 
 def clear_pipeline_state():
@@ -470,10 +790,12 @@ def clear_pipeline_state():
         'resume_status', 'resume_is_fallback', 'resume_is_partial',
         'resume_score_is_fallback', 'resume_missing_fields',
         'interview_score', 'interview_status', 'interview_is_partial',
+        'interview_scored_count', 'interview_unscored_count', 'interview_partial_average',
         'technical_skills', 'missing_skills', 'strengths', 'candidate_summary',
         'improvements', 'recommended_topics', 'suggestions',
         'analyzed_filename', 'analyzed_role',
-        'uploaded_filename', 'uploaded_role', 'active_job_id', 'job_owner_token',
+        'uploaded_filename', 'uploaded_role', 'active_job_id', 'active_job_role',
+        'job_owner_token', 'last_language',
         'interview_questions', 'current_q_index', 'interview_results',
         'active_problem', 'last_review', 'last_code',
         'coding_score', 'coding_status', 'coding_is_partial',
@@ -494,6 +816,7 @@ def register_uploaded_resume(filename, target_role):
     session['uploaded_role'] = target_role
     session['resume_status'] = STATUS_IN_PROGRESS
     session.pop('active_job_id', None)
+    session.pop('active_job_role', None)
     if not session.get('job_owner_token'):
         session['job_owner_token'] = secrets.token_hex(16)
     session.modified = True
@@ -514,9 +837,11 @@ def get_or_create_job_owner_token():
     return token
 
 
-def register_active_job(job_id):
-    """Binds the active background dashboard analysis job ID to the current session."""
+def register_active_job(job_id, role=None):
+    """Binds the active background dashboard analysis job ID (and role) to the current session."""
     session['active_job_id'] = job_id
+    if role is not None:
+        session['active_job_role'] = role
     session['resume_status'] = STATUS_IN_PROGRESS
     session.modified = True
 
