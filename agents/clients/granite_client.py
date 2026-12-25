@@ -2,14 +2,17 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeou
 import logging
 import os
 import threading
+import time
 import httpx
 from ibm_watsonx_ai.foundation_models import ModelInference
 from ibm_watsonx_ai.credentials import Credentials
-from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 
 _model_instance = None
 _model_lock = threading.Lock()
-DEFAULT_REQUEST_TIMEOUT = 30
+DEFAULT_REQUEST_TIMEOUT = 25
+TOTAL_AI_BUDGET_SECONDS = 55.0
+MIN_RETRY_REMAINING_SECONDS = 4.0
+MAX_AI_ATTEMPTS = 2
 _CHAT_MAX_WORKERS = 4
 _chat_executor = ThreadPoolExecutor(max_workers=_CHAT_MAX_WORKERS, thread_name_prefix="watsonx-chat")
 _chat_slots = threading.BoundedSemaphore(_CHAT_MAX_WORKERS)
@@ -53,6 +56,13 @@ def get_watsonx_model():
 
         if not api_key or not project_id:
             raise ValueError("IBM Watsonx credentials (API KEY or PROJECT ID) are missing.")
+
+        if model_id not in Config.ACTIVE_MODELS:
+            active_list = ", ".join(Config.ACTIVE_MODELS)
+            raise PermanentIBMError(
+                f"Configured model '{model_id}' is retired or unavailable on IBM Watsonx.ai us-south. "
+                f"Set GRANITE_MODEL_ID to an active model: {active_list}."
+            )
 
         credentials = Credentials(url=url, api_key=api_key)
 
@@ -155,36 +165,67 @@ def _classify_ibm_error(exc):
     return PermanentIBMError("AI generation error: unable to process the request right now.")
 
 
-@retry(
-    stop=stop_after_attempt(2),
-    wait=wait_exponential(multiplier=1, min=1, max=3),
-    retry=retry_if_exception_type(TransientIBMError),
-    reraise=True,
-)
-def _call_granite_with_retry(model, system_prompt, user_prompt, params=None, timeout_seconds=DEFAULT_REQUEST_TIMEOUT):
-    try:
-        messages = [{"role": "system", "content": system_prompt}]
-        if user_prompt:
-            messages.append({"role": "user", "content": user_prompt})
+def _call_granite_with_retry(
+    model,
+    system_prompt,
+    user_prompt,
+    params=None,
+    timeout_seconds=DEFAULT_REQUEST_TIMEOUT,
+    deadline=None,
+):
+    """Calls Watsonx chat API with bounded per-attempt timeout and total deadline."""
+    effective_deadline = deadline if deadline is not None else (time.monotonic() + TOTAL_AI_BUDGET_SECONDS)
+    messages = [{"role": "system", "content": system_prompt}]
+    if user_prompt:
+        messages.append({"role": "user", "content": user_prompt})
 
-        logging.debug("Calling Watsonx chat API (model=%s, msg_count=%d)", getattr(model, "model_id", "unknown"), len(messages))
-        response = _invoke_chat_with_timeout(model, messages, params=params, timeout_seconds=timeout_seconds)
+    last_exc = None
+    for attempt in range(1, MAX_AI_ATTEMPTS + 1):
+        remaining = effective_deadline - time.monotonic()
+        if remaining <= 0.5:
+            raise TransientIBMError("IBM Watsonx request timed out within the allowed time budget. Please try again.")
+        attempt_timeout = min(float(timeout_seconds), remaining)
+        try:
+            logging.debug(
+                "Calling Watsonx chat API (model=%s, attempt=%d, timeout=%.1fs)",
+                getattr(model, "model_id", "unknown"),
+                attempt,
+                attempt_timeout,
+            )
+            response = _invoke_chat_with_timeout(model, messages, params=params, timeout_seconds=attempt_timeout)
+            if isinstance(response, dict) and response.get("choices"):
+                content = response["choices"][0].get("message", {}).get("content", "")
+                extracted_text = str(content).strip()
+                if extracted_text:
+                    return extracted_text
+            raise PermanentIBMError("Unexpected empty response format from IBM Watsonx.")
+        except Exception as exc:
+            classified = _classify_ibm_error(exc)
+            if not isinstance(classified, TransientIBMError):
+                raise classified from exc
+            last_exc = classified
+            remaining_after = effective_deadline - time.monotonic()
+            if attempt >= MAX_AI_ATTEMPTS or remaining_after < MIN_RETRY_REMAINING_SECONDS:
+                raise classified from exc
+            backoff = min(1.5 * attempt, max(0.0, remaining_after - MIN_RETRY_REMAINING_SECONDS))
+            if backoff > 0:
+                time.sleep(backoff)
 
-        if isinstance(response, dict) and response.get("choices"):
-            content = response["choices"][0].get("message", {}).get("content", "")
-            extracted_text = str(content).strip()
-            if extracted_text:
-                return extracted_text
-        raise PermanentIBMError("Unexpected empty response format from IBM Watsonx.")
-    except Exception as exc:
-        raise _classify_ibm_error(exc) from exc
+    raise last_exc or TransientIBMError("IBM Watsonx request failed temporarily. Please try again.")
 
 
-def generate_ai_response(system_prompt, user_prompt=None, params=None, timeout_seconds=DEFAULT_REQUEST_TIMEOUT):
+def generate_ai_response(
+    system_prompt,
+    user_prompt=None,
+    params=None,
+    timeout_seconds=DEFAULT_REQUEST_TIMEOUT,
+    deadline=None,
+):
     """
-    Sends the prompt to IBM Watsonx via the chat-completion endpoint.
+    Sends the prompt to IBM Watsonx via the chat-completion endpoint within a bounded deadline.
     Returns a tuple: (response_text, error_message)
     """
+    effective_deadline = deadline if deadline is not None else (time.monotonic() + TOTAL_AI_BUDGET_SECONDS)
     try:
         model = get_watsonx_model()
         response_text = _call_granite_with_retry(
@@ -193,6 +234,7 @@ def generate_ai_response(system_prompt, user_prompt=None, params=None, timeout_s
             user_prompt,
             params=params,
             timeout_seconds=timeout_seconds,
+            deadline=effective_deadline,
         )
         return response_text, None
     except TransientIBMError as e:
