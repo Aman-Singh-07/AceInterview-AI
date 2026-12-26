@@ -1,0 +1,172 @@
+/* AceInterview AI — Phase 7 Evidence-Based Progress Review (Screen + Print) */
+
+body.pr-body {
+    background-color: #F8FAFC;
+    color: #0F172A;
+    font-family: 'Inter', system-ui, -apple-system, Arial, sans-serif;
+    line-height: 1.5;
+}
+
+.pr-sheet {
+    max-width: 980px;
+    background-color: #FFFFFF;
+    border: 1px solid #CBD5E1;
+    border-radius: 12px;
+    box-shadow: 0 8px 28px rgba(15, 23, 42, 0.08);
+}
+
+.pr-header {
+    border-bottom: 3px solid #0043CE;
+    padding-bottom: 1.25rem;
+    margin-bottom: 1.5rem;
+}
+
+.pr-section {
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    padding: 1.25rem;
+    margin-bottom: 1.25rem;
+    background-color: #FFFFFF;
+}
+
+.pr-section-title {
+    color: #0F172A;
+    border-bottom: 1px solid #E2E8F0;
+    padding-bottom: 0.5rem;
+    margin-bottom: 0.9rem;
+}
+
+.pr-metric-box {
+    border: 1px solid #CBD5E1;
+    border-radius: 8px;
+    padding: 0.9rem;
+    background-color: #F8FAFC;
+    height: 100%;
+}
+
+.pr-metric-val {
+    font-size: 1.65rem;
+    font-weight: 700;
+    color: #0043CE;
+    line-height: 1.2;
+}
+
+.pr-chip {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid #CBD5E1;
+    background-color: #F1F5F9;
+    color: #334155;
+    white-space: nowrap;
+}
+
+.pr-chip-verified {
+    background-color: #ECFDF5;
+    border-color: #059669;
+    color: #065F46;
+}
+
+.pr-chip-ai {
+    background-color: #EFF6FF;
+    border-color: #2563EB;
+    color: #1E40AF;
+}
+
+.pr-chip-untrusted {
+    background-color: #FFFBEB;
+    border-color: #D97706;
+    color: #92400E;
+}
+
+.pr-chip-unavailable {
+    background-color: #F1F5F9;
+    border-color: #64748B;
+    color: #334155;
+}
+
+.pr-table {
+    font-size: 0.85rem;
+}
+
+.pr-table th {
+    background-color: #F1F5F9;
+    color: #0F172A;
+    font-weight: 600;
+}
+
+.pr-table td,
+.pr-table th {
+    overflow-wrap: anywhere;
+    vertical-align: top;
+}
+
+.pr-muted {
+    color: #475569;
+}
+
+.pr-action-card {
+    border-left: 4px solid #0043CE;
+    background-color: #F8FAFC;
+    border-top: 1px solid #E2E8F0;
+    border-right: 1px solid #E2E8F0;
+    border-bottom: 1px solid #E2E8F0;
+    border-radius: 8px;
+    padding: 0.85rem 1rem;
+}
+
+.pr-body a:focus-visible,
+.pr-body button:focus-visible {
+    outline: 3px solid #0043CE;
+    outline-offset: 2px;
+}
+
+@page {
+    size: A4;
+    margin: 12mm;
+}
+
+@media print {
+    body.pr-body {
+        background: #FFFFFF !important;
+        color: #000000 !important;
+        padding: 0 !important;
+    }
+
+    .no-print {
+        display: none !important;
+    }
+
+    .pr-sheet {
+        max-width: none !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+    }
+
+    .pr-section,
+    .pr-metric-box,
+    .pr-action-card,
+    tr {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    h1, h2, h3 {
+        break-after: avoid;
+        page-break-after: avoid;
+    }
+
+    .table-responsive {
+        overflow: visible !important;
+    }
+
+    .pr-chip,
+    .pr-metric-box,
+    .pr-table th {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+}

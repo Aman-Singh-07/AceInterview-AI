@@ -13,6 +13,7 @@
                 <li class="nav-item"><a class="nav-link" href="/#workflow">Workflow</a></li>
                 <li class="nav-item"><a class="nav-link" href="/#tech">Technology</a></li>
                 <li class="nav-item"><a class="nav-link" href="/planner">Study Plan</a></li>
+                <li class="nav-item"><a class="nav-link" href="/progress-report">Progress Review</a></li>
             </ul>
             <div class="d-flex ms-lg-3 mt-2 mt-lg-0">
                 <a href="/upload" class="btn btn-ibm-blue rounded-pill px-4">Get Started</a>
@@ -26,6 +27,9 @@
                 </li>
                 <li class="nav-item" data-nav-stage="planner">
                     <a class="nav-link {{ 'active' if request.path == '/planner' else '' }}" {% if request.path == '/planner' %}aria-current="page"{% endif %} href="/planner">Study Plan</a>
+                </li>
+                <li class="nav-item" data-nav-stage="progress_report">
+                    <a class="nav-link {{ 'active' if request.path == '/progress-report' else '' }}" {% if request.path == '/progress-report' %}aria-current="page"{% endif %} href="/progress-report">Review</a>
                 </li>
                 <li class="nav-item" data-nav-stage="dashboard">
                     {% if wf and wf.dashboard_unlocked %}

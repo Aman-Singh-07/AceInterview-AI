@@ -12,6 +12,7 @@ from routes.coding_routes import coding_bp
 from routes.roadmap_routes import roadmap_bp
 from routes.report_routes import report_bp
 from routes.planner_routes import planner_bp
+from routes.progress_report_routes import progress_report_bp
 
 _cleanup_sweeper_lock = threading.Lock()
 _cleanup_sweepers = {}
@@ -75,6 +76,7 @@ def create_app():
     app.register_blueprint(roadmap_bp)
     app.register_blueprint(report_bp)
     app.register_blueprint(planner_bp)
+    app.register_blueprint(progress_report_bp)
     
     # Initialize Server-Side Session
     from flask_session import Session
