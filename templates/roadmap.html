@@ -59,6 +59,7 @@
                     <button type="button" id="generate-roadmap-btn" class="btn btn-ibm-blue btn-lg rounded-pill px-5 shadow">
                         <i class="bi bi-stars me-2" aria-hidden="true"></i>{{ 'Re-generate My Roadmap' if (roadmap_summary and roadmap_summary.roadmap_stale) else ('Retry Roadmap Generation' if (roadmap_summary and roadmap_summary.roadmap_status in ('failed', 'fallback')) else 'Generate My Roadmap') }}
                     </button>
+                    <a href="/planner" class="btn btn-outline-info btn-lg rounded-pill px-4">Open Study Plan</a>
                     <a href="/dashboard" class="btn btn-outline-light btn-lg rounded-pill px-4">Back to Dashboard</a>
                 </div>
                 <p class="text-secondary small mt-3 mb-0">
@@ -180,6 +181,9 @@
                 <i class="bi bi-file-earmark-check-fill me-2" aria-hidden="true"></i>View &amp; Print Final Report
             </a>
             {% endif %}
+            <a href="/planner" class="btn btn-outline-info rounded-pill px-4 py-3">
+                <i class="bi bi-calendar2-check me-2" aria-hidden="true"></i>Open Study &amp; Career Planner
+            </a>
             <a href="/dashboard" class="btn btn-outline-light rounded-pill px-4 py-3">Back to Dashboard</a>
         </div>
         <p id="report-locked-note" class="text-center text-secondary small mt-3 mb-0 {{ 'd-none' if (workflow and workflow.report_unlocked) else '' }}">

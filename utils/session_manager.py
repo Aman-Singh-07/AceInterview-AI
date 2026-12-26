@@ -1050,6 +1050,8 @@ def check_session_expiration():
         if time.time() - start_time > 86400:
             old_filename = session.get('uploaded_filename')
             clear_pipeline_state()
+            session.pop('planner_state', None)
+            session.modified = True
             if old_filename:
                 try:
                     from flask import has_app_context, current_app

@@ -1,0 +1,307 @@
+{% extends 'base.html' %}
+{% block title %}Personalized DSA Roadmap &amp; Career Planner | AceInterview AI{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/planner.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="container py-4 pb-5">
+
+    <section class="card planner-header-card rounded-4 p-4 p-md-5 mb-4 shadow-lg">
+        <div class="row align-items-center g-3">
+            <div class="col-lg-8">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <span class="badge bg-dark-slate border border-info text-info planner-provenance-chip">
+                        <i class="bi bi-cpu me-1" aria-hidden="true"></i>Deterministic Rules · Zero AI Cost
+                    </span>
+                    <span class="badge bg-dark-slate border border-secondary text-secondary planner-provenance-chip">
+                        <i class="bi bi-shield-lock me-1" aria-hidden="true"></i>Session-Isolated · No External Upload
+                    </span>
+                </div>
+                <h1 class="h2 font-poppins fw-bold text-light mb-2">
+                    Personalized DSA Roadmap &amp; Career Planner
+                </h1>
+                <p class="text-secondary mb-0">
+                    Organize what to learn, understand why each topic matters, schedule realistic weekly study sessions, and track self-reported progress separately from verified assessment results.
+                </p>
+            </div>
+            <div class="col-lg-4">
+                <div class="bg-dark-slate border border-secondary rounded-3 p-3">
+                    <div class="d-flex justify-content-between small text-secondary mb-1">
+                        <span>Active Track</span>
+                        <span id="pl-hdr-track-src" class="text-info"></span>
+                    </div>
+                    <div class="fw-bold text-light mb-2" id="pl-hdr-track">Software Engineer</div>
+                    <div class="d-flex justify-content-between small text-secondary mb-1">
+                        <span>DSA Self-Reported</span>
+                        <span id="pl-hdr-dsa-progress" class="font-monospace text-light">0/0</span>
+                    </div>
+                    <div class="progress bg-surface planner-progress-bar mb-2">
+                        <div id="pl-hdr-dsa-bar" class="progress-bar bg-success" role="progressbar" aria-label="Self-reported DSA progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+                    </div>
+                    <div class="d-flex justify-content-between small text-secondary mb-1">
+                        <span>Weekly Budget</span>
+                        <span id="pl-hdr-budget" class="font-monospace text-light">—</span>
+                    </div>
+                    <div class="small text-muted">No invented job-readiness score is shown here.</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div id="planner-alert" class="alert d-none mb-3" role="alert"></div>
+
+    <ul class="nav nav-pills gap-2 mb-4 flex-wrap" role="tablist" aria-label="Planner sections">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active px-3 py-2 small fw-semibold" id="tab-overview-btn" data-bs-toggle="pill" data-bs-target="#tab-overview" type="button" role="tab" aria-controls="tab-overview" aria-selected="true">
+                <i class="bi bi-compass me-1" aria-hidden="true"></i>Overview &amp; Next Actions
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link px-3 py-2 small fw-semibold" id="tab-dsa-btn" data-bs-toggle="pill" data-bs-target="#tab-dsa" type="button" role="tab" aria-controls="tab-dsa" aria-selected="false">
+                <i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>DSA Roadmap
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link px-3 py-2 small fw-semibold" id="tab-track-btn" data-bs-toggle="pill" data-bs-target="#tab-track" type="button" role="tab" aria-controls="tab-track" aria-selected="false">
+                <i class="bi bi-briefcase me-1" aria-hidden="true"></i>Career Track
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link px-3 py-2 small fw-semibold" id="tab-weekly-btn" data-bs-toggle="pill" data-bs-target="#tab-weekly" type="button" role="tab" aria-controls="tab-weekly" aria-selected="false">
+                <i class="bi bi-calendar2-week me-1" aria-hidden="true"></i>Weekly Planner
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link px-3 py-2 small fw-semibold" id="tab-profile-btn" data-bs-toggle="pill" data-bs-target="#tab-profile" type="button" role="tab" aria-controls="tab-profile" aria-selected="false">
+                <i class="bi bi-sliders me-1" aria-hidden="true"></i>Profile &amp; Settings
+            </button>
+        </li>
+    </ul>
+
+    <div class="tab-content">
+        <!-- OVERVIEW TAB -->
+        <div class="tab-pane fade show active" id="tab-overview" role="tabpanel" aria-labelledby="tab-overview-btn">
+            <div id="pl-missing-box" class="alert alert-secondary border-info small d-none mb-4" role="note">
+                <strong class="text-info"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Missing optional inputs (you can still plan now):</strong>
+                <ul class="mb-0 mt-1 ps-3" id="pl-missing-list"></ul>
+            </div>
+
+            <div class="card bg-surface border-secondary rounded-4 p-4 mb-4 shadow">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <h2 class="h5 font-poppins fw-bold text-light mb-0">
+                        <i class="bi bi-arrow-right-circle text-ibm-blue me-2" aria-hidden="true"></i>Recommended Next Actions (Top 3)
+                    </h2>
+                    <span class="small text-secondary" id="pl-rec-count"></span>
+                </div>
+                <div id="pl-top-recs" class="row g-3"></div>
+                <p class="small text-muted mt-3 mb-0" id="pl-rec-methodology"></p>
+            </div>
+
+            <div id="pl-deferred-card" class="card bg-surface border-secondary rounded-4 p-3 p-md-4 mb-4 d-none">
+                <h3 class="h6 font-poppins text-warning mb-2">
+                    <i class="bi bi-pause-circle me-1" aria-hidden="true"></i>Postponed or Dismissed Items
+                </h3>
+                <div id="pl-deferred-list" class="d-flex flex-column gap-2"></div>
+            </div>
+
+            <div class="card bg-surface border-secondary rounded-4 p-4 shadow planner-evidence-grid">
+                <h2 class="h5 font-poppins fw-bold text-light mb-2">
+                    <i class="bi bi-patch-check text-info me-2" aria-hidden="true"></i>Evidence Provenance &amp; Score Separation
+                </h2>
+                <p class="small text-secondary mb-3">
+                    Every signal in AceInterview AI keeps its original trust level. Self-reported completions and browser-local practice runs never alter official resume, interview, coding, or final-report scores.
+                </p>
+                <div id="pl-evidence-cards" class="row g-3"></div>
+                <div id="pl-local-storage-note" class="small text-muted mt-3 mb-0"></div>
+            </div>
+        </div>
+
+        <!-- DSA ROADMAP TAB -->
+        <div class="tab-pane fade" id="tab-dsa" role="tabpanel" aria-labelledby="tab-dsa-btn">
+            <div class="alert alert-info py-2 px-3 small mb-3" role="note" id="pl-bank-disclaimer"></div>
+            <div id="pl-local-corrupt-note" class="alert alert-warning py-2 px-3 small mb-3 d-none" role="alert"></div>
+            <div id="pl-dsa-stages" class="d-flex flex-column gap-4"></div>
+        </div>
+
+        <!-- CAREER TRACK TAB -->
+        <div class="tab-pane fade" id="tab-track" role="tabpanel" aria-labelledby="tab-track-btn">
+            <div class="card bg-surface border-secondary rounded-4 p-4 mb-4 shadow">
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+                    <div>
+                        <h2 class="h4 font-poppins fw-bold text-light mb-1" id="pl-track-title">Software Engineer</h2>
+                        <p class="text-secondary small mb-1" id="pl-track-summary"></p>
+                        <p class="text-muted small mb-0" id="pl-track-disclaimer"></p>
+                    </div>
+                    <button type="button" id="pl-track-reset-btn" class="btn btn-sm btn-outline-secondary">Reset Track to Defaults</button>
+                </div>
+
+                <div id="pl-track-skills" class="d-flex flex-column gap-3 mb-4"></div>
+
+                <div id="pl-hidden-defaults-wrap" class="border-top border-secondary pt-3 mb-4 d-none">
+                    <div class="small text-secondary mb-2">Hidden default skills (click to restore):</div>
+                    <div id="pl-hidden-defaults" class="d-flex flex-wrap gap-2"></div>
+                </div>
+
+                <form id="pl-add-skill-form" class="border-top border-secondary pt-3">
+                    <h3 class="h6 font-poppins text-light mb-2">Add Custom Skill Objective</h3>
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md-4">
+                            <label for="pl-custom-title" class="form-label small text-secondary mb-1">Skill Title</label>
+                            <input type="text" id="pl-custom-title" class="form-control form-control-sm form-dark" maxlength="80" placeholder="e.g., Message Queues (Kafka/RabbitMQ)" required>
+                        </div>
+                        <div class="col-md-5">
+                            <label for="pl-custom-why" class="form-label small text-secondary mb-1">Why It Matters</label>
+                            <input type="text" id="pl-custom-why" class="form-control form-control-sm form-dark" maxlength="240" placeholder="Optional reason for adding this skill">
+                        </div>
+                        <div class="col-md-1 col-4">
+                            <label for="pl-custom-hours" class="form-label small text-secondary mb-1">Hours</label>
+                            <input type="number" id="pl-custom-hours" class="form-control form-control-sm form-dark" min="1" max="40" value="3">
+                        </div>
+                        <div class="col-md-2 col-8 d-grid">
+                            <button type="submit" class="btn btn-sm btn-ibm-blue" id="pl-custom-add-btn">Add Skill</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- WEEKLY PLANNER TAB -->
+        <div class="tab-pane fade" id="tab-weekly" role="tabpanel" aria-labelledby="tab-weekly-btn">
+            <div class="card bg-surface border-secondary rounded-4 p-4 mb-4 shadow">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <div>
+                        <h2 class="h4 font-poppins fw-bold text-light mb-1">This Week's Study Plan</h2>
+                        <p class="small text-secondary mb-0" id="pl-weekly-meta"></p>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-info pl-regen-btn" data-strategy="redistribute_next_week">Regenerate Plan</button>
+                        <button type="button" class="btn btn-sm btn-outline-warning pl-regen-btn" data-strategy="keep_light">Lighten Week (75%)</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary pl-regen-btn" data-strategy="restore_postponed">Restore Postponed</button>
+                    </div>
+                </div>
+                <p class="small text-muted mb-3" id="pl-calm-guidance"></p>
+
+                <div class="row g-3 mb-4">
+                    <div class="col-12">
+                        <h3 class="h6 font-poppins text-info mb-2">Today's Focus</h3>
+                        <div id="pl-today-tasks" class="row g-2"></div>
+                    </div>
+                    <div class="col-12">
+                        <h3 class="h6 font-poppins text-light mb-2">Weekly Schedule</h3>
+                        <div id="pl-week-schedule" class="row g-2"></div>
+                    </div>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <div class="bg-dark-slate border border-secondary rounded-3 p-3 h-100">
+                            <h3 class="h6 text-success mb-2">Completed (Self-Reported)</h3>
+                            <ul id="pl-completed-list" class="small text-secondary mb-0 ps-3"></ul>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="bg-dark-slate border border-secondary rounded-3 p-3 h-100">
+                            <h3 class="h6 text-warning mb-2">Postponed / Missed</h3>
+                            <ul id="pl-postponed-list" class="small text-secondary mb-0 ps-3"></ul>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="bg-dark-slate border border-secondary rounded-3 p-3 h-100">
+                            <h3 class="h6 text-info mb-2">Upcoming Milestones</h3>
+                            <ul id="pl-milestones-list" class="small text-secondary mb-0 ps-3"></ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PROFILE & SETTINGS TAB -->
+        <div class="tab-pane fade" id="tab-profile" role="tabpanel" aria-labelledby="tab-profile-btn">
+            <div class="card bg-surface border-secondary rounded-4 p-4 shadow">
+                <h2 class="h4 font-poppins fw-bold text-light mb-1">Preparation Profile &amp; Preferences</h2>
+                <p class="small text-secondary mb-3">
+                    Every field is optional. Changing your preferences immediately recalculates your deterministic roadmap, career track, and weekly schedule — zero AI calls required.
+                </p>
+                <form id="pl-profile-form" class="row g-3">
+                    <div class="col-md-6">
+                        <label for="pl-pref-track" class="form-label small text-secondary mb-1">Target Career Track <span id="pl-src-track" class="text-info"></span></label>
+                        <select id="pl-pref-track" class="form-select form-dark">
+                            <option value="">Use analyzed resume role (or default SWE)</option>
+                        </select>
+                        <div class="form-text text-muted small">Changes which career-track skills and priority weights are used.</div>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="pl-pref-lang" class="form-label small text-secondary mb-1">Primary Language</label>
+                        <select id="pl-pref-lang" class="form-select form-dark">
+                            <option value="unspecified">Unspecified</option>
+                            <option value="javascript">JavaScript</option>
+                            <option value="python">Python</option>
+                            <option value="cpp">C++</option>
+                            <option value="java">Java</option>
+                        </select>
+                        <div class="form-text text-muted small">Used in practice guidance notes.</div>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="pl-pref-level" class="form-label small text-secondary mb-1">Experience Level</label>
+                        <select id="pl-pref-level" class="form-select form-dark">
+                            <option value="unspecified">Unspecified (1.0×)</option>
+                            <option value="beginner">Beginner (1.25× time)</option>
+                            <option value="intermediate">Intermediate (1.0×)</option>
+                            <option value="advanced">Advanced (0.75× time)</option>
+                        </select>
+                        <div class="form-text text-muted small">Scales effort estimates only.</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="pl-pref-strengths" class="form-label small text-secondary mb-1">Declared Strengths (comma-separated)</label>
+                        <input type="text" id="pl-pref-strengths" class="form-control form-dark" placeholder="e.g., Arrays, SQL, Python">
+                        <div class="form-text text-muted small">Lowers recommendation priority slightly (-15 pts) so you focus on gaps.</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="pl-pref-weak" class="form-label small text-secondary mb-1">Topics You Find Difficult (comma-separated)</label>
+                        <input type="text" id="pl-pref-weak" class="form-control form-dark" placeholder="e.g., Dynamic Programming, Sliding Window, Concurrency">
+                        <div class="form-text text-muted small">Raises priority (+40 pts) whenever prerequisites are ready.</div>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="pl-pref-hours" class="form-label small text-secondary mb-1">Weekly Availability (hours, 1–40)</label>
+                        <input type="number" id="pl-pref-hours" class="form-control form-dark" min="1" max="40" placeholder="6 (default)">
+                        <div class="form-text text-muted small">Hard cap on weekly scheduled study minutes.</div>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="pl-pref-intensity" class="form-label small text-secondary mb-1">Preparation Intensity</label>
+                        <select id="pl-pref-intensity" class="form-select form-dark">
+                            <option value="light">Light (4 sessions/week)</option>
+                            <option value="balanced" selected>Balanced (5 sessions/week)</option>
+                            <option value="focused">Focused (6 sessions/week)</option>
+                        </select>
+                        <div class="form-text text-muted small">Controls how weekly hours are distributed across days.</div>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="pl-pref-date" class="form-label small text-secondary mb-1">Optional Target Date</label>
+                        <input type="date" id="pl-pref-date" class="form-control form-dark">
+                        <div class="form-text text-muted small">Adds +10 urgency for foundational topics within 30 days.</div>
+                    </div>
+                    <div class="col-12 d-flex flex-wrap gap-2 pt-2">
+                        <button type="submit" id="pl-save-profile-btn" class="btn btn-ibm-blue px-4">Save Preferences &amp; Recalculate</button>
+                        <button type="button" id="pl-reset-profile-btn" class="btn btn-outline-secondary">Reset Preferences</button>
+                        <button type="button" id="pl-reset-progress-btn" class="btn btn-outline-warning">Reset Progress Only</button>
+                        <button type="button" id="pl-reset-all-btn" class="btn btn-outline-danger ms-md-auto">Reset All Planner Data</button>
+                    </div>
+                </form>
+
+                <div class="border-top border-secondary mt-4 pt-3 small text-secondary">
+                    <strong class="text-light">Resume-extracted context (read-only):</strong>
+                    <span id="pl-session-context-note" class="ms-1"></span>
+                    <div class="mt-2 text-muted" id="pl-storage-disclosure"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="application/json" id="initial-planner-state">{{ initial_planner_state | tojson }}</script>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script type="module" src="{{ url_for('static', filename='js/planner.js') }}"></script>
+{% endblock %}
