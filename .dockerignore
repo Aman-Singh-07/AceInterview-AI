@@ -49,6 +49,7 @@ Thumbs.db
 *.pfx
 
 # Non-runtime documentation, tests & academic assets
+browser_runner/
 docs/
 planning/
 references/

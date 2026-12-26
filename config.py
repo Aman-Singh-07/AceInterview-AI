@@ -1,7 +1,96 @@
 import os
+import re
+from urllib.parse import urlsplit
 from dotenv import load_dotenv
 
 load_dotenv()
+
+CODE_RUNNER_PROTOCOL_VERSION = "1.0"
+_RUNNER_HOST_RE = re.compile(r"^[A-Za-z0-9.-]+$")
+
+CODE_RUNNER_LIMITS = {
+    "max_code_chars": 10000,
+    "max_stdin_chars": 262144,
+    "max_stdout_bytes": 65536,
+    "max_stderr_bytes": 65536,
+    "cpp_max_wasm_memory_bytes": 128 * 1024 * 1024,
+    "init_timeout_ms": 45000,
+    "compile_timeout_ms": 30000,
+    "timeouts_ms": {
+        "javascript": 3000,
+        "python": 3000,
+        "cpp": 5000,
+        "java": 5000,
+    },
+}
+
+
+def validate_code_runner_origin(raw_value, is_production=False, raise_on_invalid=True):
+    """
+    Validates CODE_RUNNER_ORIGIN as a bare HTTP(S) origin with no path, query,
+    fragment, wildcard, or credentials.
+
+    - Empty/None returns '' (runner disabled cleanly; never hardcodes a domain).
+    - Production requires HTTPS only.
+    - Development/testing permits HTTP on localhost/127.0.0.1 or HTTPS.
+    """
+    if raw_value is None:
+        return ""
+    if not isinstance(raw_value, str):
+        if raise_on_invalid:
+            raise ValueError("CODE_RUNNER_ORIGIN must be a string URL origin.")
+        return ""
+    cleaned = raw_value.strip()
+    if not cleaned:
+        return ""
+    if cleaned in ("*", "null") or "*" in cleaned:
+        if raise_on_invalid:
+            raise ValueError("CODE_RUNNER_ORIGIN cannot be a wildcard or 'null'.")
+        return ""
+
+    parts = urlsplit(cleaned)
+    scheme = (parts.scheme or "").lower()
+    host = (parts.hostname or "").lower()
+    if parts.username or parts.password or parts.query or parts.fragment:
+        if raise_on_invalid:
+            raise ValueError("CODE_RUNNER_ORIGIN must not contain credentials, query, or fragment.")
+        return ""
+    if parts.path not in ("", "/"):
+        if raise_on_invalid:
+            raise ValueError("CODE_RUNNER_ORIGIN must be a bare origin with no path.")
+        return ""
+    if not host or not _RUNNER_HOST_RE.match(host):
+        if raise_on_invalid:
+            raise ValueError("CODE_RUNNER_ORIGIN contains an invalid hostname.")
+        return ""
+    try:
+        port = parts.port
+    except ValueError:
+        if raise_on_invalid:
+            raise ValueError("CODE_RUNNER_ORIGIN contains an invalid port.")
+        return ""
+    if port is not None and not (1 <= port <= 65535):
+        if raise_on_invalid:
+            raise ValueError("CODE_RUNNER_ORIGIN port must be between 1 and 65535.")
+        return ""
+
+    if scheme == "https":
+        pass
+    elif scheme == "http" and not is_production and host in ("localhost", "127.0.0.1"):
+        pass
+    else:
+        if raise_on_invalid:
+            msg = (
+                "CODE_RUNNER_ORIGIN must use HTTPS in production."
+                if is_production
+                else "CODE_RUNNER_ORIGIN must use https:// (or http://localhost / http://127.0.0.1 in development)."
+            )
+            raise ValueError(msg)
+        return ""
+
+    if port is not None and not ((scheme == "https" and port == 443) or (scheme == "http" and port == 80)):
+        return f"{scheme}://{host}:{port}"
+    return f"{scheme}://{host}"
 
 
 def _str_to_bool(value, default=False):
@@ -64,6 +153,16 @@ class Config:
     WATSONX_URL = os.environ.get('WATSONX_URL')
     UPLOAD_FOLDER = os.path.join(os.path.dirname(__file__), 'uploads')
     MAX_CONTENT_LENGTH = 16 * 1024 * 1024
+
+    # Optional standalone cross-origin browser execution runner (Phase 5D-B).
+    # Defaults to empty string (disabled) — never hardcodes an unregistered domain.
+    CODE_RUNNER_ORIGIN = validate_code_runner_origin(
+        os.environ.get('CODE_RUNNER_ORIGIN'),
+        is_production=_settings['is_production'],
+        raise_on_invalid=False,
+    )
+    CODE_RUNNER_PROTOCOL_VERSION = CODE_RUNNER_PROTOCOL_VERSION
+    CODE_RUNNER_LIMITS = CODE_RUNNER_LIMITS
 
     # Verified active models on IBM Watsonx.ai us-south (2026-12-25)
     ACTIVE_MODELS = [
@@ -139,3 +238,7 @@ class Config:
             # Allow explicit opt-out only if operator consciously sets SESSION_COOKIE_SECURE=0
             if source.get('SESSION_COOKIE_SECURE') is None:
                 raise ValueError("SESSION_COOKIE_SECURE must be enabled in production.")
+
+        raw_runner = cfg.get('CODE_RUNNER_ORIGIN') if (app_config is not None and 'CODE_RUNNER_ORIGIN' in cfg) else source.get('CODE_RUNNER_ORIGIN')
+        if raw_runner:
+            validate_code_runner_origin(raw_runner, is_production=True, raise_on_invalid=True)

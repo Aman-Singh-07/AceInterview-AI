@@ -26,8 +26,13 @@
     </div>
 
     <div class="alert alert-secondary mb-4" role="note">
+        <div class="d-flex flex-wrap gap-2 mb-2" aria-label="Execution modes">
+            <span class="badge bg-dark border border-secondary text-secondary"><i class="bi bi-laptop me-1" aria-hidden="true"></i>Browser Local Execution (Practice Only)</span>
+            <span class="badge bg-primary text-light"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>AI Static Code Review (This Report)</span>
+            <span class="badge bg-dark border border-secondary text-muted"><i class="bi bi-lock me-1" aria-hidden="true"></i>Server-Verified Assessment (Unavailable)</span>
+        </div>
         <i class="bi bi-info-circle me-2" aria-hidden="true"></i>
-        <strong>AI-assisted static review:</strong> Your code is reviewed for logic, syntax, readability and complexity without being executed.
+        <strong>AI-assisted static review:</strong> Your code is reviewed for logic, syntax, readability and complexity without being executed. This report comes from the configured external AI provider without server-side compilation or hidden-test execution. Local browser runs are kept separate and never update official scores.
     </div>
 
     {% if review.is_fallback or review.score_is_fallback or review.evaluation_status == 'not_evaluable' %}

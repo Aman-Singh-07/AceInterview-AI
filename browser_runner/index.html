@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="no-referrer">
+  <title>AceInterview Browser Runner</title>
+  <link rel="stylesheet" href="./runner.css">
+</head>
+<body>
+  <main>
+    <h1>AceInterview Browser Execution Runner</h1>
+    <p>
+      Standalone, cookie-free static runner origin for browser-local code execution
+      (Protocol <code>1.0</code>). Candidate code never leaves the browser and no
+      external compiler API or server-side execution is used.
+    </p>
+    <table>
+      <thead>
+        <tr><th>Language</th><th>Entry</th><th>Runtime</th><th>Exec Timeout</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>JavaScript</td><td><code>/js.html</code></td><td>Native Web Worker (not Node.js)</td><td>3 s</td></tr>
+        <tr><td>Python</td><td><code>/py.html</code></td><td>Self-hosted Pyodide 0.29.5 (MPL-2.0)</td><td>3 s</td></tr>
+        <tr><td>C++</td><td><code>/cpp.html</code></td><td>Self-hosted Clang-WASM 0.3.0 / WASI Preview 1 (128 MiB max memory)</td><td>5 s</td></tr>
+        <tr><td>Java</td><td><code>/java.html</code></td><td>Self-hosted TeaVM-Javac 0.17.0 + AceCompat (Apache-2.0; OpenJDK javac GPLv2+CE)</td><td>5 s</td></tr>
+      </tbody>
+    </table>
+    <p>
+      This origin is intended to be embedded by the AceInterview web application via a
+      validated cross-origin <code>&lt;iframe&gt;</code> using <code>?parentOrigin=&lt;origin&gt;</code>.
+      See <a href="./THIRD_PARTY_NOTICES.md">THIRD_PARTY_NOTICES.md</a> for complete runtime licenses.
+    </p>
+  </main>
+</body>
+</html>

@@ -1,7 +1,8 @@
 import time
-from flask import Blueprint, render_template, request, jsonify, session, redirect, flash
+from flask import Blueprint, current_app, render_template, request, jsonify, session, redirect, flash
 from pydantic import ValidationError
 
+from config import CODE_RUNNER_LIMITS, CODE_RUNNER_PROTOCOL_VERSION, validate_code_runner_origin
 from agents.coding.coding_agent import generate_coding_problem
 from agents.coding.code_review import review_code
 from schemas.coding import (
@@ -154,7 +155,24 @@ def coding_setup():
         return redirect(redirect_url)
 
     target_role = session.get('target_role', 'Software Engineer')
-    return render_template('coding.html', target_role=target_role)
+    runner_origin = validate_code_runner_origin(
+        current_app.config.get('CODE_RUNNER_ORIGIN'),
+        is_production=bool(current_app.config.get('IS_PRODUCTION', False)),
+        raise_on_invalid=False,
+    )
+    request_origin = request.host_url.rstrip('/').lower()
+    if runner_origin and runner_origin.lower() == request_origin:
+        # Never treat the Flask origin as an isolated cross-origin runner.
+        runner_origin = ""
+    return render_template(
+        'coding.html',
+        target_role=target_role,
+        code_runner_origin=runner_origin,
+        code_runner_protocol_version=current_app.config.get(
+            'CODE_RUNNER_PROTOCOL_VERSION', CODE_RUNNER_PROTOCOL_VERSION
+        ),
+        code_runner_limits=current_app.config.get('CODE_RUNNER_LIMITS', CODE_RUNNER_LIMITS),
+    )
 
 
 @coding_bp.route('/api/coding/generate', methods=['POST'])

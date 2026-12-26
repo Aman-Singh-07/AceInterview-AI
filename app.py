@@ -86,11 +86,27 @@ def create_app():
 
     @app.after_request
     def set_security_headers(response):
+        from config import validate_code_runner_origin
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['X-Frame-Options'] = 'DENY'
         response.headers['X-XSS-Protection'] = '1; mode=block'
         response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
-        response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src 'self' data:"
+        runner_origin = validate_code_runner_origin(
+            app.config.get('CODE_RUNNER_ORIGIN'),
+            is_production=bool(app.config.get('IS_PRODUCTION', False)),
+            raise_on_invalid=False,
+        )
+        # Never permit same-origin framing of the runner into Flask's own origin.
+        request_origin = request.host_url.rstrip('/').lower()
+        frame_src = runner_origin if (runner_origin and runner_origin.lower() != request_origin) else "'none'"
+        response.headers['Content-Security-Policy'] = (
+            "default-src 'self'; "
+            "script-src 'self' https://cdn.jsdelivr.net; "
+            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; "
+            "img-src 'self' data:; "
+            f"frame-src {frame_src}"
+        )
         return response
 
     @app.before_request

@@ -11,7 +11,18 @@
         <div class="col-lg-6 col-md-8">
             <div class="card shadow-lg border-secondary rounded-4 p-4 p-md-5">
                 <h1 class="h2 text-center font-poppins fw-bold mb-2">Start Coding Challenge</h1>
-                <p class="text-center text-secondary small mb-4">Your code is reviewed for logic, syntax, readability and complexity without being executed.</p>
+                <p class="text-center text-secondary small mb-3">Practice locally in your browser with JavaScript, Python, C++, or Java, then optionally submit for AI static code review.</p>
+                <div class="d-flex flex-wrap justify-content-center gap-2 mb-4" aria-label="Available execution modes">
+                    <span class="badge mode-badge {{ 'mode-badge-local' if code_runner_origin else 'mode-badge-unavailable' }}">
+                        <i class="bi bi-laptop me-1" aria-hidden="true"></i>Browser Local Execution{% if not code_runner_origin %} (Not Configured){% endif %}
+                    </span>
+                    <span class="badge mode-badge mode-badge-ai">
+                        <i class="bi bi-shield-check me-1" aria-hidden="true"></i>AI Static Code Review
+                    </span>
+                    <span class="badge mode-badge mode-badge-unavailable" title="Server-side sandboxed grading is not yet implemented.">
+                        <i class="bi bi-lock me-1" aria-hidden="true"></i>Server-Verified Assessment (Unavailable)
+                    </span>
+                </div>
                 <form id="coding-form">
                     <div class="mb-3">
                         <label for="code-role" class="form-label text-secondary">Target Role</label>
@@ -32,56 +43,149 @@
         </div>
     </div>
 
-    <div id="coding-workspace" class="d-none flex-column">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+    <div
+        id="coding-workspace"
+        class="d-none flex-column"
+        data-runner-origin="{{ code_runner_origin }}"
+        data-protocol-version="{{ code_runner_protocol_version }}"
+        data-max-code-chars="{{ code_runner_limits.max_code_chars }}"
+        data-max-stdin-chars="{{ code_runner_limits.max_stdin_chars }}"
+        data-max-stdout-bytes="{{ code_runner_limits.max_stdout_bytes }}"
+        data-max-stderr-bytes="{{ code_runner_limits.max_stderr_bytes }}"
+        data-cpp-max-memory-bytes="{{ code_runner_limits.cpp_max_wasm_memory_bytes }}"
+        data-timeout-js="{{ code_runner_limits.timeouts_ms.javascript }}"
+        data-timeout-python="{{ code_runner_limits.timeouts_ms.python }}"
+        data-timeout-cpp="{{ code_runner_limits.timeouts_ms.cpp }}"
+        data-timeout-java="{{ code_runner_limits.timeouts_ms.java }}"
+    >
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-2">
             <div>
                 <h2 class="h3 font-poppins fw-bold mb-1" id="problem-title">Problem Title</h2>
-                <span class="badge bg-surface border border-secondary text-secondary">
-                    <i class="bi bi-shield-check text-ibm-blue me-1" aria-hidden="true"></i>AI-assisted static review
-                </span>
+                <div class="d-flex flex-wrap gap-2 align-items-center" aria-label="Execution modes">
+                    <span class="badge mode-badge {{ 'mode-badge-local' if code_runner_origin else 'mode-badge-unavailable' }}" id="mode-local-badge">
+                        <i class="bi bi-laptop me-1" aria-hidden="true"></i>Browser Local Execution
+                    </span>
+                    <span class="badge mode-badge mode-badge-ai">
+                        <i class="bi bi-shield-check me-1" aria-hidden="true"></i>AI Static Code Review
+                    </span>
+                    <span class="badge mode-badge mode-badge-unavailable" aria-disabled="true" title="Server-verified hidden-test grading is unavailable in this version.">
+                        <i class="bi bi-lock me-1" aria-hidden="true"></i>Server-Verified Assessment: Unavailable
+                    </span>
+                </div>
             </div>
-            <div class="d-flex flex-wrap align-items-center gap-2 gap-sm-3">
+            <div class="d-flex flex-wrap align-items-center gap-2">
                 <span class="badge bg-danger text-light px-3 py-2 fs-6" id="timer" aria-label="Remaining time">20:00</span>
                 <label for="language-select" class="visually-hidden">Programming language</label>
                 <select id="language-select" class="form-select border-secondary w-auto form-dark">
-                    <option value="java">Java</option>
-                    <option value="python" selected>Python</option>
+                    <option value="javascript" selected>JavaScript</option>
+                    <option value="python">Python</option>
                     <option value="cpp">C++</option>
-                    <option value="javascript">JavaScript</option>
+                    <option value="java">Java</option>
                 </select>
-                <button id="submit-code-btn" class="btn btn-success fw-bold px-4">Submit Solution</button>
+                <button type="button" id="run-code-btn" class="btn btn-outline-info fw-semibold px-3" {% if not code_runner_origin %}disabled aria-disabled="true"{% endif %}>
+                    <i class="bi bi-play-fill me-1" aria-hidden="true"></i>Run Code
+                </button>
+                <button type="button" id="stop-code-btn" class="btn btn-outline-danger fw-semibold px-3 d-none">
+                    <i class="bi bi-stop-fill me-1" aria-hidden="true"></i>Stop
+                </button>
+                <button type="button" id="reset-runner-btn" class="btn btn-outline-secondary btn-sm" title="Restart isolated runner iframe" {% if not code_runner_origin %}disabled aria-disabled="true"{% endif %}>
+                    <i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span class="visually-hidden">Restart runner</span>
+                </button>
+                <button type="button" id="submit-code-btn" class="btn btn-success fw-bold px-3">
+                    Submit Solution for AI Review
+                </button>
             </div>
         </div>
 
+        <div class="alert alert-info py-2 px-3 small mb-2 d-flex align-items-center gap-2 compat-banner" role="note" id="language-compat-notice">
+            <i class="bi bi-info-circle-fill flex-shrink-0" aria-hidden="true"></i>
+            <span id="language-compat-text">Runs in a browser JavaScript Worker. Node.js-specific modules such as fs, process, and require are not supported.</span>
+        </div>
+
         <div class="row g-3 flex-grow-1 coding-split-row">
-            <div class="col-md-5 coding-pane">
+            <div class="col-lg-5 coding-pane">
                 <div class="card bg-dark-slate border-secondary h-100 overflow-auto p-3 p-md-4 custom-scrollbar">
                     <div class="mb-3">
                         <span class="badge bg-surface border border-secondary text-info me-2" id="prob-diff">Medium</span>
                         <span class="badge bg-surface border border-secondary text-warning" id="prob-time">20 mins</span>
                     </div>
-                    <p class="text-light fs-5" id="prob-desc">Problem description goes here...</p>
-                    
-                    <h3 class="h5 text-secondary mt-4 mb-2">Examples</h3>
-                    <div id="prob-examples" class="bg-surface p-3 rounded font-monospace small mb-4"></div>
-                    
-                    <h3 class="h5 text-secondary mb-2">Constraints</h3>
+                    <p class="text-light fs-6" id="prob-desc">Problem description goes here...</p>
+
+                    <h3 class="h6 text-secondary mt-3 mb-2">Examples</h3>
+                    <div id="prob-examples" class="bg-surface p-3 rounded font-monospace small mb-3"></div>
+
+                    <h3 class="h6 text-secondary mb-2">Constraints</h3>
                     <ul id="prob-constraints" class="text-light small"></ul>
-                    
-                    <button class="btn btn-sm btn-outline-info mt-3 w-100" type="button" data-bs-toggle="collapse" data-bs-target="#hints" aria-expanded="false" aria-controls="hints">
+
+                    <button class="btn btn-sm btn-outline-info mt-2 w-100" type="button" data-bs-toggle="collapse" data-bs-target="#hints" aria-expanded="false" aria-controls="hints">
                         Show Hints
                     </button>
                     <div class="collapse mt-2" id="hints">
                         <div class="card card-body bg-surface text-secondary small" id="prob-hints"></div>
                     </div>
+
+                    <div class="privacy-disclosure mt-4 p-3 rounded border border-secondary bg-surface small" role="note">
+                        <div class="fw-semibold text-light mb-1">
+                            <i class="bi bi-shield-lock text-ibm-blue me-1" aria-hidden="true"></i>Privacy &amp; AI Provider Disclosure
+                        </div>
+                        <p class="text-secondary mb-1">
+                            <strong>Run Code (Browser Local Execution):</strong> Executes strictly in your browser inside a separate-origin sandboxed runner. Your code is not sent to any compiler API or AceInterview server. Local run outputs are for practice only and never update official scores.
+                        </p>
+                        <p class="text-secondary mb-0">
+                            <strong>Submit Solution for AI Review (AI-assisted static review):</strong> Your code is reviewed for logic, syntax, readability and complexity without being executed. Submitting sends your code to the AceInterview Flask server and the configured external AI provider with server-side PII redaction; it is not checked against hidden server tests.
+                        </p>
+                    </div>
                 </div>
             </div>
 
-            <div class="col-md-7 coding-pane">
-                <label for="code-editor" class="visually-hidden">Code solution editor</label>
+            <div class="col-lg-7 coding-pane d-flex flex-column gap-2">
+                <div class="d-flex justify-content-between align-items-center">
+                    <label for="code-editor" class="small text-secondary mb-0">Code Editor (max {{ code_runner_limits.max_code_chars }} chars)</label>
+                    <button type="button" id="load-starter-btn" class="btn btn-link btn-sm text-info p-0 text-decoration-none">Load starter template</button>
+                </div>
                 <textarea id="code-editor" class="form-control font-monospace p-3 border-secondary custom-scrollbar form-dark" spellcheck="false" placeholder="// Write your solution here..."></textarea>
+
+                <div class="card bg-dark-slate border-secondary p-3 runner-console-card" id="runner-panel">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <div class="d-flex align-items-center gap-2 small">
+                            <span id="runner-loading-spinner" class="spinner-border spinner-border-sm text-info d-none" role="status" aria-hidden="true"></span>
+                            <span id="runner-status-text" class="text-secondary font-monospace">
+                                {% if code_runner_origin %}Runner idle — select a language to prepare.{% else %}Browser runner not configured (CODE_RUNNER_ORIGIN unset).{% endif %}
+                            </span>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 small">
+                            <span id="runner-practice-badge" class="badge bg-surface border border-secondary text-secondary d-none">Local Practice Run</span>
+                            <span id="runner-duration" class="text-secondary font-monospace">Duration: —</span>
+                        </div>
+                    </div>
+
+                    <div id="runner-alert-banner" class="alert alert-warning py-2 px-3 small mb-2 d-none" role="alert"></div>
+
+                    <div class="row g-2">
+                        <div class="col-12">
+                            <label for="runner-stdin" class="form-label small text-secondary mb-1">Custom Standard Input (stdin)</label>
+                            <textarea id="runner-stdin" class="form-control font-monospace form-dark custom-scrollbar runner-io-box" rows="2" placeholder="Optional input lines for your program..."></textarea>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="small text-secondary">Output (stdout)</span>
+                                <span id="runner-stdout-meta" class="small text-muted font-monospace"></span>
+                            </div>
+                            <pre id="runner-stdout" class="runner-output-box font-monospace small mb-0 custom-scrollbar" tabindex="0" aria-label="Program standard output"></pre>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="small text-secondary">Errors / Compile Diagnostics (stderr)</span>
+                                <span id="runner-stderr-meta" class="small text-muted font-monospace"></span>
+                            </div>
+                            <pre id="runner-stderr" class="runner-output-box runner-stderr-box font-monospace small mb-0 custom-scrollbar" tabindex="0" aria-label="Program standard error and diagnostics"></pre>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
+
+        <div id="runner-frame-host" class="runner-frame-host" aria-hidden="true"></div>
     </div>
 </div>
 {% endblock %}
