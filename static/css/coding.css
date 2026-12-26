@@ -203,3 +203,51 @@
     border-bottom: 1px solid #1E293B;
     padding: 0.25rem 0;
 }
+
+/* Curated Problem Bank (Phase 5E) */
+.pb-card {
+    background-color: #0F172A;
+    border: 1px solid #334155;
+    border-radius: 0.75rem;
+    transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.pb-card:hover,
+.pb-card:focus-within {
+    border-color: #78A9FF;
+}
+
+.pb-diff-Easy {
+    background-color: rgba(22, 101, 52, 0.35);
+    border: 1px solid #22C55E;
+    color: #DCFCE7;
+}
+
+.pb-diff-Medium {
+    background-color: rgba(133, 77, 14, 0.35);
+    border: 1px solid #FACC15;
+    color: #FEF9C3;
+}
+
+.pb-diff-Hard {
+    background-color: rgba(153, 27, 27, 0.35);
+    border: 1px solid #F87171;
+    color: #FEE2E2;
+}
+
+.pb-pre {
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 180px;
+    overflow: auto;
+}
+
+.tc-card-curated {
+    border-color: #166534;
+    background-color: #0B1720;
+}
+
+.tc-prov-curated {
+    background-color: #166534;
+    color: #DCFCE7;
+}

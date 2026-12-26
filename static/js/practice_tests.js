@@ -120,6 +120,55 @@ export function makeUserTestCase(overrides = {}) {
   return base;
 }
 
+export function isCuratedTestCase(tc) {
+  return Boolean(tc && typeof tc === 'object' && tc.provenance === 'curated_verified');
+}
+
+export function duplicateCuratedAsCustom(tc) {
+  const check = validateTestCase(tc);
+  if (!check.ok) return null;
+  const src = check.value;
+  const baseName = `${src.name} (Custom Copy)`.slice(0, PRACTICE_LIMITS.maxNameChars);
+  return makeUserTestCase({
+    name: baseName,
+    stdin: src.stdin,
+    expectedStdout: src.expectedStdout,
+    comparisonMode: src.comparisonMode,
+    comparatorOptions: src.comparatorOptions ? { ...src.comparatorOptions } : undefined,
+    description: src.description,
+  });
+}
+
+export function mergeCuratedAndCustomTests(curatedRaw, customRaw) {
+  const curated = [];
+  const seen = new Set();
+  if (Array.isArray(curatedRaw)) {
+    for (let i = 0; i < curatedRaw.length && curated.length < PRACTICE_LIMITS.maxTestCasesPerProblem; i++) {
+      const check = validateTestCase(curatedRaw[i]);
+      if (check.ok && check.value.provenance === 'curated_verified' && !seen.has(check.value.testCaseId)) {
+        seen.add(check.value.testCaseId);
+        curated.push(check.value);
+      }
+    }
+  }
+  const custom = [];
+  if (Array.isArray(customRaw)) {
+    for (let i = 0; i < customRaw.length && (curated.length + custom.length) < PRACTICE_LIMITS.maxTestCasesPerProblem; i++) {
+      const check = validateTestCase(customRaw[i]);
+      if (check.ok && check.value.provenance === 'user_defined' && !seen.has(check.value.testCaseId)) {
+        seen.add(check.value.testCaseId);
+        custom.push(check.value);
+      }
+    }
+  }
+  return {
+    curated,
+    custom,
+    combined: [...curated, ...custom],
+    remainingSlots: Math.max(0, PRACTICE_LIMITS.maxTestCasesPerProblem - curated.length - custom.length),
+  };
+}
+
 export function validateTestCase(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return { ok: false, errorCode: 'INVALID_SCHEMA', message: 'Test case must be a plain object.' };

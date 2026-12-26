@@ -1,0 +1,169 @@
+{
+  "schema_version": "1.0",
+  "problem_id": "p07-subarrays-target-sum",
+  "problem_version": "1.0.0",
+  "title": "Count Subarrays with a Target Sum",
+  "difficulty": "Medium",
+  "topics": [
+    "Arrays",
+    "Prefix Sum",
+    "Hash Map"
+  ],
+  "role_tags": [
+    "General Software Engineering",
+    "Backend Engineering",
+    "AI/ML Engineering",
+    "Competitive Programming"
+  ],
+  "skills": [
+    "Prefix Sum",
+    "Hash Map",
+    "Negative Numbers"
+  ],
+  "statement": "A sensor analytics pipeline receives n signed integer readings (which may be positive, negative, or zero). Count how many contiguous non-empty subarrays have a sum equal to exactly K.",
+  "input_format": "Line 1 contains n and K (0 <= n <= 10000, -10^12 <= K <= 10^12). If n > 0, line 2 contains n space-separated integers (-10^9 <= a[i] <= 10^9).",
+  "output_format": "Print a single 64-bit integer: the count of contiguous non-empty subarrays summing to K.",
+  "constraints": [
+    "0 <= n <= 10000",
+    "-10^12 <= K <= 10^12",
+    "-10^9 <= a[i] <= 10^9",
+    "Values may be negative or zero, so a sliding window does not work in general.",
+    "Expected time complexity: O(n), space complexity: O(n)."
+  ],
+  "examples": [
+    {
+      "input": "5 0\n1 -1 1 -1 1",
+      "output": "6",
+      "explanation": "Subarrays summing to 0 are [0..1], [1..2], [2..3], [3..4], [0..3], [1..4]."
+    },
+    {
+      "input": "4 0\n0 0 0 0",
+      "output": "10",
+      "explanation": "All 4*5/2 = 10 non-empty subarrays sum to 0."
+    }
+  ],
+  "hints": [
+    "Store frequencies of prefix sums seen so far, seeded with freq[0] = 1.",
+    "At each step, add freq[prefix - K] to the answer before incrementing freq[prefix]."
+  ],
+  "expected_time": "25 mins",
+  "expected_time_complexity": "O(n)",
+  "expected_space_complexity": "O(n)",
+  "starter_code": {
+    "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Track prefix sum counts in a Map seeded with 0n -> 1",
+    "python": "import sys\n\nraw = sys.stdin.read()\n# Use collections.Counter or dict seeded {0: 1}",
+    "cpp": "#include <iostream>\n\nint main() {\n    // Use unordered_map<long long, long long>\n    return 0;\n}",
+    "java": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        // Use HashMap<Long, Long> seeded (0L, 1L)\n    }\n}"
+  },
+  "supported_languages": [
+    "javascript",
+    "python",
+    "cpp",
+    "java"
+  ],
+  "public_test_suite_id": "suite-p07-subarrays-target-sum",
+  "test_suite_version": "1.0.0",
+  "public_tests": [
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p07_tc01",
+      "name": "Alternating zero sum",
+      "stdin": "5 0\n1 -1 1 -1 1\n",
+      "expected_stdout": "6",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "example",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Multiple overlapping zero-sum windows."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p07_tc02",
+      "name": "Negative target",
+      "stdin": "6 -3\n2 -5 2 -3 1 -4\n",
+      "expected_stdout": "5",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "adversarial",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Subarrays summing to -3: [0..1], [0..4], [1..2], [3..3], [4..5] (5 total)."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p07_tc03",
+      "name": "Empty input",
+      "stdin": "0 5\n",
+      "expected_stdout": "0",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "empty_or_minimum",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Zero elements yields zero subarrays."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p07_tc04",
+      "name": "Single element miss",
+      "stdin": "1 0\n5\n",
+      "expected_stdout": "0",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "boundary",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Must not count empty subarray when freq[0]=1 is seeded."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p07_tc05",
+      "name": "All zeros duplicates",
+      "stdin": "4 0\n0 0 0 0\n",
+      "expected_stdout": "10",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "duplicates",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "4*(4+1)/2 = 10 subarrays."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p07_tc06",
+      "name": "64-bit prefix sums",
+      "stdin": "5 1000000000\n1000000000 1000000000 -1000000000 1000000000 -1000000000\n",
+      "expected_stdout": "6",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "negative_zero_large",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Prefix sums stay consistent under 10^9 values; exact matching subarrays: 3+2+0+1+0 = 6."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p07_tc07",
+      "name": "Stress 20 zeros",
+      "stdin": "20 0\n0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n",
+      "expected_stdout": "210",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "stress",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Closed-form triangular count 20 * 21 / 2 = 210."
+    }
+  ],
+  "provenance": {
+    "content_origin": "aceinterview_original",
+    "author": "AceInterview Engineering",
+    "created_version": "1.0.0",
+    "license_note": "Original AceInterview educational content; separate from third-party browser runtime dependency licenses.",
+    "review_note": "Prefix-sum hash-map subarray counting problem independently authored with negative-target & 20-zero closed form.",
+    "reference_outputs_independently_derived": true
+  },
+  "content_origin": "aceinterview_original",
+  "verification_status": "verified"
+}

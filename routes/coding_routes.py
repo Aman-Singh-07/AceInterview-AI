@@ -1,5 +1,7 @@
+import hashlib
+import json
 import time
-from flask import Blueprint, current_app, render_template, request, jsonify, session, redirect, flash
+from flask import Blueprint, current_app, make_response, render_template, request, jsonify, session, redirect, flash
 from pydantic import ValidationError
 
 from config import CODE_RUNNER_LIMITS, CODE_RUNNER_PROTOCOL_VERSION, validate_code_runner_origin
@@ -16,12 +18,18 @@ from schemas.coding import (
     is_valid_active_problem,
     validate_strict_axis_int,
 )
+from services.problem_bank import (
+    build_session_problem_payload,
+    get_verified_problem_public,
+    list_verified_problems,
+)
 from utils.session_manager import (
     STATUS_COMPLETED,
     STATUS_FAILED,
     STATUS_FALLBACK,
     STATUS_IN_PROGRESS,
     STATUS_PROVISIONAL,
+    get_assessment_summary,
     get_skills_summary,
     get_stage_access,
     start_coding_session,
@@ -175,6 +183,130 @@ def coding_setup():
     )
 
 
+def _etag_json_response(payload, max_age=60):
+    body = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    etag = '"' + hashlib.sha256(body.encode("utf-8")).hexdigest()[:24] + '"'
+    if request.headers.get("If-None-Match") == etag:
+        resp = make_response("", 304)
+        resp.headers["ETag"] = etag
+        resp.headers["Cache-Control"] = f"private, max-age={max_age}"
+        return resp
+    resp = make_response(body, 200)
+    resp.headers["Content-Type"] = "application/json; charset=utf-8"
+    resp.headers["ETag"] = etag
+    resp.headers["Cache-Control"] = f"private, max-age={max_age}"
+    return resp
+
+
+@coding_bp.route('/api/coding/problems', methods=['GET'])
+def api_list_coding_problems():
+    """Lists verified curated coding problems (metadata only; zero reference solutions)."""
+    allowed, redirect_url, reason = get_stage_access('coding')
+    if not allowed:
+        return _coding_locked_json(redirect_url, reason)
+
+    difficulty = request.args.get('difficulty', '').strip() or None
+    topic = request.args.get('topic', '').strip() or None
+    role = request.args.get('role', '').strip() or None
+    query = request.args.get('q', '').strip()[:120] or None
+
+    profile = get_assessment_summary()
+    try:
+        listing = list_verified_problems(
+            difficulty=difficulty,
+            topic=topic,
+            role=role,
+            query=query,
+            target_role=profile.get('target_role'),
+            technical_skills=profile.get('technical_skills'),
+            missing_skills=profile.get('missing_skills'),
+        )
+    except ValueError as exc:
+        return jsonify({"status": "error", "message": str(exc)}), 400
+    except OSError:
+        return jsonify({"status": "error", "message": "Problem catalogue is temporarily unavailable."}), 503
+
+    return _etag_json_response({"status": "success", **listing}, max_age=60)
+
+
+@coding_bp.route('/api/coding/problems/<problem_id>', methods=['GET'])
+def api_get_coding_problem(problem_id):
+    """Returns public details and curated public practice tests for one verified problem."""
+    allowed, redirect_url, reason = get_stage_access('coding')
+    if not allowed:
+        return _coding_locked_json(redirect_url, reason)
+
+    try:
+        payload = get_verified_problem_public(problem_id)
+    except ValueError:
+        return jsonify({"status": "error", "message": "Problem payload exceeds response limits."}), 500
+    except OSError:
+        return jsonify({"status": "error", "message": "Problem catalogue is temporarily unavailable."}), 503
+
+    if payload is None:
+        return jsonify({"status": "error", "message": "Verified problem not found."}), 404
+
+    return _etag_json_response({"status": "success", "data": payload}, max_age=300)
+
+
+@coding_bp.route('/api/coding/problems/<problem_id>/select', methods=['POST'])
+@limiter.limit("20 per minute")
+def api_select_coding_problem(problem_id):
+    """
+    Activates a verified curated problem in the server-side coding session,
+    clearing stale prior coding state and invalidating downstream roadmap.
+    Never exposes reference solutions and never treats browser practice as an
+    official server-verified score.
+    """
+    allowed, redirect_url, reason = get_stage_access('coding')
+    if not allowed:
+        return _coding_locked_json(redirect_url, reason)
+
+    with try_session_submission_lock(_CODING_SESSION_LOCK) as acquired:
+        if not acquired:
+            return jsonify({
+                "status": "error",
+                "message": "A coding session update is already in progress. Please wait.",
+            }), 409
+
+        try:
+            pair = build_session_problem_payload(problem_id)
+        except OSError:
+            return jsonify({"status": "error", "message": "Problem catalogue is temporarily unavailable."}), 503
+
+        if pair is None:
+            return jsonify({"status": "error", "message": "Verified problem not found."}), 404
+
+        session_prob, public_prob = pair
+        role = session.get('target_role') or 'Software Engineer'
+        metadata = CodingSessionMetadata(
+            schema_version=CODING_SCHEMA_VERSION,
+            problem_id=public_prob['problem_id'],
+            problem_version=public_prob['problem_version'],
+            content_origin=public_prob['content_origin'],
+            test_suite_version=public_prob['test_suite_version'],
+            verification_status=public_prob['verification_status'],
+            public_test_suite_id=public_prob['public_test_suite_id'],
+            role=str(role).strip()[:100] or 'Software Engineer',
+            difficulty=public_prob['difficulty'],
+            provenance='curated_verified',
+            is_fallback=False,
+            is_partial=False,
+            eligible_for_official_score=True,
+            review_mode='static_review',
+            started_at=time.time(),
+        ).model_dump()
+
+        start_coding_session(session_prob, metadata=metadata)
+        return jsonify({
+            "status": "success",
+            "data": public_prob,
+            "provenance": "curated_verified",
+            "verification_status": "verified",
+            "coding_metadata": metadata,
+        })
+
+
 @coding_bp.route('/api/coding/generate', methods=['POST'])
 @limiter.limit("5 per minute")
 def api_generate_coding():
@@ -259,6 +391,7 @@ def api_generate_coding():
             response_payload['is_fallback'] = is_fb
             response_payload['is_partial'] = is_pt and not is_fb
             response_payload['provenance'] = provenance
+            response_payload['ai_verification_label'] = 'AI-Generated — Unverified'
             response_payload['eligible_for_official_score'] = eligible
             response_payload['coding_metadata'] = metadata
             return jsonify(response_payload)

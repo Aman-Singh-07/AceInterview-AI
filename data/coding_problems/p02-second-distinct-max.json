@@ -1,0 +1,166 @@
+{
+  "schema_version": "1.0",
+  "problem_id": "p02-second-distinct-max",
+  "problem_version": "1.0.0",
+  "title": "Second Distinct Maximum",
+  "difficulty": "Easy",
+  "topics": [
+    "Arrays",
+    "Scanning"
+  ],
+  "role_tags": [
+    "General Software Engineering",
+    "Backend Engineering",
+    "Frontend Engineering"
+  ],
+  "skills": [
+    "Arrays",
+    "Duplicate Handling",
+    "Boundary Conditions"
+  ],
+  "statement": "A monitoring agent logs n response-time measurements (integers, possibly negative when representing clock-skew deltas). Determine the second-largest DISTINCT value in the list. If fewer than two distinct values exist, output NONE.",
+  "input_format": "Line 1 contains integer n (0 <= n <= 10000). If n > 0, line 2 contains n space-separated integers (-10^9 <= a[i] <= 10^9).",
+  "output_format": "Print the second-largest distinct integer, or NONE if fewer than two distinct values exist.",
+  "constraints": [
+    "0 <= n <= 10000",
+    "-10^9 <= a[i] <= 10^9",
+    "Duplicate occurrences of the maximum do not count as the second distinct maximum.",
+    "Expected time complexity: O(n), space complexity: O(1)."
+  ],
+  "examples": [
+    {
+      "input": "5\n10 10 5 5 2",
+      "output": "5",
+      "explanation": "Distinct values descending are 10, 5, 2; the second is 5."
+    },
+    {
+      "input": "3\n7 7 7",
+      "output": "NONE",
+      "explanation": "Only one distinct value exists."
+    }
+  ],
+  "hints": [
+    "Track two optional variables: largest and second_largest (do not initialize with 0 because values can be negative).",
+    "When you see a new value x > largest, shift largest down to second_largest. When second_largest < x < largest, update second_largest."
+  ],
+  "expected_time": "15 mins",
+  "expected_time_complexity": "O(n)",
+  "expected_space_complexity": "O(1)",
+  "starter_code": {
+    "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Track best and second distinct max safely",
+    "python": "import sys\n\nraw = sys.stdin.read()\n# Track has_first/has_second or None",
+    "cpp": "#include <iostream>\n\nint main() {\n    // Use bool flags instead of 0 sentinel\n    return 0;\n}",
+    "java": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        // Use boolean flags instead of 0 sentinel\n    }\n}"
+  },
+  "supported_languages": [
+    "javascript",
+    "python",
+    "cpp",
+    "java"
+  ],
+  "public_test_suite_id": "suite-p02-second-distinct-max",
+  "test_suite_version": "1.0.0",
+  "public_tests": [
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p02_tc01",
+      "name": "Duplicate maximum",
+      "stdin": "5\n10 10 5 5 2\n",
+      "expected_stdout": "5",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "example",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Repeated maximum must be skipped for second distinct value."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p02_tc02",
+      "name": "Unsorted mixed",
+      "stdin": "6\n-4 12 3 9 12 -1\n",
+      "expected_stdout": "9",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "normal",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Standard unsorted mix with duplicate peak."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p02_tc03",
+      "name": "Empty input",
+      "stdin": "0\n",
+      "expected_stdout": "NONE",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "empty_or_minimum",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "No values available."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p02_tc04",
+      "name": "Single element",
+      "stdin": "1\n99\n",
+      "expected_stdout": "NONE",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "boundary",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "One element cannot have a second distinct max."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p02_tc05",
+      "name": "All equal",
+      "stdin": "4\n7 7 7 7\n",
+      "expected_stdout": "NONE",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "duplicates",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "All entries identical."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p02_tc06",
+      "name": "All negative extremes",
+      "stdin": "4\n-1000000000 -999999999 -1000000000 -500000000\n",
+      "expected_stdout": "-999999999",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "negative_zero_large",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "All-negative extremes catch 0 sentinel initialization bugs."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p02_tc07",
+      "name": "Strict second appears last",
+      "stdin": "5\n50 50 50 50 1\n",
+      "expected_stdout": "1",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "adversarial",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Second distinct value arrives only at final index."
+    }
+  ],
+  "provenance": {
+    "content_origin": "aceinterview_original",
+    "author": "AceInterview Engineering",
+    "created_version": "1.0.0",
+    "license_note": "Original AceInterview educational content; separate from third-party browser runtime dependency licenses.",
+    "review_note": "Telemetry second-distinct-max specification independently authored with negative sentinel traps.",
+    "reference_outputs_independently_derived": true
+  },
+  "content_origin": "aceinterview_original",
+  "verification_status": "verified"
+}

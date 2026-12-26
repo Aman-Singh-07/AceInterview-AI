@@ -1,0 +1,167 @@
+{
+  "schema_version": "1.0",
+  "problem_id": "p09-next-greater-right",
+  "problem_version": "1.0.0",
+  "title": "Next Greater Value to the Right",
+  "difficulty": "Medium",
+  "topics": [
+    "Stack",
+    "Monotonic Stack",
+    "Arrays"
+  ],
+  "role_tags": [
+    "General Software Engineering",
+    "Backend Engineering",
+    "Competitive Programming"
+  ],
+  "skills": [
+    "Monotonic Stack",
+    "Duplicate Handling",
+    "Strict Comparison"
+  ],
+  "statement": "A signal analyzer records n signed integer amplitudes. For each index i, find the first value a[j] strictly to its right (j > i) such that a[j] > a[i] (strictly greater). Output NONE for any index that has no strictly greater value to its right. Using NONE keeps negative values such as -1 unambiguous.",
+  "input_format": "Line 1 contains n (0 <= n <= 10000). If n > 0, line 2 contains n space-separated integers (-10^9 <= a[i] <= 10^9).",
+  "output_format": "If n == 0, print nothing. Otherwise print one line of n space-separated tokens: each next strictly greater value, or NONE.",
+  "constraints": [
+    "0 <= n <= 10000",
+    "-10^9 <= a[i] <= 10^9",
+    "Comparison is strictly greater (equal values do NOT satisfy the condition).",
+    "Expected time complexity: O(n), space complexity: O(n)."
+  ],
+  "examples": [
+    {
+      "input": "5\n4 5 2 2 25",
+      "output": "5 25 25 25 NONE",
+      "explanation": "Equal 2s skip over each other to reach 25."
+    },
+    {
+      "input": "4\n5 5 5 8",
+      "output": "8 8 8 NONE",
+      "explanation": "Only 8 is strictly greater than 5."
+    }
+  ],
+  "hints": [
+    "Maintain a stack of unresolved indices whose values are non-increasing.",
+    "When a[i] > a[stack.top()], pop the index and assign a[i] as its answer. Use strict `>`, never `>=`."
+  ],
+  "expected_time": "25 mins",
+  "expected_time_complexity": "O(n)",
+  "expected_space_complexity": "O(n)",
+  "starter_code": {
+    "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Use an array stack of indices with strict >",
+    "python": "import sys\n\nraw = sys.stdin.read()\n# Use a Python list stack of indices",
+    "cpp": "#include <iostream>\n\nint main() {\n    // Use std::vector<int> as a stack\n    return 0;\n}",
+    "java": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        // Use int[] array as a stack\n    }\n}"
+  },
+  "supported_languages": [
+    "javascript",
+    "python",
+    "cpp",
+    "java"
+  ],
+  "public_test_suite_id": "suite-p09-next-greater-right",
+  "test_suite_version": "1.0.0",
+  "public_tests": [
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p09_tc01",
+      "name": "Basic mixed",
+      "stdin": "5\n4 5 2 2 25\n",
+      "expected_stdout": "5 25 25 25 NONE",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "example",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Handles small drop and duplicate pair."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p09_tc02",
+      "name": "Strictly decreasing",
+      "stdin": "4\n9 7 4 1\n",
+      "expected_stdout": "NONE NONE NONE NONE",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "normal",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "No element has a greater value to its right."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p09_tc03",
+      "name": "Empty input",
+      "stdin": "0\n",
+      "expected_stdout": "",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "empty_or_minimum",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Zero elements produces empty output."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p09_tc04",
+      "name": "Single element",
+      "stdin": "1\n-1\n",
+      "expected_stdout": "NONE",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "boundary",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Single -1 has NONE, unambiguous."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p09_tc05",
+      "name": "Strict greater on duplicates",
+      "stdin": "4\n5 5 5 8\n",
+      "expected_stdout": "8 8 8 NONE",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "duplicates",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Catches >= bug that resolves 5 to 5 instead of 8."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p09_tc06",
+      "name": "Negatives including -1",
+      "stdin": "5\n-5 -1 -1 0 -2\n",
+      "expected_stdout": "-1 0 0 NONE NONE",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "negative_zero_large",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Negative -1 is a valid next-greater value, not a sentinel."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p09_tc07",
+      "name": "Sawtooth with equal peaks",
+      "stdin": "6\n3 6 3 6 2 7\n",
+      "expected_stdout": "6 7 6 7 7 NONE",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "adversarial",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Equal peak 6 must wait for 7."
+    }
+  ],
+  "provenance": {
+    "content_origin": "aceinterview_original",
+    "author": "AceInterview Engineering",
+    "created_version": "1.0.0",
+    "license_note": "Original AceInterview educational content; separate from third-party browser runtime dependency licenses.",
+    "review_note": "Monotonic-stack strict-next-greater problem independently authored using NONE sentinel.",
+    "reference_outputs_independently_derived": true
+  },
+  "content_origin": "aceinterview_original",
+  "verification_status": "verified"
+}

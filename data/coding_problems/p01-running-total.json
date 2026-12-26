@@ -1,0 +1,167 @@
+{
+  "schema_version": "1.0",
+  "problem_id": "p01-running-total",
+  "problem_version": "1.0.0",
+  "title": "Running Total of an Array",
+  "difficulty": "Easy",
+  "topics": [
+    "Arrays",
+    "Prefix Sum"
+  ],
+  "role_tags": [
+    "General Software Engineering",
+    "Backend Engineering",
+    "Frontend Engineering"
+  ],
+  "skills": [
+    "Arrays",
+    "Prefix Sum",
+    "Iteration",
+    "64-bit Arithmetic"
+  ],
+  "statement": "A small budgeting app records n signed daily balance adjustments. Positive numbers represent deposits and negative numbers represent withdrawals. Starting from a balance of 0 before the first day, output the running balance immediately after each day's adjustment is applied.",
+  "input_format": "Line 1 contains an integer n (0 <= n <= 10000). If n > 0, line 2 contains n space-separated integers a[0..n-1] (-10^9 <= a[i] <= 10^9).",
+  "output_format": "If n == 0, print nothing (empty output). Otherwise print one line containing n space-separated 64-bit integers representing the cumulative totals.",
+  "constraints": [
+    "0 <= n <= 10000",
+    "-10^9 <= a[i] <= 10^9",
+    "Cumulative sums may exceed 32-bit signed integer limits; use 64-bit integers.",
+    "Expected time complexity: O(n)"
+  ],
+  "examples": [
+    {
+      "input": "4\n5 -2 7 -10",
+      "output": "5 3 10 0",
+      "explanation": "Start at 0: 5, 5-2=3, 3+7=10, 10-10=0."
+    },
+    {
+      "input": "0",
+      "output": "",
+      "explanation": "With no ledger entries, output is empty."
+    }
+  ],
+  "hints": [
+    "Maintain a single 64-bit accumulator initialized to 0 and add each adjustment as you iterate.",
+    "Use 64-bit integers (long long in C++, long in Java) to avoid overflow on large sums."
+  ],
+  "expected_time": "15 mins",
+  "expected_time_complexity": "O(n)",
+  "expected_space_complexity": "O(1) auxiliary (excluding output)",
+  "starter_code": {
+    "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Read n and n adjustments, print running totals",
+    "python": "import sys\n\nraw = sys.stdin.read()\n# Read n and n integers, print prefix sums",
+    "cpp": "#include <iostream>\n\nint main() {\n    // Use long long accumulator\n    return 0;\n}",
+    "java": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        // Use long accumulator\n    }\n}"
+  },
+  "supported_languages": [
+    "javascript",
+    "python",
+    "cpp",
+    "java"
+  ],
+  "public_test_suite_id": "suite-p01-running-total",
+  "test_suite_version": "1.0.0",
+  "public_tests": [
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p01_tc01",
+      "name": "Basic ledger",
+      "stdin": "4\n5 -2 7 -10\n",
+      "expected_stdout": "5 3 10 0",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "example",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Alternating deposits and withdrawals ending at 0."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p01_tc02",
+      "name": "Mixed signs",
+      "stdin": "6\n10 20 -5 -30 4 1\n",
+      "expected_stdout": "10 30 25 -5 -1 0",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "normal",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Crosses below zero and returns to zero."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p01_tc03",
+      "name": "Empty ledger",
+      "stdin": "0\n",
+      "expected_stdout": "",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "empty_or_minimum",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Zero entries produces empty output."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p01_tc04",
+      "name": "Single negative",
+      "stdin": "1\n-42\n",
+      "expected_stdout": "-42",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "boundary",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Single withdrawal reading."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p01_tc05",
+      "name": "All zeros",
+      "stdin": "5\n0 0 0 0 0\n",
+      "expected_stdout": "0 0 0 0 0",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "duplicates",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Identical zero adjustments."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p01_tc06",
+      "name": "64-bit overflow guard",
+      "stdin": "6\n1000000000 1000000000 1000000000 1000000000 1000000000 -1000000000\n",
+      "expected_stdout": "1000000000 2000000000 3000000000 4000000000 5000000000 4000000000",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "negative_zero_large",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "All inputs stay within [-10^9, 10^9] while running total reaches 5*10^9 (> 32-bit int max)."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p01_tc07",
+      "name": "Alternating 500-day stress",
+      "stdin": "500\n10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4 10 -4\n",
+      "expected_stdout": "10 6 16 12 22 18 28 24 34 30 40 36 46 42 52 48 58 54 64 60 70 66 76 72 82 78 88 84 94 90 100 96 106 102 112 108 118 114 124 120 130 126 136 132 142 138 148 144 154 150 160 156 166 162 172 168 178 174 184 180 190 186 196 192 202 198 208 204 214 210 220 216 226 222 232 228 238 234 244 240 250 246 256 252 262 258 268 264 274 270 280 276 286 282 292 288 298 294 304 300 310 306 316 312 322 318 328 324 334 330 340 336 346 342 352 348 358 354 364 360 370 366 376 372 382 378 388 384 394 390 400 396 406 402 412 408 418 414 424 420 430 426 436 432 442 438 448 444 454 450 460 456 466 462 472 468 478 474 484 480 490 486 496 492 502 498 508 504 514 510 520 516 526 522 532 528 538 534 544 540 550 546 556 552 562 558 568 564 574 570 580 576 586 582 592 588 598 594 604 600 610 606 616 612 622 618 628 624 634 630 640 636 646 642 652 648 658 654 664 660 670 666 676 672 682 678 688 684 694 690 700 696 706 702 712 708 718 714 724 720 730 726 736 732 742 738 748 744 754 750 760 756 766 762 772 768 778 774 784 780 790 786 796 792 802 798 808 804 814 810 820 816 826 822 832 828 838 834 844 840 850 846 856 852 862 858 868 864 874 870 880 876 886 882 892 888 898 894 904 900 910 906 916 912 922 918 928 924 934 930 940 936 946 942 952 948 958 954 964 960 970 966 976 972 982 978 988 984 994 990 1000 996 1006 1002 1012 1008 1018 1014 1024 1020 1030 1026 1036 1032 1042 1038 1048 1044 1054 1050 1060 1056 1066 1062 1072 1068 1078 1074 1084 1080 1090 1086 1096 1092 1102 1098 1108 1104 1114 1110 1120 1116 1126 1122 1132 1128 1138 1134 1144 1140 1150 1146 1156 1152 1162 1158 1168 1164 1174 1170 1180 1176 1186 1182 1192 1188 1198 1194 1204 1200 1210 1206 1216 1212 1222 1218 1228 1224 1234 1230 1240 1236 1246 1242 1252 1248 1258 1254 1264 1260 1270 1266 1276 1272 1282 1278 1288 1284 1294 1290 1300 1296 1306 1302 1312 1308 1318 1314 1324 1320 1330 1326 1336 1332 1342 1338 1348 1344 1354 1350 1360 1356 1366 1362 1372 1368 1378 1374 1384 1380 1390 1386 1396 1392 1402 1398 1408 1404 1414 1410 1420 1416 1426 1422 1432 1428 1438 1434 1444 1440 1450 1446 1456 1452 1462 1458 1468 1464 1474 1470 1480 1476 1486 1482 1492 1488 1498 1494 1504 1500",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "stress",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Closed-form alternating +10/-4 running balance over 500 entries."
+    }
+  ],
+  "provenance": {
+    "content_origin": "aceinterview_original",
+    "author": "AceInterview Engineering",
+    "created_version": "1.0.0",
+    "license_note": "Original AceInterview educational content; separate from third-party browser runtime dependency licenses.",
+    "review_note": "Prefix-sum ledger scenario independently authored; stress expected output computed via closed form.",
+    "reference_outputs_independently_derived": true
+  },
+  "content_origin": "aceinterview_original",
+  "verification_status": "verified"
+}

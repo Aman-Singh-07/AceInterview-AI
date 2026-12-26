@@ -1,0 +1,166 @@
+{
+  "schema_version": "1.0",
+  "problem_id": "p06-longest-distinct-segment",
+  "problem_version": "1.0.0",
+  "title": "Longest Distinct Character Segment",
+  "difficulty": "Medium",
+  "topics": [
+    "Strings",
+    "Sliding Window",
+    "Hash Map"
+  ],
+  "role_tags": [
+    "General Software Engineering",
+    "Backend Engineering",
+    "Frontend Engineering"
+  ],
+  "skills": [
+    "Sliding Window",
+    "Hash Map",
+    "Frequency Tracking"
+  ],
+  "statement": "A packet inspector scans a single-line printable ASCII event stream. Find the maximum length of any contiguous segment containing no duplicate characters (comparison is case-sensitive).",
+  "input_format": "One line of printable ASCII characters (0 <= |s| <= 20000). Empty input is permitted.",
+  "output_format": "Print a single integer: the maximum length of a contiguous segment with all distinct characters.",
+  "constraints": [
+    "0 <= |s| <= 20000",
+    "Characters are treated as case-sensitive ('a' != 'A').",
+    "Expected time complexity: O(n), space complexity: O(1) for fixed ASCII alphabet."
+  ],
+  "examples": [
+    {
+      "input": "tmmzuxt",
+      "output": "5",
+      "explanation": "The longest distinct segment is 'mzuxt' (length 5)."
+    },
+    {
+      "input": "abba",
+      "output": "2",
+      "explanation": "Both 'ab' and 'ba' have length 2."
+    }
+  ],
+  "hints": [
+    "Track each character's last seen index in an array of size 128 initialized to -1.",
+    "When updating left pointer, take left = max(left, last[c] + 1) so it never moves backward."
+  ],
+  "expected_time": "20 mins",
+  "expected_time_complexity": "O(n)",
+  "expected_space_complexity": "O(1) (fixed ASCII table)",
+  "starter_code": {
+    "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Maintain last-seen index and non-decreasing left pointer",
+    "python": "import sys\n\nraw = sys.stdin.read()\n# Keep left = max(left, last[c] + 1)",
+    "cpp": "#include <iostream>\n\nint main() {\n    // Use std::array/vector of size 256 initialized to -1\n    return 0;\n}",
+    "java": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        // Use int[256] filled with -1\n    }\n}"
+  },
+  "supported_languages": [
+    "javascript",
+    "python",
+    "cpp",
+    "java"
+  ],
+  "public_test_suite_id": "suite-p06-longest-distinct-segment",
+  "test_suite_version": "1.0.0",
+  "public_tests": [
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p06_tc01",
+      "name": "Middle overlap",
+      "stdin": "tmmzuxt\n",
+      "expected_stdout": "5",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "example",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Tests ignoring stale 't' outside window ('mzuxt')."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p06_tc02",
+      "name": "All distinct",
+      "stdin": "abcdefg\n",
+      "expected_stdout": "7",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "normal",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Whole string has unique characters."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p06_tc03",
+      "name": "Empty stream",
+      "stdin": "",
+      "expected_stdout": "0",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "empty_or_minimum",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Empty line returns 0."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p06_tc04",
+      "name": "Single char",
+      "stdin": "X\n",
+      "expected_stdout": "1",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "boundary",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Minimum non-empty length."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p06_tc05",
+      "name": "All identical",
+      "stdin": "zzzzzz\n",
+      "expected_stdout": "1",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "duplicates",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Repeated identical characters."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p06_tc06",
+      "name": "Left-pointer rewind trap",
+      "stdin": "abba\n",
+      "expected_stdout": "2",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "adversarial",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Catches bugs that set left = last[c] + 1 without max(left, ...)."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p06_tc07",
+      "name": "Case sensitivity and restart",
+      "stdin": "dvdfAaBb\n",
+      "expected_stdout": "7",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "normal",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Longest distinct substring is 'vdfAaBb' (length 7; 'A'!='a' and 'B'!='b')."
+    }
+  ],
+  "provenance": {
+    "content_origin": "aceinterview_original",
+    "author": "AceInterview Engineering",
+    "created_version": "1.0.0",
+    "license_note": "Original AceInterview educational content; separate from third-party browser runtime dependency licenses.",
+    "review_note": "Packet-stream sliding-window problem independently authored with explicit left-pointer rewind trap.",
+    "reference_outputs_independently_derived": true
+  },
+  "content_origin": "aceinterview_original",
+  "verification_status": "verified"
+}

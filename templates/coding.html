@@ -7,38 +7,162 @@
 {% block content %}
 <div class="container-fluid py-4 px-3 px-md-4">
 
-    <div id="coding-setup" class="row justify-content-center min-vh-75 align-items-center">
-        <div class="col-lg-6 col-md-8">
-            <div class="card shadow-lg border-secondary rounded-4 p-4 p-md-5">
-                <h1 class="h2 text-center font-poppins fw-bold mb-2">Start Coding Challenge</h1>
-                <p class="text-center text-secondary small mb-3">Practice locally in your browser with JavaScript, Python, C++, or Java, then optionally submit for AI static code review.</p>
-                <div class="d-flex flex-wrap justify-content-center gap-2 mb-4" aria-label="Available execution modes">
-                    <span class="badge mode-badge {{ 'mode-badge-local' if code_runner_origin else 'mode-badge-unavailable' }}">
-                        <i class="bi bi-laptop me-1" aria-hidden="true"></i>Browser Local Execution{% if not code_runner_origin %} (Not Configured){% endif %}
-                    </span>
-                    <span class="badge mode-badge mode-badge-ai">
-                        <i class="bi bi-shield-check me-1" aria-hidden="true"></i>AI Static Code Review
-                    </span>
-                    <span class="badge mode-badge mode-badge-unavailable" title="Server-side sandboxed grading is not yet implemented.">
-                        <i class="bi bi-lock me-1" aria-hidden="true"></i>Server-Verified Assessment (Unavailable)
-                    </span>
+    <div id="coding-setup" class="row justify-content-center">
+        <div class="col-xl-11 col-12">
+            <div class="card shadow-lg border-secondary rounded-4 p-3 p-md-4 p-lg-5">
+                <div class="text-center mb-3">
+                    <h1 class="h2 font-poppins fw-bold mb-2">Coding Practice &amp; Challenge Studio</h1>
+                    <p class="text-secondary small mb-3">Practise curated, verified original DSA problems locally in JavaScript, Python, C++, or Java — or generate a separate AI-assisted static-review challenge.</p>
+                    <div class="d-flex flex-wrap justify-content-center gap-2 mb-3" aria-label="Available execution modes">
+                        <span class="badge mode-badge {{ 'mode-badge-local' if code_runner_origin else 'mode-badge-unavailable' }}">
+                            <i class="bi bi-laptop me-1" aria-hidden="true"></i>Browser Local Execution{% if not code_runner_origin %} (Not Configured){% endif %}
+                        </span>
+                        <span class="badge mode-badge mode-badge-ai">
+                            <i class="bi bi-shield-check me-1" aria-hidden="true"></i>AI Static Code Review
+                        </span>
+                        <span class="badge mode-badge mode-badge-unavailable" title="Server-side sandboxed grading is not yet implemented.">
+                            <i class="bi bi-lock me-1" aria-hidden="true"></i>Server-Verified Assessment (Unavailable)
+                        </span>
+                    </div>
                 </div>
-                <form id="coding-form">
-                    <div class="mb-3">
-                        <label for="code-role" class="form-label text-secondary">Target Role</label>
-                        <input type="text" class="form-control border-secondary form-dark" id="code-role" value="{{ target_role }}" readonly aria-describedby="code-role-help">
-                        <div id="code-role-help" class="form-text text-secondary small">Matched to your analyzed resume target role.</div>
+
+                <ul class="nav nav-pills nav-pills-compact justify-content-center gap-2 mb-4" role="tablist" aria-label="Coding mode selector">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active px-3 py-2 small fw-semibold" id="mode-bank-tab" data-bs-toggle="pill" data-bs-target="#mode-bank-pane" type="button" role="tab" aria-controls="mode-bank-pane" aria-selected="true">
+                            <i class="bi bi-collection me-1" aria-hidden="true"></i>Curated Problem Bank <span class="badge bg-success text-light ms-1">Verified</span>
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link px-3 py-2 small fw-semibold" id="mode-ai-tab" data-bs-toggle="pill" data-bs-target="#mode-ai-pane" type="button" role="tab" aria-controls="mode-ai-pane" aria-selected="false">
+                            <i class="bi bi-stars me-1" aria-hidden="true"></i>AI-Generated Challenge <span class="badge bg-warning text-dark ms-1">Unverified</span>
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="mode-bank-pane" role="tabpanel" aria-labelledby="mode-bank-tab">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 small text-secondary" role="note">
+                            <span>
+                                <i class="bi bi-patch-check-fill text-success me-1" aria-hidden="true"></i>
+                                Problems labelled <code>curated_verified</code> certify original problem specifications and public test cases — <strong>not</strong> tamper-proof official hiring scores.
+                            </span>
+                            <span id="pb-catalogue-meta" class="font-monospace text-muted"></span>
+                        </div>
+
+                        <div id="pb-status-banner" class="alert alert-info py-2 px-3 small mb-3 d-none" role="status" aria-live="polite"></div>
+
+                        <div class="row g-2 mb-3 pb-filter-bar align-items-end">
+                            <div class="col-md-4 col-sm-6">
+                                <label for="pb-search-input" class="form-label small text-secondary mb-1">Search Title or Topic</label>
+                                <input type="search" id="pb-search-input" class="form-control form-control-sm border-secondary form-dark" placeholder="e.g., palindrome, prefix sum, BFS...">
+                            </div>
+                            <div class="col-md-2 col-sm-6">
+                                <label for="pb-filter-diff" class="form-label small text-secondary mb-1">Difficulty</label>
+                                <select id="pb-filter-diff" class="form-select form-select-sm border-secondary form-dark">
+                                    <option value="">All Levels</option>
+                                    <option value="Easy">Easy</option>
+                                    <option value="Medium">Medium</option>
+                                    <option value="Hard">Hard</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3 col-sm-6">
+                                <label for="pb-filter-topic" class="form-label small text-secondary mb-1">Algorithm Topic</label>
+                                <select id="pb-filter-topic" class="form-select form-select-sm border-secondary form-dark">
+                                    <option value="">All Topics</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2 col-sm-6">
+                                <label for="pb-filter-role" class="form-label small text-secondary mb-1">Role Focus</label>
+                                <select id="pb-filter-role" class="form-select form-select-sm border-secondary form-dark">
+                                    <option value="">All Roles</option>
+                                </select>
+                            </div>
+                            <div class="col-md-1 col-12 d-grid">
+                                <button type="button" id="pb-clear-filters-btn" class="btn btn-sm btn-outline-secondary" title="Clear filters">Reset</button>
+                            </div>
+                        </div>
+
+                        <div id="pb-preview-panel" class="card bg-surface border-info p-3 p-md-4 mb-3 d-none" aria-live="polite" aria-label="Problem preview">
+                            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                                <div>
+                                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                        <h2 class="h5 fw-bold text-light mb-0" id="pb-prev-title">Problem Preview</h2>
+                                        <span class="badge bg-success text-light">Curated — Verified</span>
+                                        <span class="badge bg-dark border border-secondary text-info" id="pb-prev-diff">Easy</span>
+                                        <span class="badge bg-dark border border-secondary text-warning" id="pb-prev-time">15 mins</span>
+                                    </div>
+                                    <div id="pb-prev-topics" class="d-flex flex-wrap gap-1 mb-1"></div>
+                                    <div id="pb-prev-complexity" class="small text-secondary font-monospace"></div>
+                                </div>
+                                <div class="d-flex gap-2">
+                                    <button type="button" id="pb-prev-start-btn" class="btn btn-sm btn-success fw-semibold px-3">Start Problem</button>
+                                    <button type="button" id="pb-prev-close-btn" class="btn btn-sm btn-outline-secondary">Close</button>
+                                </div>
+                            </div>
+                            <p class="small text-light mb-2" id="pb-prev-statement"></p>
+                            <div class="row g-2 small">
+                                <div class="col-md-6">
+                                    <div class="text-secondary fw-semibold mb-1">Input Format</div>
+                                    <div class="text-light bg-dark-slate p-2 rounded border border-secondary" id="pb-prev-input"></div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="text-secondary fw-semibold mb-1">Output Format</div>
+                                    <div class="text-light bg-dark-slate p-2 rounded border border-secondary" id="pb-prev-output"></div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="text-secondary fw-semibold mb-1">Constraints</div>
+                                    <ul class="text-light mb-0 ps-3" id="pb-prev-constraints"></ul>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="text-secondary fw-semibold mb-1">Examples</div>
+                                    <div class="bg-dark-slate p-2 rounded border border-secondary font-monospace text-light pb-pre" id="pb-prev-examples"></div>
+                                </div>
+                            </div>
+                            <div class="small text-secondary mt-2" id="pb-prev-meta"></div>
+                        </div>
+
+                        <div id="pb-loading" class="text-center text-secondary py-4 small">
+                            <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Loading verified problem catalogue...
+                        </div>
+
+                        <div id="pb-empty-state" class="card bg-surface border-secondary p-4 text-center d-none">
+                            <p class="text-light mb-2">No verified curated problems match your current filters.</p>
+                            <p class="small text-secondary mb-3">Filters never silently downgrade difficulty or fabricate substitute problems.</p>
+                            <div>
+                                <button type="button" id="pb-show-all-btn" class="btn btn-sm btn-outline-info">Show All Available Problems</button>
+                            </div>
+                        </div>
+
+                        <div id="pb-grid" class="row g-3" role="list" aria-label="Curated DSA problems"></div>
                     </div>
-                    <div class="mb-4">
-                        <label for="code-diff" class="form-label text-secondary">Difficulty</label>
-                        <select class="form-select border-secondary form-dark" id="code-diff">
-                            <option value="Easy">Easy</option>
-                            <option value="Medium" selected>Medium</option>
-                            <option value="Hard">Hard</option>
-                        </select>
+
+                    <div class="tab-pane fade" id="mode-ai-pane" role="tabpanel" aria-labelledby="mode-ai-tab">
+                        <div class="row justify-content-center">
+                            <div class="col-lg-6 col-md-8">
+                                <div class="alert alert-warning py-2 px-3 small mb-3" role="note">
+                                    <i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>
+                                    <strong>AI-Generated — Unverified:</strong> Challenges generated here are tailored dynamically and do <strong>not</strong> include curated verified test suites. You can still write custom <code>user_defined</code> tests locally.
+                                </div>
+                                <form id="coding-form">
+                                    <div class="mb-3">
+                                        <label for="code-role" class="form-label text-secondary">Target Role</label>
+                                        <input type="text" class="form-control border-secondary form-dark" id="code-role" value="{{ target_role }}" readonly aria-describedby="code-role-help">
+                                        <div id="code-role-help" class="form-text text-secondary small">Matched to your analyzed resume target role.</div>
+                                    </div>
+                                    <div class="mb-4">
+                                        <label for="code-diff" class="form-label text-secondary">Difficulty</label>
+                                        <select class="form-select border-secondary form-dark" id="code-diff">
+                                            <option value="Easy">Easy</option>
+                                            <option value="Medium" selected>Medium</option>
+                                            <option value="Hard">Hard</option>
+                                        </select>
+                                    </div>
+                                    <button type="submit" id="generate-btn" class="btn btn-ibm-blue w-100 rounded-pill py-2">Generate Personal Challenge</button>
+                                </form>
+                            </div>
+                        </div>
                     </div>
-                    <button type="submit" id="generate-btn" class="btn btn-ibm-blue w-100 rounded-pill py-2">Generate Personal Challenge</button>
-                </form>
+                </div>
             </div>
         </div>
     </div>
@@ -60,7 +184,13 @@
     >
         <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-2">
             <div>
-                <h2 class="h3 font-poppins fw-bold mb-1" id="problem-title">Problem Title</h2>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <button type="button" id="back-to-bank-btn" class="btn btn-sm btn-outline-secondary py-0 px-2">
+                        <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Problem Bank
+                    </button>
+                    <h2 class="h3 font-poppins fw-bold mb-0" id="problem-title">Problem Title</h2>
+                    <span class="badge bg-warning text-dark" id="problem-provenance-badge">AI-Generated — Unverified</span>
+                </div>
                 <div class="d-flex flex-wrap gap-2 align-items-center" aria-label="Execution modes">
                     <span class="badge mode-badge {{ 'mode-badge-local' if code_runner_origin else 'mode-badge-unavailable' }}" id="mode-local-badge">
                         <i class="bi bi-laptop me-1" aria-hidden="true"></i>Browser Local Execution
@@ -105,11 +235,20 @@
         <div class="row g-3 flex-grow-1 coding-split-row">
             <div class="col-lg-5 coding-pane">
                 <div class="card bg-dark-slate border-secondary h-100 overflow-auto p-3 p-md-4 custom-scrollbar">
-                    <div class="mb-3">
-                        <span class="badge bg-surface border border-secondary text-info me-2" id="prob-diff">Medium</span>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <span class="badge bg-surface border border-secondary text-info" id="prob-diff">Medium</span>
                         <span class="badge bg-surface border border-secondary text-warning" id="prob-time">20 mins</span>
+                        <span class="small text-secondary font-monospace" id="prob-complexity"></span>
                     </div>
+                    <div id="prob-topics" class="d-flex flex-wrap gap-1 mb-3"></div>
                     <p class="text-light fs-6" id="prob-desc">Problem description goes here...</p>
+
+                    <div id="prob-io-formats" class="d-none mb-3">
+                        <h3 class="h6 text-secondary mb-1">Input Format</h3>
+                        <p class="text-light small bg-surface p-2 rounded border border-secondary mb-2" id="prob-input-format"></p>
+                        <h3 class="h6 text-secondary mb-1">Output Format</h3>
+                        <p class="text-light small bg-surface p-2 rounded border border-secondary mb-0" id="prob-output-format"></p>
+                    </div>
 
                     <h3 class="h6 text-secondary mt-3 mb-2">Examples</h3>
                     <div id="prob-examples" class="bg-surface p-3 rounded font-monospace small mb-3"></div>
@@ -200,7 +339,7 @@
                         <div class="tab-pane fade" id="tab-tests" role="tabpanel" aria-labelledby="tab-tests-btn">
                             <div class="small text-secondary mb-2" role="note">
                                 <i class="bi bi-info-circle me-1 text-info" aria-hidden="true"></i>
-                                Custom tests are tagged <code>user_defined</code>. AI-generated problem examples are never automatically treated as verified judge tests.
+                                Curated tests are read-only <code>curated_verified</code> public cases (<strong>Curated Public Test</strong>); you can duplicate any curated case into editable <code>user_defined</code> tests (<strong>My Custom Test</strong>). AI-generated problem examples are never automatically treated as verified judge tests.
                             </div>
 
                             <div class="d-flex flex-wrap gap-2 mb-2 align-items-center">

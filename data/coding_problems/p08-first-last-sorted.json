@@ -1,0 +1,166 @@
+{
+  "schema_version": "1.0",
+  "problem_id": "p08-first-last-sorted",
+  "problem_version": "1.0.0",
+  "title": "First and Last Position in a Sorted Sequence",
+  "difficulty": "Medium",
+  "topics": [
+    "Binary Search",
+    "Arrays"
+  ],
+  "role_tags": [
+    "General Software Engineering",
+    "Backend Engineering",
+    "AI/ML Engineering",
+    "Competitive Programming"
+  ],
+  "skills": [
+    "Binary Search",
+    "Boundary Conditions",
+    "Sorted Arrays"
+  ],
+  "statement": "A sorted log index stores n non-decreasing integer timestamps. Given a target timestamp X, find the 0-based index of its FIRST occurrence and the 0-based index of its LAST occurrence. If X does not appear, print `-1 -1`.",
+  "input_format": "Line 1 contains n and X (0 <= n <= 10000, -10^9 <= X <= 10^9). If n > 0, line 2 contains n sorted non-decreasing integers.",
+  "output_format": "Print `first last` (0-based indices separated by a space), or `-1 -1` if X is absent.",
+  "constraints": [
+    "0 <= n <= 10000",
+    "The array is guaranteed to be sorted in non-decreasing order.",
+    "Expected search complexity: O(log n) after reading input."
+  ],
+  "examples": [
+    {
+      "input": "7 -5\n-10 -5 -5 -5 -1 0 3",
+      "output": "1 3",
+      "explanation": "-5 appears consecutively at indices 1, 2, and 3."
+    },
+    {
+      "input": "4 6\n1 3 5 7",
+      "output": "-1 -1",
+      "explanation": "6 does not appear in the array."
+    }
+  ],
+  "hints": [
+    "Run lower_bound(X) to locate the first index where a[i] >= X.",
+    "If that index is out of range or a[first] != X, return -1 -1; otherwise last = upper_bound(X) - 1."
+  ],
+  "expected_time": "20 mins",
+  "expected_time_complexity": "O(log n) search (O(n) input read)",
+  "expected_space_complexity": "O(1) auxiliary",
+  "starter_code": {
+    "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Implement lowerBound and upperBound using half-open [l, r)",
+    "python": "import sys\n\nraw = sys.stdin.read()\n# Use bisect_left / bisect_right or explicit binary search",
+    "cpp": "#include <iostream>\n\nint main() {\n    // Implement lower_bound / upper_bound on std::vector\n    return 0;\n}",
+    "java": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        // Implement lowerBound and upperBound\n    }\n}"
+  },
+  "supported_languages": [
+    "javascript",
+    "python",
+    "cpp",
+    "java"
+  ],
+  "public_test_suite_id": "suite-p08-first-last-sorted",
+  "test_suite_version": "1.0.0",
+  "public_tests": [
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p08_tc01",
+      "name": "Sorted duplicates",
+      "stdin": "7 -5\n-10 -5 -5 -5 -1 0 3\n",
+      "expected_stdout": "1 3",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "example",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Negative duplicate range in the middle."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p08_tc02",
+      "name": "Target absent",
+      "stdin": "4 6\n1 3 5 7\n",
+      "expected_stdout": "-1 -1",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "normal",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Target falls between existing values."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p08_tc03",
+      "name": "Empty sequence",
+      "stdin": "0 4\n",
+      "expected_stdout": "-1 -1",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "empty_or_minimum",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Empty array always yields -1 -1."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p08_tc04",
+      "name": "Single element hit",
+      "stdin": "1 42\n42\n",
+      "expected_stdout": "0 0",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "boundary",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Single match at index 0."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p08_tc05",
+      "name": "All elements equal target",
+      "stdin": "5 8\n8 8 8 8 8\n",
+      "expected_stdout": "0 4",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "duplicates",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Catches off-by-one when whole array matches."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p08_tc06",
+      "name": "Left edge match",
+      "stdin": "5 -1000000000\n-1000000000 -1000000000 0 1 2\n",
+      "expected_stdout": "0 1",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "negative_zero_large",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Matches starting at index 0 with extreme negative."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p08_tc07",
+      "name": "Right edge single match",
+      "stdin": "5 1000000000\n1 2 3 4 1000000000\n",
+      "expected_stdout": "4 4",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "adversarial",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Catches loops that exit early before checking index n-1."
+    }
+  ],
+  "provenance": {
+    "content_origin": "aceinterview_original",
+    "author": "AceInterview Engineering",
+    "created_version": "1.0.0",
+    "license_note": "Original AceInterview educational content; separate from third-party browser runtime dependency licenses.",
+    "review_note": "Sorted-timestamp binary-search bounds problem independently authored.",
+    "reference_outputs_independently_derived": true
+  },
+  "content_origin": "aceinterview_original",
+  "verification_status": "verified"
+}

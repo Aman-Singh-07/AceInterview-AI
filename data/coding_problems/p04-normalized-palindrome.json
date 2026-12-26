@@ -1,0 +1,166 @@
+{
+  "schema_version": "1.0",
+  "problem_id": "p04-normalized-palindrome",
+  "problem_version": "1.0.0",
+  "title": "Normalized Palindrome Check",
+  "difficulty": "Easy",
+  "topics": [
+    "Strings",
+    "Two Pointers"
+  ],
+  "role_tags": [
+    "General Software Engineering",
+    "Frontend Engineering",
+    "Backend Engineering"
+  ],
+  "skills": [
+    "Strings",
+    "Two Pointers",
+    "Character Processing"
+  ],
+  "statement": "A validation utility checks whether a user-entered phrase reads identically from left to right and right to left once letter casing is ignored and every character outside ASCII letters (a-z, A-Z) and digits (0-9) is skipped. An empty normalized phrase counts as symmetric.",
+  "input_format": "A single line of ASCII text (length 0 <= |s| <= 20000). The input may be completely empty or contain only spaces and punctuation.",
+  "output_format": "Print YES if the normalized text is a palindrome, otherwise print NO.",
+  "constraints": [
+    "0 <= |s| <= 20000",
+    "Consider only ASCII alphanumeric characters (0-9, A-Z, a-z).",
+    "Treat uppercase and lowercase ASCII letters as equal.",
+    "Expected time complexity: O(|s|), auxiliary space: O(1)."
+  ],
+  "examples": [
+    {
+      "input": "Was it a car or a cat I saw?",
+      "output": "YES",
+      "explanation": "Filtered lowercase form is 'wasitacaroracatisaw'."
+    },
+    {
+      "input": "0P",
+      "output": "NO",
+      "explanation": "ASCII '0' (48) and 'P' (80) differ by 32, but digits are not letters."
+    }
+  ],
+  "hints": [
+    "Advance left and right pointers past non-alphanumeric characters.",
+    "Explicitly check ('0' <= c <= '9' || 'a' <= c <= 'z' || 'A' <= c <= 'Z') rather than checking |a - b| == 32."
+  ],
+  "expected_time": "15 mins",
+  "expected_time_complexity": "O(n)",
+  "expected_space_complexity": "O(1) auxiliary",
+  "starter_code": {
+    "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Strip trailing newline only; compare alphanumeric chars with two pointers",
+    "python": "import sys\n\nraw = sys.stdin.read()\n# Read one line without skipping whitespace inside",
+    "cpp": "#include <iostream>\n\nint main() {\n    // Use std::getline(std::cin, s)\n    return 0;\n}",
+    "java": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        // Check sc.hasNextLine() before calling nextLine()\n    }\n}"
+  },
+  "supported_languages": [
+    "javascript",
+    "python",
+    "cpp",
+    "java"
+  ],
+  "public_test_suite_id": "suite-p04-normalized-palindrome",
+  "test_suite_version": "1.0.0",
+  "public_tests": [
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p04_tc01",
+      "name": "Mixed-case phrase",
+      "stdin": "Was it a car or a cat I saw?\n",
+      "expected_stdout": "YES",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "example",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Classic spaced and punctuated palindrome."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p04_tc02",
+      "name": "Clear mismatch",
+      "stdin": "AceInterview AI 2026!\n",
+      "expected_stdout": "NO",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "normal",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Non-symmetric alphanumeric text."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p04_tc03",
+      "name": "Empty input",
+      "stdin": "",
+      "expected_stdout": "YES",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "empty_or_minimum",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Empty string normalizes to empty palindrome."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p04_tc04",
+      "name": "Single character",
+      "stdin": "Z\n",
+      "expected_stdout": "YES",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "boundary",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Single letter is always symmetric."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p04_tc05",
+      "name": "Punctuation only",
+      "stdin": "  --- !!! ... ::  \n",
+      "expected_stdout": "YES",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "boundary",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "No alphanumeric characters remain after filtering."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p04_tc06",
+      "name": "ASCII delta-32 digit trap",
+      "stdin": "0P\n",
+      "expected_stdout": "NO",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "adversarial",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Catches naive abs(c1 - c2) == 32 case-folding bug because '0'+32 == 'P'."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p04_tc07",
+      "name": "Digits and letters symmetric",
+      "stdin": "9a1, B2-b1 A9!\n",
+      "expected_stdout": "YES",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "duplicates",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Mixed digits, uppercase, lowercase, and punctuation."
+    }
+  ],
+  "provenance": {
+    "content_origin": "aceinterview_original",
+    "author": "AceInterview Engineering",
+    "created_version": "1.0.0",
+    "license_note": "Original AceInterview educational content; separate from third-party browser runtime dependency licenses.",
+    "review_note": "ASCII palindrome check independently authored with 0P delta-32 trap.",
+    "reference_outputs_independently_derived": true
+  },
+  "content_origin": "aceinterview_original",
+  "verification_status": "verified"
+}

@@ -50,7 +50,7 @@ AXIS_LIMITS: Dict[str, int] = {
 
 CodingDifficulty = Literal["Easy", "Medium", "Hard"]
 CodingLanguageKey = Literal["python", "java", "cpp", "javascript"]
-CodingProvenance = Literal["ai_generated", "ai_partial", "fallback"]
+CodingProvenance = Literal["ai_generated", "ai_partial", "fallback", "curated_verified"]
 CodingEvaluationStatus = Literal["valid", "partial", "fallback", "not_evaluable"]
 CodingQualityStatus = Literal["valid", "partial", "fallback", "failed"]
 
@@ -171,6 +171,11 @@ class CodingProblem(BaseModel):
     is_fallback: bool = False
     is_partial: bool = False
     provenance: CodingProvenance = "ai_generated"
+    problem_version: Optional[str] = None
+    content_origin: Optional[str] = None
+    test_suite_version: Optional[str] = None
+    verification_status: Optional[str] = None
+    public_test_suite_id: Optional[str] = None
 
     @field_validator("title", "problem", "expected_time", mode="before")
     @classmethod
@@ -213,6 +218,11 @@ class CodingSessionMetadata(BaseModel):
     review_mode: Literal["static_review"] = "static_review"
     started_at: Optional[float] = None
     submitted_at: Optional[float] = None
+    problem_version: Optional[str] = None
+    content_origin: Optional[str] = None
+    test_suite_version: Optional[str] = None
+    verification_status: Optional[str] = None
+    public_test_suite_id: Optional[str] = None
 
 
 class CodeReviewData(BaseModel):

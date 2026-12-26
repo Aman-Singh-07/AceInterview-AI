@@ -9,11 +9,14 @@ import {
     appendPracticeHistory,
     classifyTestResult,
     computePracticeSummary,
+    duplicateCuratedAsCustom,
     formatPracticeHistoryEntry,
     formatPracticeSummaryDisplay,
     generateTestCaseId,
+    isCuratedTestCase,
     loadPracticeHistory,
     loadProblemTests,
+    mergeCuratedAndCustomTests,
     sanitizeProblemKey,
     saveProblemTests,
     validateTestCase,
@@ -73,6 +76,45 @@ document.addEventListener("DOMContentLoaded", () => {
     const tcListEl = document.getElementById("tc-list");
     const tcEmptyStateEl = document.getElementById("tc-empty-state");
     const tcHistoryListEl = document.getElementById("tc-history-list");
+
+    // Curated Problem Bank controls (Phase 5E)
+    const codingSetupEl = document.getElementById("coding-setup");
+    const backToBankBtn = document.getElementById("back-to-bank-btn");
+    const problemProvenanceBadgeEl = document.getElementById("problem-provenance-badge");
+    const probTopicsEl = document.getElementById("prob-topics");
+    const probComplexityEl = document.getElementById("prob-complexity");
+    const probIoFormatsEl = document.getElementById("prob-io-formats");
+    const probInputFormatEl = document.getElementById("prob-input-format");
+    const probOutputFormatEl = document.getElementById("prob-output-format");
+    const pbCatalogueMetaEl = document.getElementById("pb-catalogue-meta");
+    const pbStatusBannerEl = document.getElementById("pb-status-banner");
+    const pbSearchInput = document.getElementById("pb-search-input");
+    const pbFilterDiff = document.getElementById("pb-filter-diff");
+    const pbFilterTopic = document.getElementById("pb-filter-topic");
+    const pbFilterRole = document.getElementById("pb-filter-role");
+    const pbClearFiltersBtn = document.getElementById("pb-clear-filters-btn");
+    const pbShowAllBtn = document.getElementById("pb-show-all-btn");
+    const pbLoadingEl = document.getElementById("pb-loading");
+    const pbEmptyStateEl = document.getElementById("pb-empty-state");
+    const pbGridEl = document.getElementById("pb-grid");
+    const pbPreviewPanelEl = document.getElementById("pb-preview-panel");
+    const pbPrevTitleEl = document.getElementById("pb-prev-title");
+    const pbPrevDiffEl = document.getElementById("pb-prev-diff");
+    const pbPrevTimeEl = document.getElementById("pb-prev-time");
+    const pbPrevTopicsEl = document.getElementById("pb-prev-topics");
+    const pbPrevComplexityEl = document.getElementById("pb-prev-complexity");
+    const pbPrevStatementEl = document.getElementById("pb-prev-statement");
+    const pbPrevInputEl = document.getElementById("pb-prev-input");
+    const pbPrevOutputEl = document.getElementById("pb-prev-output");
+    const pbPrevConstraintsEl = document.getElementById("pb-prev-constraints");
+    const pbPrevExamplesEl = document.getElementById("pb-prev-examples");
+    const pbPrevMetaEl = document.getElementById("pb-prev-meta");
+    const pbPrevStartBtn = document.getElementById("pb-prev-start-btn");
+    const pbPrevCloseBtn = document.getElementById("pb-prev-close-btn");
+
+    const PB_CATALOGUE_CACHE_KEY = "ace_problem_bank_cache_v1";
+    const PB_DETAIL_CACHE_KEY = "ace_problem_detail_cache_v1";
+    const PB_MAX_CACHED_DETAILS = 16;
 
     const LANGUAGE_COMPATIBILITY_MESSAGES = Object.freeze({
         javascript: "Runs in a browser JavaScript Worker. Node.js-specific modules such as fs, process, and require are not supported.",
@@ -166,11 +208,18 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // Practice test state (browser-local ONLY; never transmitted to Flask)
     let currentProblemKey = null;
+    let activeCuratedProblem = null;
+    let curatedTests = [];
+    let customTests = [];
     let testCases = [];
     let testResultsById = {};
     let editingTestCaseId = null;
     let isBatchRunning = false;
     let batchAbortRequested = false;
+
+    // Problem bank state (Phase 5E)
+    let catalogueData = null;
+    let previewedProblemId = null;
 
     function generateJobId() {
         if (window.crypto && typeof window.crypto.randomUUID === "function") {
@@ -714,12 +763,20 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function persistCurrentTests() {
         if (!currentProblemKey) return;
-        const saved = saveProblemTests(safeLocalStorage(), currentProblemKey, testCases);
+        const userOnly = customTests.filter((item) => !isCuratedTestCase(item));
+        const saved = saveProblemTests(safeLocalStorage(), currentProblemKey, userOnly);
         if (!saved.ok) {
             showStorageNotice(saved.message || "Unable to save custom test cases locally.", "warning");
         } else {
             showStorageNotice("");
         }
+    }
+
+    function rebuildCombinedTestCases() {
+        const merged = mergeCuratedAndCustomTests(curatedTests, customTests);
+        curatedTests = merged.curated;
+        customTests = merged.custom;
+        testCases = merged.combined;
     }
 
     function renderPracticeHistory() {
@@ -789,9 +846,10 @@ document.addEventListener("DOMContentLoaded", () => {
         tcListEl.replaceChildren();
 
         testCases.forEach((tc) => {
+            const isCurated = isCuratedTestCase(tc);
             const res = testResultsById[tc.testCaseId] || null;
             const card = document.createElement("div");
-            card.className = "tc-card";
+            card.className = isCurated ? "tc-card tc-card-curated" : "tc-card";
             card.setAttribute("role", "listitem");
             card.dataset.testCaseId = tc.testCaseId;
 
@@ -806,8 +864,11 @@ document.addEventListener("DOMContentLoaded", () => {
             titleWrap.appendChild(nameEl);
 
             const provBadge = document.createElement("span");
-            provBadge.className = "badge bg-surface border border-secondary text-secondary";
-            provBadge.textContent = tc.provenance;
+            provBadge.className = isCurated
+                ? "badge tc-prov-curated"
+                : "badge bg-surface border border-secondary text-secondary";
+            provBadge.textContent = isCurated ? "Curated Public Test" : "My Custom Test";
+            provBadge.title = tc.provenance;
             titleWrap.appendChild(provBadge);
 
             const modeBadge = document.createElement("span");
@@ -838,45 +899,68 @@ document.addEventListener("DOMContentLoaded", () => {
             runOneBtn.addEventListener("click", () => runSingleTestCase(tc.testCaseId));
             actions.appendChild(runOneBtn);
 
-            const editBtn = document.createElement("button");
-            editBtn.type = "button";
-            editBtn.className = "btn btn-sm btn-outline-secondary py-0 px-2 tc-item-action";
-            editBtn.textContent = "Edit";
-            editBtn.disabled = Boolean(activeJobId) || isBatchRunning;
-            editBtn.addEventListener("click", () => openTestEditor(tc));
-            actions.appendChild(editBtn);
+            if (isCurated) {
+                const dupCuratedBtn = document.createElement("button");
+                dupCuratedBtn.type = "button";
+                dupCuratedBtn.className = "btn btn-sm btn-outline-secondary py-0 px-2 tc-item-action";
+                dupCuratedBtn.textContent = "Duplicate to Custom";
+                dupCuratedBtn.disabled = Boolean(activeJobId) || isBatchRunning || testCases.length >= PRACTICE_LIMITS.maxTestCasesPerProblem;
+                dupCuratedBtn.addEventListener("click", () => {
+                    if (testCases.length >= PRACTICE_LIMITS.maxTestCasesPerProblem) {
+                        showStorageNotice(`Maximum ${PRACTICE_LIMITS.maxTestCasesPerProblem} combined test cases allowed per problem.`, "warning");
+                        return;
+                    }
+                    const copy = duplicateCuratedAsCustom(tc);
+                    if (!copy) return;
+                    customTests.push(copy);
+                    rebuildCombinedTestCases();
+                    persistCurrentTests();
+                    renderTestCases();
+                });
+                actions.appendChild(dupCuratedBtn);
+            } else {
+                const editBtn = document.createElement("button");
+                editBtn.type = "button";
+                editBtn.className = "btn btn-sm btn-outline-secondary py-0 px-2 tc-item-action";
+                editBtn.textContent = "Edit";
+                editBtn.disabled = Boolean(activeJobId) || isBatchRunning;
+                editBtn.addEventListener("click", () => openTestEditor(tc));
+                actions.appendChild(editBtn);
 
-            const dupBtn = document.createElement("button");
-            dupBtn.type = "button";
-            dupBtn.className = "btn btn-sm btn-outline-secondary py-0 px-2 tc-item-action";
-            dupBtn.textContent = "Duplicate";
-            dupBtn.disabled = Boolean(activeJobId) || isBatchRunning || testCases.length >= PRACTICE_LIMITS.maxTestCasesPerProblem;
-            dupBtn.addEventListener("click", () => {
-                if (testCases.length >= PRACTICE_LIMITS.maxTestCasesPerProblem) return;
-                const copy = {
-                    ...tc,
-                    testCaseId: generateTestCaseId(),
-                    name: `${tc.name} (Copy)`.slice(0, PRACTICE_LIMITS.maxNameChars),
-                    provenance: "user_defined",
-                };
-                testCases.push(copy);
-                persistCurrentTests();
-                renderTestCases();
-            });
-            actions.appendChild(dupBtn);
+                const dupBtn = document.createElement("button");
+                dupBtn.type = "button";
+                dupBtn.className = "btn btn-sm btn-outline-secondary py-0 px-2 tc-item-action";
+                dupBtn.textContent = "Duplicate";
+                dupBtn.disabled = Boolean(activeJobId) || isBatchRunning || testCases.length >= PRACTICE_LIMITS.maxTestCasesPerProblem;
+                dupBtn.addEventListener("click", () => {
+                    if (testCases.length >= PRACTICE_LIMITS.maxTestCasesPerProblem) return;
+                    const copy = {
+                        ...tc,
+                        testCaseId: generateTestCaseId(),
+                        name: `${tc.name} (Copy)`.slice(0, PRACTICE_LIMITS.maxNameChars),
+                        provenance: "user_defined",
+                    };
+                    customTests.push(copy);
+                    rebuildCombinedTestCases();
+                    persistCurrentTests();
+                    renderTestCases();
+                });
+                actions.appendChild(dupBtn);
 
-            const delBtn = document.createElement("button");
-            delBtn.type = "button";
-            delBtn.className = "btn btn-sm btn-outline-danger py-0 px-2 tc-item-action";
-            delBtn.textContent = "Delete";
-            delBtn.disabled = Boolean(activeJobId) || isBatchRunning;
-            delBtn.addEventListener("click", () => {
-                testCases = testCases.filter((item) => item.testCaseId !== tc.testCaseId);
-                delete testResultsById[tc.testCaseId];
-                persistCurrentTests();
-                renderTestCases();
-            });
-            actions.appendChild(delBtn);
+                const delBtn = document.createElement("button");
+                delBtn.type = "button";
+                delBtn.className = "btn btn-sm btn-outline-danger py-0 px-2 tc-item-action";
+                delBtn.textContent = "Delete";
+                delBtn.disabled = Boolean(activeJobId) || isBatchRunning;
+                delBtn.addEventListener("click", () => {
+                    customTests = customTests.filter((item) => item.testCaseId !== tc.testCaseId);
+                    delete testResultsById[tc.testCaseId];
+                    rebuildCombinedTestCases();
+                    persistCurrentTests();
+                    renderTestCases();
+                });
+                actions.appendChild(delBtn);
+            }
 
             header.appendChild(titleWrap);
             header.appendChild(actions);
@@ -967,9 +1051,15 @@ document.addEventListener("DOMContentLoaded", () => {
         const loaded = loadProblemTests(safeLocalStorage(), currentProblemKey);
         if (!loaded.ok) {
             showStorageNotice(`Local storage unavailable (${loaded.message}). Custom tests work in memory for this session.`, "warning");
+            customTests = [];
+            rebuildCombinedTestCases();
+            testResultsById = {};
+            renderTestCases();
+            renderPracticeHistory();
             return;
         }
-        testCases = loaded.cases;
+        customTests = loaded.cases.filter((item) => !isCuratedTestCase(item));
+        rebuildCombinedTestCases();
         testResultsById = {};
         if (loaded.reset) {
             showStorageNotice(loaded.message, "warning");
@@ -1152,12 +1242,13 @@ document.addEventListener("DOMContentLoaded", () => {
                 return;
             }
             if (editingTestCaseId) {
-                const idx = testCases.findIndex((item) => item.testCaseId === editingTestCaseId);
-                if (idx >= 0) testCases[idx] = check.value;
+                const idx = customTests.findIndex((item) => item.testCaseId === editingTestCaseId);
+                if (idx >= 0) customTests[idx] = check.value;
                 delete testResultsById[editingTestCaseId];
             } else {
-                testCases.push(check.value);
+                customTests.push(check.value);
             }
+            rebuildCombinedTestCases();
             persistCurrentTests();
             closeTestEditor();
             renderTestCases();
@@ -1190,7 +1281,10 @@ document.addEventListener("DOMContentLoaded", () => {
     if (loadStarterBtn) {
         loadStarterBtn.addEventListener("click", () => {
             const lang = languageSelect ? languageSelect.value : "javascript";
-            if (STARTER_TEMPLATES[lang]) {
+            const curatedStarter = activeCuratedProblem?.starter_code?.[lang];
+            if (curatedStarter) {
+                codeEditor.value = curatedStarter;
+            } else if (STARTER_TEMPLATES[lang]) {
                 codeEditor.value = STARTER_TEMPLATES[lang];
             }
         });
@@ -1250,11 +1344,20 @@ document.addEventListener("DOMContentLoaded", () => {
             const data = await window.parseJsonSafe(res);
 
             if (res.ok && data.status === "success") {
-                populateWorkspace(data.data);
+                activeCuratedProblem = null;
+                curatedTests = [];
+                customTests = [];
+                testCases = [];
+                testResultsById = {};
+                codeEditor.value = "";
+                setRunnerBanner("");
+                if (tcProgressWrapEl) tcProgressWrapEl.classList.add("d-none");
+
+                populateWorkspace(data.data, data.provenance || "ai_generated");
                 currentProblemKey = sanitizeProblemKey(data.data.problem_id) || `session_${generateTestCaseId()}`;
                 restoreSavedTestsForCurrentProblem();
 
-                document.getElementById("coding-setup").classList.add("d-none");
+                codingSetupEl.classList.add("d-none");
                 workspaceEl.classList.remove("d-none");
                 workspaceEl.classList.add("d-flex");
                 workspaceVisible = true;
@@ -1344,17 +1447,68 @@ document.addEventListener("DOMContentLoaded", () => {
 
     submitBtn.addEventListener("click", () => submitSolution(false));
 
-    function populateWorkspace(prob) {
+    function populateWorkspace(prob, provenance = "ai_generated") {
         document.getElementById("problem-title").textContent = prob.title;
-        document.getElementById("prob-desc").textContent = prob.problem;
+        const bodyText = prob.statement || prob.problem || "";
+        document.getElementById("prob-desc").textContent = bodyText;
         document.getElementById("prob-diff").textContent = prob.difficulty;
         document.getElementById("prob-time").textContent = prob.expected_time;
 
-        document.getElementById("prob-examples").textContent = prob.examples.join("\n\n");
+        if (problemProvenanceBadgeEl) {
+            if (provenance === "curated_verified") {
+                problemProvenanceBadgeEl.className = "badge bg-success text-light";
+                problemProvenanceBadgeEl.textContent = `Curated — Verified v${prob.problem_version || "1.0.0"}`;
+            } else if (provenance === "fallback") {
+                problemProvenanceBadgeEl.className = "badge bg-warning text-dark";
+                problemProvenanceBadgeEl.textContent = "Provisional Fallback";
+            } else {
+                problemProvenanceBadgeEl.className = "badge bg-warning text-dark";
+                problemProvenanceBadgeEl.textContent = "AI-Generated — Unverified";
+            }
+        }
+
+        if (probTopicsEl) {
+            probTopicsEl.replaceChildren();
+            (prob.topics || []).forEach((t) => {
+                const badge = document.createElement("span");
+                badge.className = "badge bg-surface border border-secondary text-secondary";
+                badge.textContent = String(t);
+                probTopicsEl.appendChild(badge);
+            });
+        }
+
+        if (probComplexityEl) {
+            if (prob.expected_time_complexity || prob.expected_space_complexity) {
+                probComplexityEl.textContent = `Target: Time ${prob.expected_time_complexity || "—"} | Space ${prob.expected_space_complexity || "—"}`;
+            } else {
+                probComplexityEl.textContent = "";
+            }
+        }
+
+        if (probIoFormatsEl && probInputFormatEl && probOutputFormatEl) {
+            if (prob.input_format || prob.output_format) {
+                probIoFormatsEl.classList.remove("d-none");
+                probInputFormatEl.textContent = prob.input_format || "";
+                probOutputFormatEl.textContent = prob.output_format || "";
+            } else {
+                probIoFormatsEl.classList.add("d-none");
+                probInputFormatEl.textContent = "";
+                probOutputFormatEl.textContent = "";
+            }
+        }
+
+        const examples = Array.isArray(prob.examples) ? prob.examples : [];
+        const formattedExamples = examples.map((ex, idx) => {
+            if (typeof ex === "string") return ex;
+            const inp = ex.input === "" ? "<empty>" : String(ex.input ?? "");
+            const out = ex.output === "" ? "<empty>" : String(ex.output ?? "");
+            return `Example ${idx + 1}:\nInput:\n${inp}\nOutput:\n${out}\nExplanation: ${ex.explanation || ""}`;
+        });
+        document.getElementById("prob-examples").textContent = formattedExamples.join("\n\n");
 
         const constraintsList = document.getElementById("prob-constraints");
         constraintsList.replaceChildren();
-        prob.constraints.forEach((c) => {
+        (prob.constraints || []).forEach((c) => {
             const li = document.createElement("li");
             li.textContent = String(c);
             constraintsList.appendChild(li);
@@ -1362,13 +1516,398 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const hintsContainer = document.getElementById("prob-hints");
         hintsContainer.replaceChildren();
-        prob.hints.forEach((h) => {
+        (prob.hints || []).forEach((h) => {
             const p = document.createElement("p");
             p.className = "mb-1";
             p.textContent = "- " + String(h);
             hintsContainer.appendChild(p);
         });
     }
+
+    // -----------------------------------------------------------------------
+    // Curated Problem Bank Catalogue, Caching & Selection (Phase 5E)
+    // -----------------------------------------------------------------------
+
+    function setPbBanner(message, variant = "info") {
+        if (!pbStatusBannerEl) return;
+        if (!message) {
+            pbStatusBannerEl.classList.add("d-none");
+            pbStatusBannerEl.textContent = "";
+            return;
+        }
+        pbStatusBannerEl.className = `alert alert-${variant} py-2 px-3 small mb-3`;
+        pbStatusBannerEl.textContent = message;
+    }
+
+    function readJsonCache(key) {
+        const st = safeLocalStorage();
+        if (!st) return null;
+        try {
+            const raw = st.getItem(key);
+            return raw ? JSON.parse(raw) : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function writeJsonCache(key, value) {
+        const st = safeLocalStorage();
+        if (!st) return;
+        try {
+            st.setItem(key, JSON.stringify(value));
+        } catch (_) {}
+    }
+
+    function getLocalPracticeBadgeText(problemId) {
+        const loaded = loadPracticeHistory(safeLocalStorage(), problemId);
+        if (!loaded.ok || !loaded.entries.length) return null;
+        const latest = loaded.entries[loaded.entries.length - 1];
+        const fmt = formatPracticeHistoryEntry(latest);
+        if (!fmt) return null;
+        const s = fmt.summary;
+        if (s.isComplete && s.passed === s.total) {
+            return { text: `Local practice: ${s.passed}/${s.total} passed`, cls: "bg-success text-light" };
+        }
+        if (s.completed > 0) {
+            return { text: `Local practice: ${s.passed}/${s.completed} (${s.isComplete ? "complete" : "partial"})`, cls: "bg-warning text-dark" };
+        }
+        return { text: "Local practice attempted", cls: "bg-secondary text-light" };
+    }
+
+    function populateFilterOptions(data) {
+        if (pbFilterTopic && pbFilterTopic.options.length <= 1) {
+            (data.available_topics || []).forEach((t) => {
+                const opt = document.createElement("option");
+                opt.value = t;
+                opt.textContent = t;
+                pbFilterTopic.appendChild(opt);
+            });
+        }
+        if (pbFilterRole && pbFilterRole.options.length <= 1) {
+            (data.available_roles || []).forEach((r) => {
+                const opt = document.createElement("option");
+                opt.value = r;
+                opt.textContent = r;
+                pbFilterRole.appendChild(opt);
+            });
+        }
+    }
+
+    function renderProblemCards() {
+        if (!pbGridEl) return;
+        pbGridEl.replaceChildren();
+        const all = catalogueData && Array.isArray(catalogueData.problems) ? catalogueData.problems : [];
+        const q = (pbSearchInput?.value || "").trim().toLowerCase();
+        const diff = pbFilterDiff?.value || "";
+        const topic = (pbFilterTopic?.value || "").toLowerCase();
+        const role = pbFilterRole?.value || "";
+
+        const filtered = all.filter((p) => {
+            if (diff && p.difficulty !== diff) return false;
+            if (role && !(p.role_tags || []).includes(role)) return false;
+            if (topic && !(p.topics || []).some((t) => String(t).toLowerCase() === topic)) return false;
+            if (q) {
+                const hay = [p.title, p.problem_id, ...(p.topics || []), ...(p.skills || [])].join(" ").toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+
+        if (pbCatalogueMetaEl && catalogueData) {
+            pbCatalogueMetaEl.textContent = `Catalogue v${catalogueData.catalogue_version || "1"} · ${filtered.length}/${all.length} verified`;
+        }
+        if (pbEmptyStateEl) {
+            pbEmptyStateEl.classList.toggle("d-none", filtered.length > 0);
+        }
+
+        filtered.forEach((p) => {
+            const col = document.createElement("div");
+            col.className = "col-xl-4 col-md-6";
+            col.setAttribute("role", "listitem");
+
+            const card = document.createElement("div");
+            card.className = "pb-card h-100 p-3 d-flex flex-column";
+            card.dataset.problemId = p.problem_id;
+
+            const top = document.createElement("div");
+            top.className = "d-flex justify-content-between align-items-start gap-2 mb-2";
+            const title = document.createElement("h3");
+            title.className = "h6 fw-bold text-light mb-0";
+            title.textContent = p.title;
+            const dBadge = document.createElement("span");
+            dBadge.className = `badge pb-diff-${p.difficulty}`;
+            dBadge.textContent = p.difficulty;
+            top.appendChild(title);
+            top.appendChild(dBadge);
+            card.appendChild(top);
+
+            const badges = document.createElement("div");
+            badges.className = "d-flex flex-wrap gap-1 mb-2";
+            const verBadge = document.createElement("span");
+            verBadge.className = "badge bg-surface border border-success text-success";
+            verBadge.textContent = "curated_verified";
+            badges.appendChild(verBadge);
+
+            (p.topics || []).forEach((t) => {
+                const tb = document.createElement("span");
+                tb.className = "badge bg-surface border border-secondary text-secondary";
+                tb.textContent = t;
+                badges.appendChild(tb);
+            });
+
+            const practiceInfo = getLocalPracticeBadgeText(p.problem_id);
+            if (practiceInfo) {
+                const pb = document.createElement("span");
+                pb.className = `badge ${practiceInfo.cls}`;
+                pb.textContent = practiceInfo.text;
+                badges.appendChild(pb);
+            }
+            card.appendChild(badges);
+
+            if (p.recommendation_reason) {
+                const recEl = document.createElement("div");
+                recEl.className = "small text-info mb-2";
+                recEl.textContent = p.recommendation_reason;
+                card.appendChild(recEl);
+            }
+
+            const meta = document.createElement("div");
+            meta.className = "small text-muted font-monospace mt-auto mb-2";
+            meta.textContent = `${p.public_test_count} curated tests · ${p.expected_time_complexity} · ${p.expected_time}`;
+            card.appendChild(meta);
+
+            const btns = document.createElement("div");
+            btns.className = "d-flex gap-2";
+            const prevBtn = document.createElement("button");
+            prevBtn.type = "button";
+            prevBtn.className = "btn btn-sm btn-outline-secondary flex-grow-1 pb-preview-btn";
+            prevBtn.textContent = "Preview";
+            prevBtn.addEventListener("click", () => previewCuratedProblem(p.problem_id, p.problem_version));
+
+            const startBtn = document.createElement("button");
+            startBtn.type = "button";
+            startBtn.className = "btn btn-sm btn-info fw-semibold flex-grow-1 pb-start-btn";
+            startBtn.textContent = "Start Problem";
+            startBtn.addEventListener("click", () => selectCuratedProblem(p.problem_id));
+
+            btns.appendChild(prevBtn);
+            btns.appendChild(startBtn);
+            card.appendChild(btns);
+
+            col.appendChild(card);
+            pbGridEl.appendChild(col);
+        });
+    }
+
+    function getCachedProblemDetail(problemId, problemVersion) {
+        const cache = readJsonCache(PB_DETAIL_CACHE_KEY);
+        if (!cache || typeof cache !== "object") return null;
+        const key = `${problemId}@${problemVersion || ""}`;
+        if (cache[key]) return cache[key];
+        const fallbackKey = Object.keys(cache).find((k) => k.startsWith(`${problemId}@`));
+        return fallbackKey ? cache[fallbackKey] : null;
+    }
+
+    function setCachedProblemDetail(prob) {
+        if (!prob || !prob.problem_id || !prob.problem_version) return;
+        const cache = readJsonCache(PB_DETAIL_CACHE_KEY) || {};
+        cache[`${prob.problem_id}@${prob.problem_version}`] = prob;
+        const keys = Object.keys(cache);
+        while (keys.length > PB_MAX_CACHED_DETAILS) {
+            delete cache[keys.shift()];
+        }
+        writeJsonCache(PB_DETAIL_CACHE_KEY, cache);
+    }
+
+    function showPreviewPanel(prob) {
+        if (!pbPreviewPanelEl || !prob) return;
+        previewedProblemId = prob.problem_id;
+        pbPrevTitleEl.textContent = prob.title;
+        pbPrevDiffEl.textContent = prob.difficulty;
+        pbPrevTimeEl.textContent = prob.expected_time;
+        pbPrevStatementEl.textContent = prob.statement;
+        pbPrevInputEl.textContent = prob.input_format;
+        pbPrevOutputEl.textContent = prob.output_format;
+        pbPrevComplexityEl.textContent = `Time: ${prob.expected_time_complexity} · Space: ${prob.expected_space_complexity} · Languages: ${(prob.supported_languages || []).join(", ")}`;
+        pbPrevTopicsEl.replaceChildren();
+        (prob.topics || []).forEach((t) => {
+            const b = document.createElement("span");
+            b.className = "badge bg-dark border border-secondary text-secondary";
+            b.textContent = t;
+            pbPrevTopicsEl.appendChild(b);
+        });
+        pbPrevConstraintsEl.replaceChildren();
+        (prob.constraints || []).forEach((c) => {
+            const li = document.createElement("li");
+            li.textContent = c;
+            pbPrevConstraintsEl.appendChild(li);
+        });
+        pbPrevExamplesEl.textContent = (prob.examples || []).map((ex, i) => {
+            const inp = ex.input === "" ? "<empty>" : ex.input;
+            const out = ex.output === "" ? "<empty>" : ex.output;
+            return `Example ${i + 1}\nIn:\n${inp}\nOut:\n${out}\n${ex.explanation || ""}`;
+        }).join("\n\n");
+        pbPrevMetaEl.textContent = `ID: ${prob.problem_id} · Problem v${prob.problem_version} · Test Suite v${prob.test_suite_version} (${(prob.curated_public_tests || []).length} curated_verified public tests) · Origin: ${prob.content_origin}`;
+        pbPreviewPanelEl.classList.remove("d-none");
+        pbPreviewPanelEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    async function previewCuratedProblem(problemId, problemVersion) {
+        const cached = getCachedProblemDetail(problemId, problemVersion);
+        if (cached && (!problemVersion || cached.problem_version === problemVersion)) {
+            showPreviewPanel(cached);
+            return;
+        }
+        try {
+            const res = await fetch(`/api/coding/problems/${encodeURIComponent(problemId)}`);
+            const data = await window.parseJsonSafe(res);
+            if (res.ok && data.status === "success" && data.data) {
+                setCachedProblemDetail(data.data);
+                showPreviewPanel(data.data);
+            } else {
+                setPbBanner(data.message || "Unable to load problem details.", "warning");
+            }
+        } catch (_) {
+            if (cached) {
+                setPbBanner("Offline mode: showing cached problem details.", "warning");
+                showPreviewPanel(cached);
+            } else {
+                setPbBanner("Network error loading problem details (not cached offline).", "danger");
+            }
+        }
+    }
+
+    async function selectCuratedProblem(problemId) {
+        if (activeJobId || isBatchRunning) {
+            stopActiveRun();
+        }
+        try {
+            const res = await fetch(`/api/coding/problems/${encodeURIComponent(problemId)}/select`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": document.querySelector('meta[name="csrf-token"]').getAttribute("content"),
+                },
+                body: JSON.stringify({}),
+            });
+            const data = await window.parseJsonSafe(res);
+            if (res.status === 403 && data.redirect) {
+                window.location.href = data.redirect;
+                return;
+            }
+            if (!res.ok || data.status !== "success" || !data.data) {
+                window.showToast("Error: " + (data.message || "Unable to open problem."));
+                return;
+            }
+            const prob = data.data;
+            setCachedProblemDetail(prob);
+            activeCuratedProblem = prob;
+            curatedTests = Array.isArray(prob.curated_public_tests) ? prob.curated_public_tests : [];
+            customTests = [];
+            testResultsById = {};
+            setRunnerBanner("");
+            if (stdoutEl) stdoutEl.textContent = "";
+            if (stderrEl) stderrEl.textContent = "";
+            if (stdoutMetaEl) stdoutMetaEl.textContent = "";
+            if (stderrMetaEl) stderrMetaEl.textContent = "";
+            if (stdinEl) stdinEl.value = "";
+            if (tcProgressWrapEl) tcProgressWrapEl.classList.add("d-none");
+
+            const lang = languageSelect ? languageSelect.value : "javascript";
+            codeEditor.value = prob.starter_code?.[lang] || STARTER_TEMPLATES[lang] || "";
+
+            populateWorkspace(prob, "curated_verified");
+            currentProblemKey = sanitizeProblemKey(prob.problem_id);
+            restoreSavedTestsForCurrentProblem();
+
+            codingSetupEl.classList.add("d-none");
+            workspaceEl.classList.remove("d-none");
+            workspaceEl.classList.add("d-flex");
+            workspaceVisible = true;
+            updateCompatNotice();
+            if (pbPreviewPanelEl) pbPreviewPanelEl.classList.add("d-none");
+
+            if (RUNNER_ORIGIN) {
+                mountRunnerForLanguage(lang, true);
+            }
+
+            let parsedMins = parseInt(prob.expected_time, 10);
+            if (isNaN(parsedMins) || parsedMins <= 0) parsedMins = 20;
+            startTimer(parsedMins * 60);
+        } catch (_) {
+            window.showToast("Network error selecting curated problem. Please try again.");
+        }
+    }
+
+    async function loadProblemBankCatalogue() {
+        if (!pbGridEl) return;
+        const cached = readJsonCache(PB_CATALOGUE_CACHE_KEY);
+        if (cached && Array.isArray(cached.problems)) {
+            catalogueData = cached;
+            populateFilterOptions(cached);
+            renderProblemCards();
+            if (pbLoadingEl) pbLoadingEl.classList.add("d-none");
+        }
+        try {
+            const res = await fetch("/api/coding/problems");
+            const data = await window.parseJsonSafe(res);
+            if (res.ok && data.status === "success" && Array.isArray(data.problems)) {
+                catalogueData = data;
+                writeJsonCache(PB_CATALOGUE_CACHE_KEY, data);
+                populateFilterOptions(data);
+                renderProblemCards();
+                setPbBanner("");
+            } else if (!cached) {
+                setPbBanner(data.message || "Unable to load verified problem catalogue.", "warning");
+            }
+        } catch (_) {
+            if (cached) {
+                setPbBanner("Offline mode: showing cached verified problem catalogue metadata.", "warning");
+            } else {
+                setPbBanner("Unable to reach the problem catalogue. Check your connection and retry.", "danger");
+            }
+        } finally {
+            if (pbLoadingEl) pbLoadingEl.classList.add("d-none");
+        }
+    }
+
+    function clearCatalogueFilters() {
+        if (pbSearchInput) pbSearchInput.value = "";
+        if (pbFilterDiff) pbFilterDiff.value = "";
+        if (pbFilterTopic) pbFilterTopic.value = "";
+        if (pbFilterRole) pbFilterRole.value = "";
+        renderProblemCards();
+    }
+
+    if (pbSearchInput) pbSearchInput.addEventListener("input", renderProblemCards);
+    if (pbFilterDiff) pbFilterDiff.addEventListener("change", renderProblemCards);
+    if (pbFilterTopic) pbFilterTopic.addEventListener("change", renderProblemCards);
+    if (pbFilterRole) pbFilterRole.addEventListener("change", renderProblemCards);
+    if (pbClearFiltersBtn) pbClearFiltersBtn.addEventListener("click", clearCatalogueFilters);
+    if (pbShowAllBtn) pbShowAllBtn.addEventListener("click", clearCatalogueFilters);
+    if (pbPrevCloseBtn) pbPrevCloseBtn.addEventListener("click", () => pbPreviewPanelEl?.classList.add("d-none"));
+    if (pbPrevStartBtn) {
+        pbPrevStartBtn.addEventListener("click", () => {
+            if (previewedProblemId) selectCuratedProblem(previewedProblemId);
+        });
+    }
+    if (backToBankBtn) {
+        backToBankBtn.addEventListener("click", () => {
+            if (timerIntervalId !== null) {
+                clearInterval(timerIntervalId);
+                timerIntervalId = null;
+            }
+            if (activeJobId || isBatchRunning) stopActiveRun();
+            testResultsById = {};
+            workspaceVisible = false;
+            workspaceEl.classList.add("d-none");
+            workspaceEl.classList.remove("d-flex");
+            codingSetupEl.classList.remove("d-none");
+            renderProblemCards();
+        });
+    }
+
+    loadProblemBankCatalogue();
 
     function startTimer(duration) {
         if (timerIntervalId !== null) {

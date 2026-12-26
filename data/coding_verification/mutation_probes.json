@@ -1,0 +1,75 @@
+{
+  "schema_version": "1.0",
+  "probes": [
+    {
+      "probe_id": "mut_p02_dup_max",
+      "problem_id": "p02-second-distinct-max",
+      "bug_class": "treats_duplicate_max_as_second",
+      "language": "javascript",
+      "code": "const parts = readAll().trim().split(/\\s+/).filter(Boolean);\nif (!parts.length || Number(parts[0]) < 2) console.log('NONE');\nelse {\n  const n = Number(parts[0]);\n  const a = parts.slice(1, 1 + n).map(Number).sort((x, y) => y - x);\n  console.log(a[1]);\n}\n"
+    },
+    {
+      "probe_id": "mut_p02_zero_sentinel",
+      "problem_id": "p02-second-distinct-max",
+      "bug_class": "zero_sentinel_for_negatives",
+      "language": "javascript",
+      "code": "const parts = readAll().trim().split(/\\s+/).filter(Boolean);\nconst n = parts.length ? Number(parts[0]) : 0;\nlet m1 = 0, m2 = 0;\nfor (let i = 1; i <= n; i++) {\n  const x = Number(parts[i]);\n  if (x > m1) { m2 = m1; m1 = x; } else if (x < m1 && x > m2) m2 = x;\n}\nconsole.log(m2 === 0 ? 'NONE' : m2);\n"
+    },
+    {
+      "probe_id": "mut_p04_delta32_bug",
+      "problem_id": "p04-normalized-palindrome",
+      "bug_class": "ascii_delta_32_digit_trap",
+      "language": "javascript",
+      "code": "const s = readAll().replace(/\\r?\\n$/, '').replace(/[^a-zA-Z0-9]/g, '');\nlet ok = true;\nfor (let l = 0, r = s.length - 1; l < r; l++, r--) {\n  const a = s.charCodeAt(l), b = s.charCodeAt(r);\n  if (a !== b && Math.abs(a - b) !== 32) { ok = false; break; }\n}\nconsole.log(ok ? 'YES' : 'NO');\n"
+    },
+    {
+      "probe_id": "mut_p06_left_rewind",
+      "problem_id": "p06-longest-distinct-segment",
+      "bug_class": "sliding_window_left_rewinds",
+      "language": "javascript",
+      "code": "const s = readAll().replace(/\\r?\\n$/, '');\nconst last = new Map();\nlet left = 0, best = 0;\nfor (let r = 0; r < s.length; r++) {\n  if (last.has(s[r])) left = last.get(s[r]) + 1;\n  last.set(s[r], r);\n  if (r - left + 1 > best) best = r - left + 1;\n}\nconsole.log(best);\n"
+    },
+    {
+      "probe_id": "mut_p07_sliding_window_negatives",
+      "problem_id": "p07-subarrays-target-sum",
+      "bug_class": "ignores_negative_prefix_sums",
+      "language": "javascript",
+      "code": "const p = readAll().trim().split(/\\s+/).filter(Boolean);\nconst n = p.length ? Number(p[0]) : 0, k = p.length > 1 ? Number(p[1]) : 0;\nconst a = p.slice(2, 2 + n).map(Number);\nlet l = 0, sum = 0, ans = 0;\nfor (let r = 0; r < n; r++) {\n  sum += a[r];\n  while (l <= r && sum > k) sum -= a[l++];\n  if (l <= r && sum === k) ans++;\n}\nconsole.log(ans);\n"
+    },
+    {
+      "probe_id": "mut_p08_wrong_upper_bound",
+      "problem_id": "p08-first-last-sorted",
+      "bug_class": "wrong_binary_search_boundary",
+      "language": "javascript",
+      "code": "const p = readAll().trim().split(/\\s+/).filter(Boolean);\nconst n = Number(p[0]), x = Number(p[1]);\nconst a = p.slice(2, 2 + n).map(Number);\nlet l = 0, r = n - 1;\nwhile (l < r) { const m = (l + r) >> 1; if (a[m] < x) l = m + 1; else r = m; }\nif (n === 0 || a[l] !== x) console.log('-1 -1');\nelse { const first = l; l = first; r = n - 1; while (l < r) { const m = (l + r) >> 1; if (a[m] <= x) l = m + 1; else r = m; } console.log(first + ' ' + (l - 1)); }\n"
+    },
+    {
+      "probe_id": "mut_p09_gte_instead_of_gt",
+      "problem_id": "p09-next-greater-right",
+      "bug_class": "uses_gte_in_strict_next_greater",
+      "language": "javascript",
+      "code": "const p = readAll().trim().split(/\\s+/).filter(Boolean);\nconst n = p.length ? Number(p[0]) : 0;\nif (n > 0) {\n  const a = p.slice(1, 1 + n).map(Number), ans = new Array(n).fill('NONE'), st = [];\n  for (let i = 0; i < n; i++) { while (st.length && a[i] >= a[st[st.length - 1]]) ans[st.pop()] = String(a[i]); st.push(i); }\n  console.log(ans.join(' '));\n}\n"
+    },
+    {
+      "probe_id": "mut_p10_set_no_multiplicity",
+      "problem_id": "p10-min-covering-window",
+      "bug_class": "ignores_duplicate_char_multiplicity",
+      "language": "javascript",
+      "code": "const lines = readAll().replace(/\\r\\n/g, '\\n').split('\\n');\nconst s = lines[0] || '', t = [...new Set((lines[1] || '').split(''))].join('');\nconst need = new Int32Array(128);\nfor (const ch of t) need[ch.charCodeAt(0) & 127] = 1;\nlet missing = t.length, l = 0, bl = s.length + 1, bs = 0;\nfor (let r = 0; r < s.length; r++) {\n  const c = s.charCodeAt(r) & 127; if (need[c] > 0) missing--; need[c]--;\n  while (missing === 0) { if (r - l + 1 < bl) { bl = r - l + 1; bs = l; } const lc = s.charCodeAt(l++) & 127; need[lc]++; if (need[lc] > 0) missing++; }\n}\nconsole.log(bl > s.length ? 'NONE' : s.slice(bs, bs + bl));\n"
+    },
+    {
+      "probe_id": "mut_p11_skip_blocked_end",
+      "problem_id": "p11-shortest-binary-grid",
+      "bug_class": "marks_blocked_end_cell_reachable",
+      "language": "javascript",
+      "code": "const p = readAll().trim().split(/\\s+/).filter(Boolean);\nconst R = Number(p[0]), C = Number(p[1]);\nconst g = p.slice(2, 2 + R * C).map(Number);\nconst dist = new Int32Array(R * C).fill(-1), q = [0]; dist[0] = 0;\nfor (let h = 0; h < q.length; h++) {\n  const u = q[h], r = (u / C) | 0, c = u % C;\n  for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {\n    const nr = r + dr, nc = c + dc; if (nr < 0 || nr >= R || nc < 0 || nc >= C) continue;\n    const ni = nr * C + nc; if (dist[ni] !== -1) continue;\n    if (ni === R * C - 1 || g[ni] === 0) { dist[ni] = dist[u] + 1; q.push(ni); }\n  }\n}\nconsole.log(dist[R * C - 1]);\n"
+    },
+    {
+      "probe_id": "mut_p12_upper_bound_non_strict",
+      "problem_id": "p12-longest-increasing-subseq",
+      "bug_class": "includes_duplicates_via_upper_bound",
+      "language": "javascript",
+      "code": "const p = readAll().trim().split(/\\s+/).filter(Boolean);\nconst n = p.length ? Number(p[0]) : 0, tails = [];\nfor (let i = 0; i < n; i++) {\n  const x = Number(p[1 + i]); let l = 0, r = tails.length;\n  while (l < r) { const m = (l + r) >> 1; if (tails[m] <= x) l = m + 1; else r = m; }\n  if (l === tails.length) tails.push(x); else tails[l] = x;\n}\nconsole.log(tails.length);\n"
+    }
+  ]
+}

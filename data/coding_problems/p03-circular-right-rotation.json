@@ -1,0 +1,166 @@
+{
+  "schema_version": "1.0",
+  "problem_id": "p03-circular-right-rotation",
+  "problem_version": "1.0.0",
+  "title": "Circular Right Rotation",
+  "difficulty": "Easy",
+  "topics": [
+    "Arrays",
+    "Modular Arithmetic"
+  ],
+  "role_tags": [
+    "General Software Engineering",
+    "Frontend Engineering",
+    "Backend Engineering"
+  ],
+  "skills": [
+    "Arrays",
+    "Modular Arithmetic",
+    "Index Mapping"
+  ],
+  "statement": "A media player stores n queued track IDs in a circular buffer. Rotate the sequence right by k steps so that the last k elements wrap around to the front in their original relative order. Handle very large k efficiently.",
+  "input_format": "Line 1 contains two integers n and k (0 <= n <= 10000, 0 <= k <= 10^12). If n > 0, line 2 contains n space-separated integers (-10^9 <= a[i] <= 10^9).",
+  "output_format": "If n == 0, print nothing. Otherwise print one line with the n rotated integers separated by spaces.",
+  "constraints": [
+    "0 <= n <= 10000",
+    "0 <= k <= 10^12 (exceeds 32-bit signed integer range)",
+    "-10^9 <= a[i] <= 10^9",
+    "Expected time complexity: O(n)."
+  ],
+  "examples": [
+    {
+      "input": "5 2\n10 20 30 40 50",
+      "output": "40 50 10 20 30",
+      "explanation": "Shifting right by 2 moves 40 and 50 to the front."
+    },
+    {
+      "input": "3 6\n1 2 3",
+      "output": "1 2 3",
+      "explanation": "6 mod 3 = 0, so the sequence stays unchanged."
+    }
+  ],
+  "hints": [
+    "Reduce k using r = k % n when n > 0, using a 64-bit integer for k.",
+    "Element at source index (i - r + n) % n moves to destination index i."
+  ],
+  "expected_time": "15 mins",
+  "expected_time_complexity": "O(n)",
+  "expected_space_complexity": "O(n) or O(1) via triple reversal",
+  "starter_code": {
+    "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Parse n and large k, compute r = k % n",
+    "python": "import sys\n\nraw = sys.stdin.read()\n# Use k % n with Python arbitrary-precision int",
+    "cpp": "#include <iostream>\n\nint main() {\n    // Read k as long long\n    return 0;\n}",
+    "java": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        // Read k as long\n    }\n}"
+  },
+  "supported_languages": [
+    "javascript",
+    "python",
+    "cpp",
+    "java"
+  ],
+  "public_test_suite_id": "suite-p03-circular-right-rotation",
+  "test_suite_version": "1.0.0",
+  "public_tests": [
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p03_tc01",
+      "name": "Basic right shift",
+      "stdin": "5 2\n10 20 30 40 50\n",
+      "expected_stdout": "40 50 10 20 30",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "example",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Standard wrap-around shift of 2."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p03_tc02",
+      "name": "Zero shift",
+      "stdin": "4 0\n9 8 7 6\n",
+      "expected_stdout": "9 8 7 6",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "normal",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Identity rotation with k=0."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p03_tc03",
+      "name": "Empty queue",
+      "stdin": "0 5\n",
+      "expected_stdout": "",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "empty_or_minimum",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Must avoid divide/mod by zero when n=0."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p03_tc04",
+      "name": "Single element huge k",
+      "stdin": "1 1000000000000\n42\n",
+      "expected_stdout": "42",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "boundary",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Single track ID with k=10^12."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p03_tc05",
+      "name": "Exact multiple of n",
+      "stdin": "4 12\n-1 5 -1 9\n",
+      "expected_stdout": "-1 5 -1 9",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "duplicates",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Full cycles leave order unchanged with duplicates."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p03_tc06",
+      "name": "Large 64-bit k",
+      "stdin": "5 1000000000003\n11 22 33 44 55\n",
+      "expected_stdout": "33 44 55 11 22",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "negative_zero_large",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "k exceeds 32-bit int; 1000000000003 mod 5 = 3."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p03_tc07",
+      "name": "Rotate right by n-1",
+      "stdin": "5 4\n1 2 3 4 5\n",
+      "expected_stdout": "2 3 4 5 1",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "adversarial",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Catches left-vs-right rotation confusion (left by 4 differs from right by 4)."
+    }
+  ],
+  "provenance": {
+    "content_origin": "aceinterview_original",
+    "author": "AceInterview Engineering",
+    "created_version": "1.0.0",
+    "license_note": "Original AceInterview educational content; separate from third-party browser runtime dependency licenses.",
+    "review_note": "Circular media-queue rotation scenario independently authored; large-k test verifies 64-bit modulo.",
+    "reference_outputs_independently_derived": true
+  },
+  "content_origin": "aceinterview_original",
+  "verification_status": "verified"
+}
