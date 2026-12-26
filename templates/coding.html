@@ -126,14 +126,14 @@
 
                     <div class="privacy-disclosure mt-4 p-3 rounded border border-secondary bg-surface small" role="note">
                         <div class="fw-semibold text-light mb-1">
-                            <i class="bi bi-shield-lock text-ibm-blue me-1" aria-hidden="true"></i>Privacy &amp; AI Provider Disclosure
+                            <i class="bi bi-shield-lock text-ibm-blue me-1" aria-hidden="true"></i>Execution Modes &amp; Privacy Disclosure
                         </div>
-                        <p class="text-secondary mb-1">
-                            <strong>Run Code (Browser Local Execution):</strong> Executes strictly in your browser inside a separate-origin sandboxed runner. Your code is not sent to any compiler API or AceInterview server. Local run outputs are for practice only and never update official scores.
-                        </p>
-                        <p class="text-secondary mb-0">
-                            <strong>Submit Solution for AI Review (AI-assisted static review):</strong> Your code is reviewed for logic, syntax, readability and complexity without being executed. Submitting sends your code to the AceInterview Flask server and the configured external AI provider with server-side PII redaction; it is not checked against hidden server tests.
-                        </p>
+                        <ul class="text-secondary mb-0 ps-3">
+                            <li class="mb-1"><strong>Run Code:</strong> One local execution inside a separate-origin sandboxed browser runner. Code never leaves your browser.</li>
+                            <li class="mb-1"><strong>Run Tests:</strong> Deterministic local comparison against your <code>user_defined</code> (or future <code>curated_verified</code>) test cases. Practice results are not tamper-proof and never affect official scores.</li>
+                            <li class="mb-1"><strong>Submit Solution for AI Review (AI-assisted static review):</strong> Your code is reviewed for logic, syntax, readability and complexity without being executed. Submitting sends your code to the AceInterview Flask server and the configured external AI provider with server-side PII redaction; it is not checked against hidden server tests.</li>
+                            <li><strong>Server-Verified Assessment:</strong> Unavailable in this version.</li>
+                        </ul>
                     </div>
                 </div>
             </div>
@@ -147,38 +147,157 @@
 
                 <div class="card bg-dark-slate border-secondary p-3 runner-console-card" id="runner-panel">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <ul class="nav nav-pills nav-pills-compact gap-1" role="tablist" aria-label="Coding output and practice tests">
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link active py-1 px-3 small" id="tab-console-btn" data-bs-toggle="pill" data-bs-target="#tab-console" type="button" role="tab" aria-controls="tab-console" aria-selected="true">
+                                    Console (Run Code)
+                                </button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link py-1 px-3 small" id="tab-tests-btn" data-bs-toggle="pill" data-bs-target="#tab-tests" type="button" role="tab" aria-controls="tab-tests" aria-selected="false">
+                                    Practice Tests <span class="badge bg-surface border border-secondary text-info ms-1" id="practice-tab-count">0/10</span>
+                                </button>
+                            </li>
+                        </ul>
                         <div class="d-flex align-items-center gap-2 small">
                             <span id="runner-loading-spinner" class="spinner-border spinner-border-sm text-info d-none" role="status" aria-hidden="true"></span>
-                            <span id="runner-status-text" class="text-secondary font-monospace">
+                            <span id="runner-status-text" class="text-secondary font-monospace" aria-live="polite">
                                 {% if code_runner_origin %}Runner idle — select a language to prepare.{% else %}Browser runner not configured (CODE_RUNNER_ORIGIN unset).{% endif %}
                             </span>
-                        </div>
-                        <div class="d-flex align-items-center gap-2 small">
-                            <span id="runner-practice-badge" class="badge bg-surface border border-secondary text-secondary d-none">Local Practice Run</span>
-                            <span id="runner-duration" class="text-secondary font-monospace">Duration: —</span>
                         </div>
                     </div>
 
                     <div id="runner-alert-banner" class="alert alert-warning py-2 px-3 small mb-2 d-none" role="alert"></div>
 
-                    <div class="row g-2">
-                        <div class="col-12">
-                            <label for="runner-stdin" class="form-label small text-secondary mb-1">Custom Standard Input (stdin)</label>
-                            <textarea id="runner-stdin" class="form-control font-monospace form-dark custom-scrollbar runner-io-box" rows="2" placeholder="Optional input lines for your program..."></textarea>
-                        </div>
-                        <div class="col-md-6">
-                            <div class="d-flex justify-content-between align-items-center mb-1">
-                                <span class="small text-secondary">Output (stdout)</span>
-                                <span id="runner-stdout-meta" class="small text-muted font-monospace"></span>
+                    <div class="tab-content">
+                        <div class="tab-pane fade show active" id="tab-console" role="tabpanel" aria-labelledby="tab-console-btn">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 small">
+                                <span id="runner-practice-badge" class="badge bg-surface border border-secondary text-secondary d-none">Local Practice Run</span>
+                                <span id="runner-duration" class="text-secondary font-monospace">Duration: —</span>
                             </div>
-                            <pre id="runner-stdout" class="runner-output-box font-monospace small mb-0 custom-scrollbar" tabindex="0" aria-label="Program standard output"></pre>
-                        </div>
-                        <div class="col-md-6">
-                            <div class="d-flex justify-content-between align-items-center mb-1">
-                                <span class="small text-secondary">Errors / Compile Diagnostics (stderr)</span>
-                                <span id="runner-stderr-meta" class="small text-muted font-monospace"></span>
+                            <div class="row g-2">
+                                <div class="col-12">
+                                    <label for="runner-stdin" class="form-label small text-secondary mb-1">Custom Standard Input (stdin)</label>
+                                    <textarea id="runner-stdin" class="form-control font-monospace form-dark custom-scrollbar runner-io-box" rows="2" placeholder="Optional input lines for your program..."></textarea>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="small text-secondary">Output (stdout)</span>
+                                        <span id="runner-stdout-meta" class="small text-muted font-monospace"></span>
+                                    </div>
+                                    <pre id="runner-stdout" class="runner-output-box font-monospace small mb-0 custom-scrollbar" tabindex="0" aria-label="Program standard output"></pre>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="small text-secondary">Errors / Compile Diagnostics (stderr)</span>
+                                        <span id="runner-stderr-meta" class="small text-muted font-monospace"></span>
+                                    </div>
+                                    <pre id="runner-stderr" class="runner-output-box runner-stderr-box font-monospace small mb-0 custom-scrollbar" tabindex="0" aria-label="Program standard error and diagnostics"></pre>
+                                </div>
                             </div>
-                            <pre id="runner-stderr" class="runner-output-box runner-stderr-box font-monospace small mb-0 custom-scrollbar" tabindex="0" aria-label="Program standard error and diagnostics"></pre>
+                        </div>
+
+                        <div class="tab-pane fade" id="tab-tests" role="tabpanel" aria-labelledby="tab-tests-btn">
+                            <div class="small text-secondary mb-2" role="note">
+                                <i class="bi bi-info-circle me-1 text-info" aria-hidden="true"></i>
+                                Custom tests are tagged <code>user_defined</code>. AI-generated problem examples are never automatically treated as verified judge tests.
+                            </div>
+
+                            <div class="d-flex flex-wrap gap-2 mb-2 align-items-center">
+                                <button type="button" id="tc-add-btn" class="btn btn-sm btn-outline-info">
+                                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add Test Case
+                                </button>
+                                <button type="button" id="tc-run-all-btn" class="btn btn-sm btn-info fw-semibold" {% if not code_runner_origin %}disabled aria-disabled="true"{% endif %}>
+                                    <i class="bi bi-play-circle-fill me-1" aria-hidden="true"></i>Run All Tests
+                                </button>
+                                <button type="button" id="tc-stop-btn" class="btn btn-sm btn-outline-danger d-none">
+                                    <i class="bi bi-stop-fill me-1" aria-hidden="true"></i>Stop Tests
+                                </button>
+                                <button type="button" id="tc-clear-results-btn" class="btn btn-sm btn-outline-secondary">
+                                    Clear Results
+                                </button>
+                                <button type="button" id="tc-restore-btn" class="btn btn-sm btn-outline-secondary">
+                                    Restore Saved
+                                </button>
+                            </div>
+
+                            <div id="tc-storage-notice" class="alert alert-warning py-1 px-2 small mb-2 d-none" role="alert"></div>
+
+                            <div id="tc-progress-wrap" class="mb-2 d-none" aria-live="polite">
+                                <div class="d-flex justify-content-between small text-secondary mb-1">
+                                    <span id="tc-progress-text">Preparing test run...</span>
+                                    <span id="tc-progress-count" class="font-monospace">0 / 0</span>
+                                </div>
+                                <div class="progress bg-surface tc-progress-bar">
+                                    <div id="tc-progress-bar" class="progress-bar bg-info" role="progressbar" aria-label="Local practice test progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+                                </div>
+                            </div>
+
+                            <div id="tc-editor-card" class="card bg-surface border-secondary p-3 mb-2 d-none" aria-label="Test case editor">
+                                <h3 class="h6 text-light mb-2" id="tc-editor-title">Add Custom Test Case</h3>
+                                <div class="row g-2">
+                                    <div class="col-md-7">
+                                        <label for="tc-name-input" class="form-label small text-secondary mb-1">Test Case Name (max 100 chars)</label>
+                                        <input type="text" id="tc-name-input" class="form-control form-control-sm form-dark" maxlength="100" placeholder="e.g., Basic two-pair input">
+                                    </div>
+                                    <div class="col-md-5">
+                                        <label for="tc-mode-select" class="form-label small text-secondary mb-1">Comparison Mode</label>
+                                        <select id="tc-mode-select" class="form-select form-select-sm form-dark">
+                                            <option value="exact">Exact (byte-for-byte)</option>
+                                            <option value="normalized_lines" selected>Normalized lines</option>
+                                            <option value="tokens">Ordered tokens</option>
+                                            <option value="floating_point">Floating point (epsilon)</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-6 tc-float-opts d-none">
+                                        <label for="tc-abstol-input" class="form-label small text-secondary mb-1">Absolute Tolerance (0..0.1)</label>
+                                        <input type="number" id="tc-abstol-input" class="form-control form-control-sm form-dark" step="any" min="0" max="0.1" value="0.000001">
+                                    </div>
+                                    <div class="col-md-6 tc-float-opts d-none">
+                                        <label for="tc-reltol-input" class="form-label small text-secondary mb-1">Relative Tolerance (0..0.1)</label>
+                                        <input type="number" id="tc-reltol-input" class="form-control form-control-sm form-dark" step="any" min="0" max="0.1" value="0.000001">
+                                    </div>
+                                    <div class="col-12">
+                                        <label for="tc-desc-input" class="form-label small text-secondary mb-1">Optional Description (max 400 chars)</label>
+                                        <input type="text" id="tc-desc-input" class="form-control form-control-sm form-dark" maxlength="400" placeholder="What edge case does this test check?">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="tc-stdin-input" class="form-label small text-secondary mb-1">Standard Input (stdin, max 65,536 B)</label>
+                                        <textarea id="tc-stdin-input" class="form-control form-control-sm font-monospace form-dark custom-scrollbar runner-io-box" rows="3" placeholder="Input lines (empty is valid)..."></textarea>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="tc-expected-input" class="form-label small text-secondary mb-1">Expected Output (stdout, max 65,536 B)</label>
+                                        <textarea id="tc-expected-input" class="form-control form-control-sm font-monospace form-dark custom-scrollbar runner-io-box" rows="3" placeholder="Expected stdout (empty is valid)..."></textarea>
+                                    </div>
+                                </div>
+                                <div id="tc-editor-error" class="small text-danger mt-2 d-none" role="alert"></div>
+                                <div class="d-flex gap-2 mt-2">
+                                    <button type="button" id="tc-save-btn" class="btn btn-sm btn-success">Save Test Case</button>
+                                    <button type="button" id="tc-cancel-edit-btn" class="btn btn-sm btn-outline-secondary">Cancel</button>
+                                </div>
+                            </div>
+
+                            <div id="tc-summary-card" class="card bg-surface border-info p-3 mb-2 d-none" aria-live="polite">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                                    <h3 class="h6 text-light mb-0 fw-bold">Local Practice Results — Browser Evaluated</h3>
+                                    <span id="tc-summary-pct" class="badge bg-info text-dark fs-6 font-monospace">—</span>
+                                </div>
+                                <div class="d-flex flex-wrap gap-3 small text-secondary font-monospace mb-2" id="tc-summary-metrics"></div>
+                                <p class="small text-warning mb-0">
+                                    <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
+                                    These results are generated in your browser and are intended for personal practice. They are not tamper-proof, server-verified hiring assessment results.
+                                </p>
+                            </div>
+
+                            <div id="tc-list" class="d-flex flex-column gap-2" role="list" aria-label="Custom local test cases"></div>
+                            <p id="tc-empty-state" class="small text-muted mb-2 mt-1">
+                                No custom test cases yet. Click <strong>Add Test Case</strong> to create up to 10 local tests for this problem.
+                            </p>
+
+                            <details id="tc-history-details" class="mt-2">
+                                <summary class="small text-secondary tc-history-summary">Local Practice History (browser-only, no source code saved)</summary>
+                                <div id="tc-history-list" class="small text-secondary mt-2"></div>
+                            </details>
                         </div>
                     </div>
                 </div>
@@ -191,5 +310,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/coding.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/coding.js') }}"></script>
 {% endblock %}

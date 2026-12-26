@@ -152,22 +152,38 @@ self.onmessage = async (event) => {
     pyodide.globals.set('_ace_user_stdin', inputText);
     const syntaxResult = pyodide.runPython(`
 import json
+_ace_cache_hit = False
+if globals().get("_ace_last_src") == _ace_user_src and globals().get("_ace_last_compiled") is not None:
+    _ace_compiled = globals()["_ace_last_compiled"]
+    _ace_cache_hit = True
+    _ace_res = json.dumps({"ok": True, "cached": True})
+else:
+    try:
+        _ace_compiled = compile(_ace_user_src, "<candidate.py>", "exec")
+        _ace_last_src = _ace_user_src
+        _ace_last_compiled = _ace_compiled
+        _ace_res = json.dumps({"ok": True, "cached": False})
+    except SyntaxError as _e:
+        _ace_last_src = None
+        _ace_last_compiled = None
+        _ace_res = json.dumps({"ok": False, "error": f"SyntaxError: {_e.msg} (line {_e.lineno}, col {_e.offset})", "cached": False})
 try:
-    _ace_compiled = compile(_ace_user_src, "<candidate.py>", "exec")
-    _ace_res = json.dumps({"ok": True})
-except SyntaxError as _e:
-    _ace_res = json.dumps({"ok": False, "error": f"SyntaxError: {_e.msg} (line {_e.lineno}, col {_e.offset})"})
+    del _ace_user_src
+except Exception:
+    pass
 _ace_res
 `);
     const compileMs = performance.now() - compileStart;
     const parsedSyntax = JSON.parse(syntaxResult);
+    const cachedCompile = Boolean(parsedSyntax.cached);
     if (!parsedSyntax.ok) {
+      try { pyodide.globals.delete('_ace_user_stdin'); } catch (_) {}
       self.postMessage({
         type: 'result', jobId, status: 'COMPILATION_ERROR', stdout: '',
         stderr: parsedSyntax.error.slice(0, errLimit),
         stdoutBytes: 0, stderrBytes: Math.min(encoder.encode(parsedSyntax.error).byteLength, errLimit),
         stdoutDroppedBytes: 0, stderrDroppedBytes: 0,
-        truncated: false, compileMs, runMs: 0, exitCode: null,
+        truncated: false, compileMs, runMs: 0, cachedCompile: false, exitCode: null,
       });
       return;
     }
@@ -182,7 +198,9 @@ _ace_res
       await pyodide.runPythonAsync(`
 import io, sys
 _ace_old_stdin = sys.stdin
+_ace_old_argv = sys.argv
 sys.stdin = io.StringIO(_ace_user_stdin)
+sys.argv = ["<candidate.py>"]
 _ace_ns = {"__name__": "__main__"}
 try:
     exec(_ace_compiled, _ace_ns)
@@ -191,7 +209,12 @@ except SystemExit as _se:
         raise RuntimeError(f"SystemExit: {_se.code}")
 finally:
     sys.stdin = _ace_old_stdin
+    sys.argv = _ace_old_argv
     del _ace_ns
+    try:
+        del _ace_user_stdin
+    except Exception:
+        pass
 `);
     } catch (err) {
       if (outBuf.truncated || errBuf.truncated || String(err).includes('ACE_OUTPUT_LIMIT_EXCEEDED')) {
@@ -222,6 +245,7 @@ finally:
       truncated: outBuf.truncated || errBuf.truncated,
       compileMs,
       runMs,
+      cachedCompile,
       exitCode,
     });
   } catch (err) {

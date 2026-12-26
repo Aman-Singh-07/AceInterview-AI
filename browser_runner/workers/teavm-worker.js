@@ -6,6 +6,11 @@ import { load } from '../assets/teavm/compiler.wasm-runtime.js';
 let compilerPromise = null;
 let compiler = null;
 let startupMs = 0;
+// Bounded FIFO cache keyed by (mainClass + source files including AceCompat stdin).
+// Reuses compiled Wasm-GC bytes on repeated identical (code, stdin) runs while
+// keeping distinct stdin runs 100% correct without @JSBody compiler crashes.
+const MAX_WASM_CACHE_ENTRIES = 10;
+const wasmCache = new Map();
 
 async function ensureCompiler() {
   if (compiler) return { compiler, startupMs: 0 };
@@ -62,6 +67,28 @@ self.onmessage = async (event) => {
   try {
     if (!compiler) {
       self.postMessage({ type: 'stage', jobId, stage: 'loading_runtime' });
+    }
+    const cacheKey = `${mainClass || ''}\x00${files.map((f) => `${f.name}\x00${f.content}`).join('\x1f')}`;
+    const cached = wasmCache.get(cacheKey);
+    if (cached) {
+      const copy = cached.bytes.slice(0);
+      self.postMessage(
+        {
+          type: 'compiled',
+          jobId,
+          successful: true,
+          stage: 'done',
+          diagnostics: cached.diagnostics,
+          javacMs: 0,
+          wasmGenMs: 0,
+          cachedCompile: true,
+          mainClass: cached.mainClass,
+          wasmByteLength: copy.byteLength,
+          wasm: copy.buffer,
+        },
+        [copy.buffer]
+      );
+      return;
     }
     const { compiler: c } = await ensureCompiler();
     self.postMessage({ type: 'stage', jobId, stage: 'compiling' });
@@ -125,6 +152,13 @@ self.onmessage = async (event) => {
 
       const wasmArr = c.getWebAssemblyOutputFile('app.wasm');
       const bytes = wasmArr ? Uint8Array.from(wasmArr) : null;
+      if (bytes && bytes.byteLength > 0) {
+        if (wasmCache.size >= MAX_WASM_CACHE_ENTRIES) {
+          const oldestKey = wasmCache.keys().next().value;
+          wasmCache.delete(oldestKey);
+        }
+        wasmCache.set(cacheKey, { bytes: bytes.slice(0), diagnostics: [...diagnostics], mainClass: targetMain });
+      }
       self.postMessage(
         {
           type: 'compiled',
@@ -134,6 +168,7 @@ self.onmessage = async (event) => {
           diagnostics,
           javacMs,
           wasmGenMs,
+          cachedCompile: false,
           mainClass: targetMain,
           wasmByteLength: bytes ? bytes.byteLength : 0,
           wasm: bytes ? bytes.buffer : null,

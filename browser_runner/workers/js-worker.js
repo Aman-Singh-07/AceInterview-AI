@@ -233,6 +233,7 @@ self.onmessage = (event) => {
     truncated: outBuf.truncated || errBuf.truncated,
     compileMs,
     runMs,
+    cachedCompile: false,
     exitCode,
   });
 };

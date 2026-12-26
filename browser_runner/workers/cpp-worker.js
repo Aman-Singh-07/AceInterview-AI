@@ -415,9 +415,11 @@ self.onmessage = async (event) => {
     const compileKey = `${memoryLimit}\n${code}`;
     let wasmBytes = null;
     let compileMs = 0;
+    let cachedCompile = false;
 
     if (lastCompiledKey === compileKey && lastCompiledBytes) {
       wasmBytes = lastCompiledBytes;
+      cachedCompile = true;
     } else {
       self.postMessage({ type: 'stage', jobId, stage: 'compiling' });
       const cStart = performance.now();
@@ -501,6 +503,7 @@ self.onmessage = async (event) => {
       memDeclaration: exec.memDeclaration,
       compileMs,
       runMs: exec.runMs,
+      cachedCompile,
       exitCode: exec.exitCode,
     });
   } catch (err) {

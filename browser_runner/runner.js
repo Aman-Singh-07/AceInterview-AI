@@ -48,6 +48,7 @@ const ALLOWED_INBOUND_KEYS = Object.freeze({
     'maxStdoutBytes',
     'maxStderrBytes',
     'maxWasmMemoryBytes',
+    'isolateGlobal',
   ]),
 });
 
@@ -161,6 +162,9 @@ function validateInbound(event) {
       if (LANG !== 'cpp' || !Number.isInteger(msg.maxWasmMemoryBytes) || msg.maxWasmMemoryBytes < 65536 || msg.maxWasmMemoryBytes > MAX_CPP_MEMORY_BYTES) {
         return { ok: false, errorCode: 'INVALID_MEMORY_LIMIT', message: `maxWasmMemoryBytes is C++-only and must be in [65536, ${MAX_CPP_MEMORY_BYTES}].` };
       }
+    }
+    if (msg.isolateGlobal !== undefined && (LANG !== 'javascript' || typeof msg.isolateGlobal !== 'boolean')) {
+      return { ok: false, errorCode: 'INVALID_ISOLATION_FLAG', message: 'isolateGlobal is JavaScript-only and must be a boolean.' };
     }
   }
 
@@ -287,7 +291,9 @@ function handleInit(msg) {
   setStatus(`Loading ${LANG} runtime assets...`);
   sendToParent({ type: 'RUN_STARTED', jobId, language: LANG, stage: 'loading_runtime' });
 
-  const worker = primaryWorker || createPrimaryWorker();
+  const worker = (LANG === 'javascript' && msg.isolateGlobal === true)
+    ? createPrimaryWorker()
+    : (primaryWorker || createPrimaryWorker());
   const epoch = worker._epoch;
 
   armTimer(jobId, 'loading_runtime', INIT_TIMEOUT_MS, () => {
@@ -375,6 +381,7 @@ function emitCompletedFromWorker(jobId, d, extra = {}) {
     wasmMemoryBytes: d.wasmMemoryBytes ?? null,
     memDeclaration: d.memDeclaration ?? null,
     compatLayerUsed: extra.compatLayerUsed ?? false,
+    cachedCompile: Boolean(extra.cachedCompile ?? d.cachedCompile),
   });
 }
 
@@ -420,7 +427,9 @@ function handleRun(msg) {
     return;
   }
 
-  const worker = primaryWorker || createPrimaryWorker();
+  const worker = (LANG === 'javascript' && msg.isolateGlobal === true)
+    ? createPrimaryWorker()
+    : (primaryWorker || createPrimaryWorker());
   const epoch = worker._epoch;
 
   const initialStage = LANG === 'javascript' ? 'running' : (runtimeReady ? 'compiling' : 'loading_runtime');
@@ -553,6 +562,7 @@ function runJava(msg, execTimeoutMs, maxStdoutBytes, maxStderrBytes) {
         compileMs: totalCompileMs,
         diagnostics: d.diagnostics || [],
         compatLayerUsed: true,
+        cachedCompile: Boolean(d.cachedCompile),
       });
     };
     execWorker.onerror = (err) => {

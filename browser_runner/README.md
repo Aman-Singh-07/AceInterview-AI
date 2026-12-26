@@ -60,8 +60,15 @@ Cloudflare Pages Free supports custom response headers via `_headers` (required 
 
 All `postMessage` frames require `{ protocolVersion: "1.0", type, jobId, language }` and use exact target origins (never `'*'`).
 
-- Parent -> Runner: `INIT_RUNTIME`, `RUN_REQUEST`, `RUN_CANCEL`
-- Runner -> Parent: `RUNNER_READY`, `RUN_STARTED`, `RUN_OUTPUT`, `RUN_COMPLETED`, `RUN_ERROR`, `RUN_TIMEOUT`, `RUN_CANCEL`
+- Parent -> Runner: `INIT_RUNTIME`, `RUN_REQUEST` (optional `isolateGlobal` boolean for JS batch isolation, optional `maxWasmMemoryBytes` for C++), `RUN_CANCEL`
+- Runner -> Parent: `RUNNER_READY`, `RUN_STARTED`, `RUN_OUTPUT`, `RUN_COMPLETED` (includes `cachedCompile` telemetry), `RUN_ERROR`, `RUN_TIMEOUT`, `RUN_CANCEL`
+
+## Per-Language Compilation Caching & Isolation (Phase 5D-C)
+
+- **JavaScript:** Fresh Web Worker spawned per batch test case (`isolateGlobal: true`) so `globalThis` and prototype mutations cannot leak across cases (`< 10 ms` overhead). Single `Run Code` keeps the Worker warm.
+- **Python:** Warm Pyodide `0.29.5` interpreter caches compiled code object keyed by source (`cachedCompile: true`), executing every case with a fresh `__main__` namespace and restored `sys.stdin` / `sys.argv`.
+- **C++:** Compiles once per `(memoryLimit, code)` (`cachedCompile: true`), instantiating a fresh `WebAssembly.Instance` and linear memory per test case. Memory-section (`id=5`) verification runs before every instantiation.
+- **Java:** Bounded FIFO cache (10 entries) keyed by `(mainClass, source files incl. AceCompat stdin)` reuses compiled Wasm-GC bytes on repeated identical `(code, stdin)` runs. Distinct `stdin` values compile separately because `AceCompat` embeds stdin into `__AceCompat.java` (upstream `compiler.wasm` crashes on `@JSBody`), and every execution runs in a fresh `teavm-exec-worker.js` instance.
 
 ## Security & Limits
 

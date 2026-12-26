@@ -1,3 +1,22 @@
+import {
+    DEFAULT_FLOAT_ABS_TOL,
+    DEFAULT_FLOAT_REL_TOL,
+    utf8ByteLength,
+} from './practice_comparators.js';
+import {
+    PRACTICE_LIMITS,
+    PRACTICE_SCHEMA_VERSION,
+    appendPracticeHistory,
+    classifyTestResult,
+    computePracticeSummary,
+    generateTestCaseId,
+    loadPracticeHistory,
+    loadProblemTests,
+    sanitizeProblemKey,
+    saveProblemTests,
+    validateTestCase,
+} from './practice_tests.js';
+
 document.addEventListener("DOMContentLoaded", () => {
     const setupForm = document.getElementById("coding-form");
     const generateBtn = document.getElementById("generate-btn");
@@ -22,11 +41,49 @@ document.addEventListener("DOMContentLoaded", () => {
     const stdoutMetaEl = document.getElementById("runner-stdout-meta");
     const stderrMetaEl = document.getElementById("runner-stderr-meta");
 
+    // Practice test-case manager controls (Phase 5D-C)
+    const tabCountEl = document.getElementById("practice-tab-count");
+    const tcAddBtn = document.getElementById("tc-add-btn");
+    const tcRunAllBtn = document.getElementById("tc-run-all-btn");
+    const tcStopBtn = document.getElementById("tc-stop-btn");
+    const tcClearResultsBtn = document.getElementById("tc-clear-results-btn");
+    const tcRestoreBtn = document.getElementById("tc-restore-btn");
+    const tcStorageNoticeEl = document.getElementById("tc-storage-notice");
+    const tcProgressWrapEl = document.getElementById("tc-progress-wrap");
+    const tcProgressTextEl = document.getElementById("tc-progress-text");
+    const tcProgressCountEl = document.getElementById("tc-progress-count");
+    const tcProgressBarEl = document.getElementById("tc-progress-bar");
+    const tcEditorCardEl = document.getElementById("tc-editor-card");
+    const tcEditorTitleEl = document.getElementById("tc-editor-title");
+    const tcNameInput = document.getElementById("tc-name-input");
+    const tcModeSelect = document.getElementById("tc-mode-select");
+    const tcAbsTolInput = document.getElementById("tc-abstol-input");
+    const tcRelTolInput = document.getElementById("tc-reltol-input");
+    const tcDescInput = document.getElementById("tc-desc-input");
+    const tcStdinInput = document.getElementById("tc-stdin-input");
+    const tcExpectedInput = document.getElementById("tc-expected-input");
+    const tcEditorErrorEl = document.getElementById("tc-editor-error");
+    const tcSaveBtn = document.getElementById("tc-save-btn");
+    const tcCancelEditBtn = document.getElementById("tc-cancel-edit-btn");
+    const tcSummaryCardEl = document.getElementById("tc-summary-card");
+    const tcSummaryPctEl = document.getElementById("tc-summary-pct");
+    const tcSummaryMetricsEl = document.getElementById("tc-summary-metrics");
+    const tcListEl = document.getElementById("tc-list");
+    const tcEmptyStateEl = document.getElementById("tc-empty-state");
+    const tcHistoryListEl = document.getElementById("tc-history-list");
+
     const LANGUAGE_COMPATIBILITY_MESSAGES = Object.freeze({
         javascript: "Runs in a browser JavaScript Worker. Node.js-specific modules such as fs, process, and require are not supported.",
         python: "Runs locally using Pyodide in the browser. Compatibility depends on available Python packages and browser runtime limitations.",
         cpp: "Runs using Clang compiled to WebAssembly/WASI Preview 1. Threads, sockets and some native system facilities are not supported.",
         java: "Runs using TeaVM-Javac with AceCompat. Common competitive-programming input patterns are supported, but this is a documented Java compatibility subset rather than a complete JDK.",
+    });
+
+    const MODE_LABELS = Object.freeze({
+        exact: "exact",
+        normalized_lines: "normalized lines",
+        tokens: "ordered tokens",
+        floating_point: "floating point",
     });
 
     const RUNNER_PAGES = Object.freeze({
@@ -75,11 +132,18 @@ document.addEventListener("DOMContentLoaded", () => {
             const parsed = new URL(raw);
             if (parsed.origin !== raw) return "";
             if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return "";
-            // Fail closed: never mount allow-scripts + allow-same-origin against our own origin.
             if (parsed.origin === window.location.origin) return "";
             return parsed.origin;
         } catch (_) {
             return "";
+        }
+    }
+
+    function safeLocalStorage() {
+        try {
+            return window.localStorage;
+        } catch (_) {
+            return null;
         }
     }
 
@@ -92,10 +156,19 @@ document.addEventListener("DOMContentLoaded", () => {
     let iframeReady = false;
     let runtimeLoadedForLang = {};
     let activeJobId = null;
+    let activeJobResolver = null;
     let pendingRequestAfterReady = null;
     let initJobId = null;
     let parentWatchdogId = null;
     let workspaceVisible = false;
+
+    // Practice test state (browser-local ONLY; never transmitted to Flask)
+    let currentProblemKey = null;
+    let testCases = [];
+    let testResultsById = {};
+    let editingTestCaseId = null;
+    let isBatchRunning = false;
+    let batchAbortRequested = false;
 
     function generateJobId() {
         if (window.crypto && typeof window.crypto.randomUUID === "function") {
@@ -126,8 +199,19 @@ document.addEventListener("DOMContentLoaded", () => {
         alertBannerEl.textContent = message;
     }
 
+    function showStorageNotice(message, variant = "warning") {
+        if (!tcStorageNoticeEl) return;
+        if (!message) {
+            tcStorageNoticeEl.classList.add("d-none");
+            tcStorageNoticeEl.textContent = "";
+            return;
+        }
+        tcStorageNoticeEl.className = `alert alert-${variant} py-1 px-2 small mb-2`;
+        tcStorageNoticeEl.textContent = message;
+    }
+
     function updateCompatNotice() {
-        const lang = languageSelect ? languageSelect.value : "python";
+        const lang = languageSelect ? languageSelect.value : "javascript";
         if (compatTextEl && LANGUAGE_COMPATIBILITY_MESSAGES[lang]) {
             compatTextEl.textContent = LANGUAGE_COMPATIBILITY_MESSAGES[lang];
         }
@@ -142,6 +226,21 @@ document.addEventListener("DOMContentLoaded", () => {
             stopBtn.classList.toggle("d-none", !busy);
             stopBtn.disabled = !busy;
         }
+        if (tcRunAllBtn) {
+            tcRunAllBtn.disabled = busy || !RUNNER_ORIGIN || testCases.length === 0;
+        }
+        if (tcStopBtn) {
+            tcStopBtn.classList.toggle("d-none", !isBatchRunning);
+            tcStopBtn.disabled = !isBatchRunning;
+        }
+        if (tcAddBtn) {
+            tcAddBtn.disabled = busy || testCases.length >= PRACTICE_LIMITS.maxTestCasesPerProblem;
+        }
+        if (tcListEl) {
+            tcListEl.querySelectorAll(".tc-item-action").forEach((btn) => {
+                btn.disabled = busy;
+            });
+        }
     }
 
     function clearParentWatchdog() {
@@ -152,7 +251,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function saveLocalPracticeOnly(entry) {
-        // Strictly browser-local practice record; NEVER sent to Flask or official scores.
         try {
             window.sessionStorage.setItem(LOCAL_PRACTICE_STORAGE_KEY, JSON.stringify({
                 ...entry,
@@ -163,17 +261,38 @@ document.addEventListener("DOMContentLoaded", () => {
         } catch (_) {}
     }
 
+    function settleActiveJob(resultObj) {
+        if (activeJobResolver) {
+            const resolver = activeJobResolver;
+            activeJobResolver = null;
+            resolver(resultObj);
+        }
+    }
+
     function destroyRunnerIframe() {
         clearParentWatchdog();
+        const hadJob = Boolean(activeJobId);
         activeJobId = null;
         initJobId = null;
         pendingRequestAfterReady = null;
         iframeReady = false;
+        if (hadJob) {
+            settleActiveJob({
+                type: "RUN_CANCEL",
+                status: "CANCELLED",
+                stdout: "",
+                stderr: "Isolated runner iframe restarted.",
+                durationMs: 0,
+            });
+        }
         if (activeIframe && activeIframe.parentNode) {
             activeIframe.parentNode.removeChild(activeIframe);
         }
         activeIframe = null;
         activeFrameLang = null;
+        isBatchRunning = false;
+        batchAbortRequested = false;
+        if (tcProgressWrapEl) tcProgressWrapEl.classList.add("d-none");
         setRunControlsBusy(false);
     }
 
@@ -195,8 +314,7 @@ document.addEventListener("DOMContentLoaded", () => {
         iframe.title = `Isolated ${lang} browser execution runner`;
         iframe.setAttribute("sandbox", "allow-scripts allow-same-origin");
         iframe.setAttribute("referrerpolicy", "no-referrer");
-        const src = `${RUNNER_ORIGIN}${RUNNER_PAGES[lang]}?parentOrigin=${encodeURIComponent(window.location.origin)}`;
-        iframe.src = src;
+        iframe.src = `${RUNNER_ORIGIN}${RUNNER_PAGES[lang]}?parentOrigin=${encodeURIComponent(window.location.origin)}`;
         activeIframe = iframe;
         frameHost.appendChild(iframe);
 
@@ -236,53 +354,189 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    function startRunInRunner(lang, code, stdin) {
-        const jobId = generateJobId();
-        activeJobId = jobId;
-        initJobId = null;
-        setRunnerBanner("");
-        if (stdoutEl) stdoutEl.textContent = "";
-        if (stderrEl) stderrEl.textContent = "";
-        if (stdoutMetaEl) stdoutMetaEl.textContent = "";
-        if (stderrMetaEl) stderrMetaEl.textContent = "";
-        if (durationEl) durationEl.textContent = "Duration: running...";
-        if (practiceBadgeEl) practiceBadgeEl.classList.add("d-none");
-        setRunControlsBusy(true);
-        setRunnerStatus(`Starting ${lang} locally in browser...`, true);
+    function executeOnceInRunner(lang, code, stdin, { updateConsole = false, isolateGlobal = false } = {}) {
+        return new Promise((resolve) => {
+            if (!RUNNER_ORIGIN) {
+                resolve({
+                    type: "RUN_ERROR",
+                    status: "INTERNAL_ERROR",
+                    errorCode: "RUNNER_DISABLED",
+                    message: "Browser execution runner is not configured.",
+                    stderr: "Browser execution runner is not configured.",
+                    stdout: "",
+                    durationMs: 0,
+                });
+                return;
+            }
+            if (activeJobId) {
+                resolve({
+                    type: "RUN_ERROR",
+                    status: "INTERNAL_ERROR",
+                    errorCode: "BUSY",
+                    message: "Another execution is already in progress.",
+                    stderr: "Another execution is already in progress.",
+                    stdout: "",
+                    durationMs: 0,
+                });
+                return;
+            }
 
-        const req = {
-            type: "RUN_REQUEST",
-            jobId,
-            language: lang,
-            code,
-            stdin,
-            timeoutMs: TIMEOUTS_MS[lang] || 3000,
-            maxStdoutBytes: MAX_STDOUT_BYTES,
-            maxStderrBytes: MAX_STDERR_BYTES,
-        };
-        if (lang === "cpp") {
-            req.maxWasmMemoryBytes = CPP_MAX_MEMORY_BYTES;
-        }
+            const jobId = generateJobId();
+            activeJobId = jobId;
+            initJobId = null;
 
-        // Defense-in-depth parent watchdog in case iframe hangs (init + compile + exec + buffer)
-        clearParentWatchdog();
-        parentWatchdogId = setTimeout(() => {
-            if (activeJobId !== jobId) return;
-            destroyRunnerIframe();
-            setRunnerBanner("Execution runner became unresponsive and was restarted. Please try again.", "danger");
-            setRunnerStatus("Runner reset after watchdog timeout.", false);
-        }, 85000);
+            if (updateConsole) {
+                setRunnerBanner("");
+                if (stdoutEl) stdoutEl.textContent = "";
+                if (stderrEl) stderrEl.textContent = "";
+                if (stdoutMetaEl) stdoutMetaEl.textContent = "";
+                if (stderrMetaEl) stderrMetaEl.textContent = "";
+                if (durationEl) durationEl.textContent = "Duration: running...";
+                if (practiceBadgeEl) practiceBadgeEl.classList.add("d-none");
+            }
 
-        if (iframeReady && activeFrameLang === lang) {
-            postToRunner(req);
-        } else {
-            pendingRequestAfterReady = req;
-            mountRunnerForLanguage(lang, false);
+            setRunControlsBusy(true);
+            setRunnerStatus(`Starting ${lang} locally in browser...`, true);
+
+            const req = {
+                type: "RUN_REQUEST",
+                jobId,
+                language: lang,
+                code,
+                stdin,
+                timeoutMs: TIMEOUTS_MS[lang] || 3000,
+                maxStdoutBytes: MAX_STDOUT_BYTES,
+                maxStderrBytes: MAX_STDERR_BYTES,
+            };
+            if (lang === "cpp") {
+                req.maxWasmMemoryBytes = CPP_MAX_MEMORY_BYTES;
+            }
+            if (lang === "javascript" && isolateGlobal) {
+                req.isolateGlobal = true;
+            }
+
+            activeJobResolver = resolve;
+
+            clearParentWatchdog();
+            parentWatchdogId = setTimeout(() => {
+                if (activeJobId !== jobId) return;
+                const timeoutRes = {
+                    type: "RUN_ERROR",
+                    jobId,
+                    language: lang,
+                    status: "INTERNAL_ERROR",
+                    errorCode: "WATCHDOG_TIMEOUT",
+                    message: "Execution runner became unresponsive and was restarted.",
+                    stderr: "Execution runner became unresponsive and was restarted.",
+                    stdout: "",
+                    durationMs: 85000,
+                };
+                activeJobResolver = null;
+                destroyRunnerIframe();
+                if (updateConsole) {
+                    setRunnerBanner(timeoutRes.message, "danger");
+                    setRunnerStatus("Runner reset after watchdog timeout.", false);
+                }
+                resolve(timeoutRes);
+            }, 85000);
+
+            if (iframeReady && activeFrameLang === lang) {
+                postToRunner(req);
+            } else {
+                pendingRequestAfterReady = req;
+                mountRunnerForLanguage(lang, false);
+            }
+        });
+    }
+
+    async function startSingleConsoleRun(lang, code, stdin) {
+        const res = await executeOnceInRunner(lang, code, stdin, { updateConsole: true, isolateGlobal: false });
+        if (!res) return;
+
+        if (res.type === "RUN_COMPLETED") {
+            const compileMs = Number(res.compileMs || 0);
+            const runMs = Number(res.runMs || 0);
+            const totalMs = Number(res.durationMs || 0);
+            if (durationEl) {
+                const cacheNote = res.cachedCompile ? " (cached compile)" : "";
+                durationEl.textContent = compileMs >= 1
+                    ? `Compile: ${Math.round(compileMs)} ms${cacheNote} | Run: ${Math.round(runMs)} ms | Total: ${Math.round(totalMs)} ms`
+                    : `Run: ${Math.round(runMs)} ms${cacheNote} | Total: ${Math.round(totalMs)} ms`;
+            }
+            if (practiceBadgeEl) {
+                practiceBadgeEl.classList.remove("d-none");
+                practiceBadgeEl.textContent = "Local Practice Run (Not Server-Verified)";
+            }
+            if (stdoutEl) stdoutEl.textContent = String(res.stdout || "");
+            if (stderrEl) stderrEl.textContent = String(res.stderr || "");
+            if (stdoutMetaEl) {
+                const dropped = Number(res.stdoutDroppedBytes || 0);
+                stdoutMetaEl.textContent = dropped > 0
+                    ? `${res.stdoutBytes} B (truncated, +${dropped} B dropped)`
+                    : (res.stdoutBytes ? `${res.stdoutBytes} B` : "");
+            }
+            if (stderrMetaEl) {
+                const dropped = Number(res.stderrDroppedBytes || 0);
+                stderrMetaEl.textContent = dropped > 0
+                    ? `${res.stderrBytes} B (truncated, +${dropped} B dropped)`
+                    : (res.stderrBytes ? `${res.stderrBytes} B` : "");
+            }
+
+            if (res.status === "OUTPUT_LIMIT_EXCEEDED" || res.truncated) {
+                setRunnerBanner(
+                    `Output limit reached (${MAX_STDOUT_BYTES.toLocaleString()} bytes per stream). Execution stopped and remaining output was truncated.`,
+                    "warning"
+                );
+                setRunnerStatus("Finished — output limit exceeded.", false);
+            } else if (res.status === "COMPILATION_ERROR") {
+                setRunnerBanner("Compilation or syntax error. Check the Errors / Diagnostics panel.", "danger");
+                setRunnerStatus("Compilation error.", false);
+            } else if (res.status === "RUNTIME_ERROR") {
+                setRunnerBanner(`Program exited with runtime error (exit code ${res.exitCode ?? "unknown"}).`, "danger");
+                setRunnerStatus("Runtime error.", false);
+            } else if (res.status === "OK") {
+                setRunnerBanner("");
+                setRunnerStatus("Execution completed locally (exit 0).", false);
+            } else {
+                setRunnerBanner(`Finished with status: ${res.status}.`, "warning");
+                setRunnerStatus(`Status: ${res.status}.`, false);
+            }
+
+            saveLocalPracticeOnly({
+                language: res.language,
+                status: res.status,
+                compileMs,
+                runMs,
+                durationMs: totalMs,
+                truncated: Boolean(res.truncated),
+            });
+        } else if (res.type === "RUN_TIMEOUT") {
+            setRunnerBanner(
+                res.message || `Execution timed out after ${res.timeoutMs} ms. Worker terminated.`,
+                "warning"
+            );
+            setRunnerStatus(`Timed out (${res.phase || "execution"}).`, false);
+            if (durationEl) durationEl.textContent = `Duration: timed out (${Math.round(res.durationMs || 0)} ms)`;
+        } else if (res.type === "RUN_CANCEL") {
+            setRunnerBanner("Execution cancelled and worker stopped.", "secondary");
+            setRunnerStatus("Cancelled.", false);
+            if (durationEl) durationEl.textContent = `Duration: cancelled (${Math.round(res.durationMs || 0)} ms)`;
+        } else if (res.type === "RUN_ERROR") {
+            const errMsg = res.message || res.stderr || "Runner error.";
+            if (stderrEl) stderrEl.textContent = String(errMsg);
+            setRunnerBanner(errMsg, "danger");
+            setRunnerStatus(`Error (${res.errorCode || "RUNNER_ERROR"}).`, false);
         }
     }
 
     function stopActiveRun() {
-        if (!activeJobId || !activeFrameLang) return;
+        batchAbortRequested = true;
+        if (!activeJobId || !activeFrameLang) {
+            isBatchRunning = false;
+            if (tcProgressWrapEl) tcProgressWrapEl.classList.add("d-none");
+            setRunControlsBusy(false);
+            return;
+        }
         const jobId = activeJobId;
         const lang = activeFrameLang;
         setRunnerStatus("Stopping execution...", true);
@@ -291,11 +545,20 @@ document.addEventListener("DOMContentLoaded", () => {
             jobId,
             language: lang,
         });
-        // If runner does not acknowledge cancellation promptly, force-terminate iframe.
         clearParentWatchdog();
         parentWatchdogId = setTimeout(() => {
             if (activeJobId !== jobId) return;
+            const res = {
+                type: "RUN_CANCEL",
+                jobId,
+                language: lang,
+                status: "CANCELLED",
+                stdout: "",
+                stderr: "Execution cancelled (isolated runner frame terminated).",
+                durationMs: 0,
+            };
             destroyRunnerIframe();
+            settleActiveJob(res);
             setRunnerBanner("Execution cancelled (isolated runner frame terminated).", "secondary");
             setRunnerStatus("Runner stopped and reset.", false);
             mountRunnerForLanguage(lang, false);
@@ -332,7 +595,6 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         }
 
-        // Strict stale-message rejection: must match active jobId or active initJobId.
         const matchesActive = Boolean(activeJobId && msg.jobId === activeJobId);
         const matchesInit = Boolean(initJobId && msg.jobId === initJobId);
         if (!matchesActive && !matchesInit) return;
@@ -348,14 +610,6 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         if (msg.type === "RUN_OUTPUT" && matchesActive) {
-            if (stdoutEl) stdoutEl.textContent = String(msg.stdout || "");
-            if (stderrEl) stderrEl.textContent = String(msg.stderr || "");
-            if (stdoutMetaEl) {
-                stdoutMetaEl.textContent = msg.stdoutBytes ? `${msg.stdoutBytes} B` : "";
-            }
-            if (stderrMetaEl) {
-                stderrMetaEl.textContent = msg.stderrBytes ? `${msg.stderrBytes} B` : "";
-            }
             return;
         }
 
@@ -363,64 +617,8 @@ document.addEventListener("DOMContentLoaded", () => {
             clearParentWatchdog();
             activeJobId = null;
             runtimeLoadedForLang[msg.language] = true;
-            setRunControlsBusy(false);
-
-            const compileMs = Number(msg.compileMs || 0);
-            const runMs = Number(msg.runMs || 0);
-            const totalMs = Number(msg.durationMs || 0);
-            if (durationEl) {
-                durationEl.textContent = compileMs >= 1
-                    ? `Compile: ${Math.round(compileMs)} ms | Run: ${Math.round(runMs)} ms | Total: ${Math.round(totalMs)} ms`
-                    : `Run: ${Math.round(runMs)} ms | Total: ${Math.round(totalMs)} ms`;
-            }
-            if (practiceBadgeEl) {
-                practiceBadgeEl.classList.remove("d-none");
-                practiceBadgeEl.textContent = "Local Practice Run (Not Server-Verified)";
-            }
-
-            if (stdoutEl) stdoutEl.textContent = String(msg.stdout || "");
-            if (stderrEl) stderrEl.textContent = String(msg.stderr || "");
-            if (stdoutMetaEl) {
-                const dropped = Number(msg.stdoutDroppedBytes || 0);
-                stdoutMetaEl.textContent = dropped > 0
-                    ? `${msg.stdoutBytes} B (truncated, +${dropped} B dropped)`
-                    : (msg.stdoutBytes ? `${msg.stdoutBytes} B` : "");
-            }
-            if (stderrMetaEl) {
-                const dropped = Number(msg.stderrDroppedBytes || 0);
-                stderrMetaEl.textContent = dropped > 0
-                    ? `${msg.stderrBytes} B (truncated, +${dropped} B dropped)`
-                    : (msg.stderrBytes ? `${msg.stderrBytes} B` : "");
-            }
-
-            if (msg.status === "OUTPUT_LIMIT_EXCEEDED" || msg.truncated) {
-                setRunnerBanner(
-                    `Output limit reached (${MAX_STDOUT_BYTES.toLocaleString()} bytes per stream). Execution stopped and remaining output was truncated.`,
-                    "warning"
-                );
-                setRunnerStatus("Finished — output limit exceeded.", false);
-            } else if (msg.status === "COMPILATION_ERROR") {
-                setRunnerBanner("Compilation or syntax error. Check the Errors / Diagnostics panel.", "danger");
-                setRunnerStatus("Compilation error.", false);
-            } else if (msg.status === "RUNTIME_ERROR") {
-                setRunnerBanner(`Program exited with runtime error (exit code ${msg.exitCode ?? "unknown"}).`, "danger");
-                setRunnerStatus("Runtime error.", false);
-            } else if (msg.status === "OK") {
-                setRunnerBanner("");
-                setRunnerStatus("Execution completed locally (exit 0).", false);
-            } else {
-                setRunnerBanner(`Finished with status: ${msg.status}.`, "warning");
-                setRunnerStatus(`Status: ${msg.status}.`, false);
-            }
-
-            saveLocalPracticeOnly({
-                language: msg.language,
-                status: msg.status,
-                compileMs,
-                runMs,
-                durationMs: totalMs,
-                truncated: Boolean(msg.truncated),
-            });
+            if (!isBatchRunning) setRunControlsBusy(false);
+            settleActiveJob(msg);
             return;
         }
 
@@ -433,26 +631,19 @@ document.addEventListener("DOMContentLoaded", () => {
                 return;
             }
             activeJobId = null;
-            setRunControlsBusy(false);
             if (msg.language !== "java" || msg.phase === "compile") {
                 runtimeLoadedForLang[msg.language] = false;
             }
-            setRunnerBanner(
-                msg.message || `Execution timed out after ${msg.timeoutMs} ms. Worker terminated.`,
-                "warning"
-            );
-            setRunnerStatus(`Timed out (${msg.phase || "execution"}).`, false);
-            if (durationEl) durationEl.textContent = `Duration: timed out (${Math.round(msg.durationMs || 0)} ms)`;
+            if (!isBatchRunning) setRunControlsBusy(false);
+            settleActiveJob(msg);
             return;
         }
 
         if (msg.type === "RUN_CANCEL" && matchesActive) {
             clearParentWatchdog();
             activeJobId = null;
-            setRunControlsBusy(false);
-            setRunnerBanner("Execution cancelled and worker stopped.", "secondary");
-            setRunnerStatus("Cancelled.", false);
-            if (durationEl) durationEl.textContent = `Duration: cancelled (${Math.round(msg.durationMs || 0)} ms)`;
+            if (!isBatchRunning) setRunControlsBusy(false);
+            settleActiveJob(msg);
             return;
         }
 
@@ -461,16 +652,527 @@ document.addEventListener("DOMContentLoaded", () => {
             if (matchesInit) {
                 initJobId = null;
                 runtimeLoadedForLang[msg.language] = false;
-            } else {
-                activeJobId = null;
-                setRunControlsBusy(false);
+                const errMsg = msg.message || msg.stderr || "Runner error.";
+                if (stderrEl) stderrEl.textContent = String(errMsg);
+                setRunnerBanner(errMsg, "danger");
+                setRunnerStatus(`Error (${msg.errorCode || "RUNNER_ERROR"}).`, false);
+                return;
             }
-            const errMsg = msg.message || msg.stderr || "Runner error.";
-            if (stderrEl) stderrEl.textContent = String(errMsg);
-            setRunnerBanner(errMsg, "danger");
-            setRunnerStatus(`Error (${msg.errorCode || "RUNNER_ERROR"}).`, false);
+            activeJobId = null;
+            if (!isBatchRunning) setRunControlsBusy(false);
+            settleActiveJob(msg);
         }
     });
+
+    // -----------------------------------------------------------------------
+    // Custom Local Test-Case Manager & Deterministic Evaluation (Phase 5D-C)
+    // -----------------------------------------------------------------------
+
+    function updateFloatOptionVisibility() {
+        const isFloat = tcModeSelect && tcModeSelect.value === "floating_point";
+        document.querySelectorAll(".tc-float-opts").forEach((el) => {
+            el.classList.toggle("d-none", !isFloat);
+        });
+    }
+
+    function openTestEditor(existing = null) {
+        if (!tcEditorCardEl) return;
+        editingTestCaseId = existing ? existing.testCaseId : null;
+        if (tcEditorTitleEl) {
+            tcEditorTitleEl.textContent = existing ? "Edit Custom Test Case" : "Add Custom Test Case";
+        }
+        if (tcNameInput) tcNameInput.value = existing ? existing.name : "";
+        if (tcModeSelect) tcModeSelect.value = existing ? existing.comparisonMode : "normalized_lines";
+        if (tcAbsTolInput) {
+            tcAbsTolInput.value = existing?.comparatorOptions?.absTol ?? DEFAULT_FLOAT_ABS_TOL;
+        }
+        if (tcRelTolInput) {
+            tcRelTolInput.value = existing?.comparatorOptions?.relTol ?? DEFAULT_FLOAT_REL_TOL;
+        }
+        if (tcDescInput) tcDescInput.value = existing?.description || "";
+        if (tcStdinInput) tcStdinInput.value = existing ? existing.stdin : "";
+        if (tcExpectedInput) tcExpectedInput.value = existing ? existing.expectedStdout : "";
+        if (tcEditorErrorEl) {
+            tcEditorErrorEl.classList.add("d-none");
+            tcEditorErrorEl.textContent = "";
+        }
+        updateFloatOptionVisibility();
+        tcEditorCardEl.classList.remove("d-none");
+        if (tcNameInput) tcNameInput.focus();
+    }
+
+    function closeTestEditor() {
+        editingTestCaseId = null;
+        if (tcEditorCardEl) tcEditorCardEl.classList.add("d-none");
+        if (tcEditorErrorEl) {
+            tcEditorErrorEl.classList.add("d-none");
+            tcEditorErrorEl.textContent = "";
+        }
+    }
+
+    function persistCurrentTests() {
+        if (!currentProblemKey) return;
+        const saved = saveProblemTests(safeLocalStorage(), currentProblemKey, testCases);
+        if (!saved.ok) {
+            showStorageNotice(saved.message || "Unable to save custom test cases locally.", "warning");
+        } else {
+            showStorageNotice("");
+        }
+    }
+
+    function renderPracticeHistory() {
+        if (!tcHistoryListEl) return;
+        tcHistoryListEl.replaceChildren();
+        if (!currentProblemKey) {
+            tcHistoryListEl.textContent = "History appears after generating a problem and running local tests.";
+            return;
+        }
+        const loaded = loadPracticeHistory(safeLocalStorage(), currentProblemKey);
+        if (!loaded.ok) {
+            tcHistoryListEl.textContent = "Browser local storage is unavailable.";
+            return;
+        }
+        if (!loaded.entries.length) {
+            tcHistoryListEl.textContent = "No local practice runs recorded for this problem yet.";
+            return;
+        }
+        const items = [...loaded.entries].reverse();
+        items.forEach((entry) => {
+            const row = document.createElement("div");
+            row.className = "tc-history-row d-flex flex-wrap justify-content-between gap-2 font-monospace";
+            const pctText = entry.percentage === null ? "—" : `${entry.percentage}%`;
+            const dt = new Date(entry.savedAt).toLocaleTimeString();
+            const left = document.createElement("span");
+            left.textContent = `${dt} · ${entry.language} · ${entry.passed}/${entry.executed} passed (${pctText})`;
+            const right = document.createElement("span");
+            right.className = "text-muted";
+            right.textContent = `${entry.totalDurationMs} ms · local only`;
+            row.appendChild(left);
+            row.appendChild(right);
+            tcHistoryListEl.appendChild(row);
+        });
+    }
+
+    function renderSummaryCard() {
+        if (!tcSummaryCardEl || !tcSummaryPctEl || !tcSummaryMetricsEl) return;
+        const orderedResults = testCases
+            .map((tc) => testResultsById[tc.testCaseId])
+            .filter(Boolean);
+        if (!orderedResults.length) {
+            tcSummaryCardEl.classList.add("d-none");
+            return;
+        }
+        const summary = computePracticeSummary(orderedResults, testCases.length);
+        tcSummaryCardEl.classList.remove("d-none");
+        tcSummaryPctEl.textContent = summary.percentage === null
+            ? "No tests executed"
+            : `${summary.percentage}% local practice`;
+        tcSummaryPctEl.className = "badge fs-6 font-monospace " + (
+            summary.percentage === 100
+                ? "bg-success text-light"
+                : summary.percentage === null
+                    ? "bg-secondary text-light"
+                    : "bg-warning text-dark"
+        );
+        tcSummaryMetricsEl.replaceChildren();
+        const metrics = [
+            `Total: ${summary.total}`,
+            `Executed: ${summary.executed}`,
+            `Passed: ${summary.passed}`,
+            `Wrong Answer: ${summary.failed}`,
+            `Compile/Runtime/Limit Errors: ${summary.errors}`,
+            `Cancelled: ${summary.cancelled}`,
+            `Time: ${summary.totalDurationMs} ms`,
+        ];
+        metrics.forEach((m) => {
+            const span = document.createElement("span");
+            span.textContent = m;
+            tcSummaryMetricsEl.appendChild(span);
+        });
+    }
+
+    function renderTestCases() {
+        if (tabCountEl) {
+            tabCountEl.textContent = `${testCases.length}/${PRACTICE_LIMITS.maxTestCasesPerProblem}`;
+        }
+        if (tcEmptyStateEl) {
+            tcEmptyStateEl.classList.toggle("d-none", testCases.length > 0);
+        }
+        if (!tcListEl) return;
+        tcListEl.replaceChildren();
+
+        testCases.forEach((tc) => {
+            const res = testResultsById[tc.testCaseId] || null;
+            const card = document.createElement("div");
+            card.className = "tc-card";
+            card.setAttribute("role", "listitem");
+            card.dataset.testCaseId = tc.testCaseId;
+
+            const header = document.createElement("div");
+            header.className = "tc-card-header";
+
+            const titleWrap = document.createElement("div");
+            titleWrap.className = "d-flex flex-wrap align-items-center gap-2";
+            const nameEl = document.createElement("strong");
+            nameEl.className = "small text-light";
+            nameEl.textContent = tc.name;
+            titleWrap.appendChild(nameEl);
+
+            const provBadge = document.createElement("span");
+            provBadge.className = "badge bg-surface border border-secondary text-secondary";
+            provBadge.textContent = tc.provenance;
+            titleWrap.appendChild(provBadge);
+
+            const modeBadge = document.createElement("span");
+            modeBadge.className = "badge bg-surface border border-secondary text-info";
+            modeBadge.textContent = MODE_LABELS[tc.comparisonMode] || tc.comparisonMode;
+            titleWrap.appendChild(modeBadge);
+
+            if (res) {
+                const stBadge = document.createElement("span");
+                stBadge.className = `badge tc-status-badge tc-status-${res.status}`;
+                stBadge.textContent = res.status;
+                titleWrap.appendChild(stBadge);
+
+                const durSpan = document.createElement("span");
+                durSpan.className = "small text-muted font-monospace";
+                durSpan.textContent = `${Math.round(res.durationMs)} ms` + (res.cachedCompile ? " (cached compile)" : "");
+                titleWrap.appendChild(durSpan);
+            }
+
+            const actions = document.createElement("div");
+            actions.className = "d-flex flex-wrap gap-1";
+
+            const runOneBtn = document.createElement("button");
+            runOneBtn.type = "button";
+            runOneBtn.className = "btn btn-sm btn-outline-info py-0 px-2 tc-item-action";
+            runOneBtn.textContent = "Run";
+            runOneBtn.disabled = !RUNNER_ORIGIN || Boolean(activeJobId) || isBatchRunning;
+            runOneBtn.addEventListener("click", () => runSingleTestCase(tc.testCaseId));
+            actions.appendChild(runOneBtn);
+
+            const editBtn = document.createElement("button");
+            editBtn.type = "button";
+            editBtn.className = "btn btn-sm btn-outline-secondary py-0 px-2 tc-item-action";
+            editBtn.textContent = "Edit";
+            editBtn.disabled = Boolean(activeJobId) || isBatchRunning;
+            editBtn.addEventListener("click", () => openTestEditor(tc));
+            actions.appendChild(editBtn);
+
+            const dupBtn = document.createElement("button");
+            dupBtn.type = "button";
+            dupBtn.className = "btn btn-sm btn-outline-secondary py-0 px-2 tc-item-action";
+            dupBtn.textContent = "Duplicate";
+            dupBtn.disabled = Boolean(activeJobId) || isBatchRunning || testCases.length >= PRACTICE_LIMITS.maxTestCasesPerProblem;
+            dupBtn.addEventListener("click", () => {
+                if (testCases.length >= PRACTICE_LIMITS.maxTestCasesPerProblem) return;
+                const copy = {
+                    ...tc,
+                    testCaseId: generateTestCaseId(),
+                    name: `${tc.name} (Copy)`.slice(0, PRACTICE_LIMITS.maxNameChars),
+                    provenance: "user_defined",
+                };
+                testCases.push(copy);
+                persistCurrentTests();
+                renderTestCases();
+            });
+            actions.appendChild(dupBtn);
+
+            const delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.className = "btn btn-sm btn-outline-danger py-0 px-2 tc-item-action";
+            delBtn.textContent = "Delete";
+            delBtn.disabled = Boolean(activeJobId) || isBatchRunning;
+            delBtn.addEventListener("click", () => {
+                testCases = testCases.filter((item) => item.testCaseId !== tc.testCaseId);
+                delete testResultsById[tc.testCaseId];
+                persistCurrentTests();
+                renderTestCases();
+            });
+            actions.appendChild(delBtn);
+
+            header.appendChild(titleWrap);
+            header.appendChild(actions);
+            card.appendChild(header);
+
+            if (tc.description) {
+                const descEl = document.createElement("div");
+                descEl.className = "small text-muted mt-1";
+                descEl.textContent = tc.description;
+                card.appendChild(descEl);
+            }
+
+            if (res) {
+                const details = document.createElement("details");
+                details.className = "mt-2";
+                details.open = res.status !== "PASSED";
+                const sumEl = document.createElement("summary");
+                sumEl.className = "small text-secondary tc-history-summary";
+                sumEl.textContent = res.status === "PASSED"
+                    ? "View output details"
+                    : (res.firstDifference?.summary || `Inspect ${res.status} details`);
+                details.appendChild(sumEl);
+
+                const body = document.createElement("div");
+                body.className = "row g-2 mt-1";
+
+                if (res.firstDifference) {
+                    const diffCol = document.createElement("div");
+                    diffCol.className = "col-12";
+                    const diffBox = document.createElement("div");
+                    diffBox.className = "tc-diff-box text-warning font-monospace";
+                    diffBox.textContent = `First difference: ${res.firstDifference.summary}\nExpected: ${res.firstDifference.expectedPreview}\nActual:   ${res.firstDifference.actualPreview}`;
+                    diffCol.appendChild(diffBox);
+                    body.appendChild(diffCol);
+                }
+
+                const expCol = document.createElement("div");
+                expCol.className = "col-md-6";
+                const expLbl = document.createElement("div");
+                expLbl.className = "small text-muted mb-1";
+                expLbl.textContent = `Expected stdout (${utf8ByteLength(res.expectedStdout)} B)`;
+                const expPre = document.createElement("pre");
+                expPre.className = "tc-diff-box text-light font-monospace mb-0";
+                expPre.textContent = res.expectedStdout === "" ? "<empty>" : res.expectedStdout;
+                expCol.appendChild(expLbl);
+                expCol.appendChild(expPre);
+                body.appendChild(expCol);
+
+                const actCol = document.createElement("div");
+                actCol.className = "col-md-6";
+                const actLbl = document.createElement("div");
+                actLbl.className = "small text-muted mb-1";
+                actLbl.textContent = `Actual stdout (${utf8ByteLength(res.actualStdout)} B)${res.truncated ? " — TRUNCATED" : ""}`;
+                const actPre = document.createElement("pre");
+                actPre.className = "tc-diff-box text-light font-monospace mb-0";
+                actPre.textContent = res.actualStdout === "" ? "<empty>" : res.actualStdout;
+                actCol.appendChild(actLbl);
+                actCol.appendChild(actPre);
+                body.appendChild(actCol);
+
+                if (res.stderr) {
+                    const errCol = document.createElement("div");
+                    errCol.className = "col-12";
+                    const errLbl = document.createElement("div");
+                    errLbl.className = "small text-danger mb-1";
+                    errLbl.textContent = "stderr / compiler diagnostics";
+                    const errPre = document.createElement("pre");
+                    errPre.className = "tc-diff-box runner-stderr-box font-monospace mb-0";
+                    errPre.textContent = res.stderr;
+                    errCol.appendChild(errLbl);
+                    errCol.appendChild(errPre);
+                    body.appendChild(errCol);
+                }
+
+                details.appendChild(body);
+                card.appendChild(details);
+            }
+
+            tcListEl.appendChild(card);
+        });
+
+        renderSummaryCard();
+        setRunControlsBusy(Boolean(activeJobId) || isBatchRunning);
+    }
+
+    function restoreSavedTestsForCurrentProblem() {
+        if (!currentProblemKey) return;
+        const loaded = loadProblemTests(safeLocalStorage(), currentProblemKey);
+        if (!loaded.ok) {
+            showStorageNotice(`Local storage unavailable (${loaded.message}). Custom tests work in memory for this session.`, "warning");
+            return;
+        }
+        testCases = loaded.cases;
+        testResultsById = {};
+        if (loaded.reset) {
+            showStorageNotice(loaded.message, "warning");
+        } else {
+            showStorageNotice("");
+        }
+        renderTestCases();
+        renderPracticeHistory();
+    }
+
+    function validateCodeForExecution() {
+        const code = codeEditor.value;
+        if (!RUNNER_ORIGIN) {
+            window.showToast("Browser execution runner is not configured.", "danger");
+            return null;
+        }
+        if (!code.trim()) {
+            window.showToast("Please write some code before running.", "danger");
+            return null;
+        }
+        if (code.length > MAX_CODE_CHARS) {
+            window.showToast(`Code exceeds ${MAX_CODE_CHARS} characters.`, "danger");
+            return null;
+        }
+        return code;
+    }
+
+    async function runSingleTestCase(testCaseId) {
+        const tc = testCases.find((item) => item.testCaseId === testCaseId);
+        if (!tc) return;
+        const code = validateCodeForExecution();
+        if (code === null) return;
+        const lang = languageSelect ? languageSelect.value : "javascript";
+        isBatchRunning = true;
+        batchAbortRequested = false;
+        setRunControlsBusy(true);
+        try {
+            const rawRes = await executeOnceInRunner(lang, code, tc.stdin, {
+                updateConsole: false,
+                isolateGlobal: lang === "javascript",
+            });
+            testResultsById[tc.testCaseId] = classifyTestResult(rawRes, tc);
+            setRunnerStatus(`Test "${tc.name}": ${testResultsById[tc.testCaseId].status}.`, false);
+        } finally {
+            isBatchRunning = false;
+            batchAbortRequested = false;
+            renderTestCases();
+        }
+    }
+
+    async function runAllTestCases() {
+        if (!testCases.length) {
+            window.showToast("Add at least one custom test case first.", "primary");
+            return;
+        }
+        const code = validateCodeForExecution();
+        if (code === null) return;
+        if (activeJobId || isBatchRunning) return;
+
+        const lang = languageSelect ? languageSelect.value : "javascript";
+        isBatchRunning = true;
+        batchAbortRequested = false;
+        testResultsById = {};
+        setRunnerBanner("");
+        if (tcProgressWrapEl) tcProgressWrapEl.classList.remove("d-none");
+        renderTestCases();
+
+        const snapshot = [...testCases];
+        let completed = 0;
+
+        try {
+            for (let i = 0; i < snapshot.length; i++) {
+                const tc = snapshot[i];
+                if (batchAbortRequested) break;
+                if (tcProgressTextEl) tcProgressTextEl.textContent = `Running "${tc.name}"...`;
+                if (tcProgressCountEl) tcProgressCountEl.textContent = `${i + 1} / ${snapshot.length}`;
+                if (tcProgressBarEl) {
+                    const pct = Math.round((i / snapshot.length) * 100);
+                    tcProgressBarEl.style.width = `${pct}%`;
+                    tcProgressBarEl.setAttribute("aria-valuenow", String(pct));
+                }
+
+                const rawRes = await executeOnceInRunner(lang, code, tc.stdin, {
+                    updateConsole: false,
+                    isolateGlobal: lang === "javascript",
+                });
+                testResultsById[tc.testCaseId] = classifyTestResult(rawRes, tc);
+                completed++;
+                renderTestCases();
+
+                if (batchAbortRequested || testResultsById[tc.testCaseId].status === "CANCELLED") {
+                    break;
+                }
+            }
+
+            if (tcProgressBarEl) {
+                const pct = Math.round((completed / snapshot.length) * 100);
+                tcProgressBarEl.style.width = `${pct}%`;
+                tcProgressBarEl.setAttribute("aria-valuenow", String(pct));
+            }
+            if (tcProgressTextEl) {
+                tcProgressTextEl.textContent = batchAbortRequested
+                    ? `Stopped after ${completed} of ${snapshot.length} test(s).`
+                    : `Finished ${completed} of ${snapshot.length} local test(s).`;
+            }
+
+            const ordered = snapshot.map((tc) => testResultsById[tc.testCaseId]).filter(Boolean);
+            const summary = computePracticeSummary(ordered, snapshot.length);
+            if (currentProblemKey && ordered.length > 0) {
+                appendPracticeHistory(safeLocalStorage(), currentProblemKey, lang, summary);
+                renderPracticeHistory();
+            }
+            setRunnerStatus(
+                batchAbortRequested
+                    ? `Practice tests stopped (${summary.passed}/${summary.executed} passed).`
+                    : `Local practice complete: ${summary.passed}/${summary.executed} passed (${summary.percentage === null ? "—" : summary.percentage + "%"}).`,
+                false
+            );
+        } finally {
+            isBatchRunning = false;
+            batchAbortRequested = false;
+            renderTestCases();
+        }
+    }
+
+    if (tcModeSelect) tcModeSelect.addEventListener("change", updateFloatOptionVisibility);
+    if (tcAddBtn) tcAddBtn.addEventListener("click", () => openTestEditor(null));
+    if (tcCancelEditBtn) tcCancelEditBtn.addEventListener("click", closeTestEditor);
+    if (tcRunAllBtn) tcRunAllBtn.addEventListener("click", runAllTestCases);
+    if (tcStopBtn) tcStopBtn.addEventListener("click", stopActiveRun);
+    if (tcClearResultsBtn) {
+        tcClearResultsBtn.addEventListener("click", () => {
+            testResultsById = {};
+            if (tcProgressWrapEl) tcProgressWrapEl.classList.add("d-none");
+            renderTestCases();
+        });
+    }
+    if (tcRestoreBtn) {
+        tcRestoreBtn.addEventListener("click", () => {
+            restoreSavedTestsForCurrentProblem();
+            window.showToast("Custom test cases reloaded from browser storage.", "primary");
+        });
+    }
+    if (tcSaveBtn) {
+        tcSaveBtn.addEventListener("click", () => {
+            const mode = tcModeSelect ? tcModeSelect.value : "normalized_lines";
+            const candidate = {
+                schemaVersion: PRACTICE_SCHEMA_VERSION,
+                testCaseId: editingTestCaseId || generateTestCaseId(),
+                name: tcNameInput ? tcNameInput.value : "",
+                stdin: tcStdinInput ? tcStdinInput.value : "",
+                expectedStdout: tcExpectedInput ? tcExpectedInput.value : "",
+                comparisonMode: mode,
+                provenance: "user_defined",
+            };
+            const desc = tcDescInput ? tcDescInput.value.trim() : "";
+            if (desc) candidate.description = desc;
+            if (mode === "floating_point") {
+                candidate.comparatorOptions = {
+                    absTol: Number(tcAbsTolInput?.value),
+                    relTol: Number(tcRelTolInput?.value),
+                };
+            }
+            const check = validateTestCase(candidate);
+            if (!check.ok) {
+                if (tcEditorErrorEl) {
+                    tcEditorErrorEl.textContent = check.message;
+                    tcEditorErrorEl.classList.remove("d-none");
+                }
+                return;
+            }
+            if (!editingTestCaseId && testCases.length >= PRACTICE_LIMITS.maxTestCasesPerProblem) {
+                if (tcEditorErrorEl) {
+                    tcEditorErrorEl.textContent = `Maximum ${PRACTICE_LIMITS.maxTestCasesPerProblem} test cases allowed per problem.`;
+                    tcEditorErrorEl.classList.remove("d-none");
+                }
+                return;
+            }
+            if (editingTestCaseId) {
+                const idx = testCases.findIndex((item) => item.testCaseId === editingTestCaseId);
+                if (idx >= 0) testCases[idx] = check.value;
+                delete testResultsById[editingTestCaseId];
+            } else {
+                testCases.push(check.value);
+            }
+            persistCurrentTests();
+            closeTestEditor();
+            renderTestCases();
+        });
+    }
 
     // Enable basic Tab key support in text area
     codeEditor.addEventListener("keydown", function (e) {
@@ -486,19 +1188,18 @@ document.addEventListener("DOMContentLoaded", () => {
     if (languageSelect) {
         languageSelect.addEventListener("change", () => {
             updateCompatNotice();
-            if (activeJobId) {
+            if (activeJobId || isBatchRunning) {
                 stopActiveRun();
             }
             if (workspaceVisible && RUNNER_ORIGIN) {
-                const lang = languageSelect.value;
-                mountRunnerForLanguage(lang, true);
+                mountRunnerForLanguage(languageSelect.value, true);
             }
         });
     }
 
     if (loadStarterBtn) {
         loadStarterBtn.addEventListener("click", () => {
-            const lang = languageSelect ? languageSelect.value : "python";
+            const lang = languageSelect ? languageSelect.value : "javascript";
             if (STARTER_TEMPLATES[lang]) {
                 codeEditor.value = STARTER_TEMPLATES[lang];
             }
@@ -507,26 +1208,15 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (runBtn) {
         runBtn.addEventListener("click", () => {
-            if (!RUNNER_ORIGIN) {
-                window.showToast("Browser execution runner is not configured.", "danger");
-                return;
-            }
-            const code = codeEditor.value;
-            if (!code.trim()) {
-                window.showToast("Please write some code before running.", "danger");
-                return;
-            }
-            if (code.length > MAX_CODE_CHARS) {
-                window.showToast(`Code exceeds ${MAX_CODE_CHARS} characters.`, "danger");
-                return;
-            }
+            const code = validateCodeForExecution();
+            if (code === null) return;
             const stdin = stdinEl ? stdinEl.value : "";
             if (stdin.length > MAX_STDIN_CHARS) {
                 window.showToast(`Input exceeds ${MAX_STDIN_CHARS} characters.`, "danger");
                 return;
             }
-            const lang = languageSelect ? languageSelect.value : "python";
-            startRunInRunner(lang, code, stdin);
+            const lang = languageSelect ? languageSelect.value : "javascript";
+            startSingleConsoleRun(lang, code, stdin);
         });
     }
 
@@ -537,7 +1227,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (resetRunnerBtn) {
         resetRunnerBtn.addEventListener("click", () => {
             if (!RUNNER_ORIGIN) return;
-            const lang = languageSelect ? languageSelect.value : "python";
+            const lang = languageSelect ? languageSelect.value : "javascript";
             runtimeLoadedForLang[lang] = false;
             destroyRunnerIframe();
             setRunnerBanner("Isolated runner iframe restarted.", "secondary");
@@ -571,15 +1261,17 @@ document.addEventListener("DOMContentLoaded", () => {
 
             if (res.ok && data.status === "success") {
                 populateWorkspace(data.data);
+                currentProblemKey = sanitizeProblemKey(data.data.problem_id) || `session_${generateTestCaseId()}`;
+                restoreSavedTestsForCurrentProblem();
+
                 document.getElementById("coding-setup").classList.add("d-none");
                 workspaceEl.classList.remove("d-none");
                 workspaceEl.classList.add("d-flex");
                 workspaceVisible = true;
                 updateCompatNotice();
 
-                // Lazy load only the currently selected language runtime.
                 if (RUNNER_ORIGIN) {
-                    mountRunnerForLanguage(languageSelect ? languageSelect.value : "python", true);
+                    mountRunnerForLanguage(languageSelect ? languageSelect.value : "javascript", true);
                 }
 
                 let parsedMins = parseInt(data.data.expected_time, 10);
@@ -614,7 +1306,7 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         }
 
-        if (activeJobId) {
+        if (activeJobId || isBatchRunning) {
             stopActiveRun();
         }
 
@@ -627,7 +1319,7 @@ document.addEventListener("DOMContentLoaded", () => {
         submitBtn.disabled = true;
 
         try {
-            // Explicitly send ONLY code and language — never browser-local run results.
+            // Explicitly send ONLY code and language — never browser-local practice results.
             const res = await fetch("/api/coding/submit", {
                 method: "POST",
                 headers: {
@@ -660,7 +1352,6 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    // Submit code solution for AI-assisted static review (separate from Run Code)
     submitBtn.addEventListener("click", () => submitSolution(false));
 
     function populateWorkspace(prob) {
