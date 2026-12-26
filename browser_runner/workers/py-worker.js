@@ -72,12 +72,17 @@ async function ensurePyodide() {
   if (!pyodidePromise) {
     const t0 = performance.now();
     pyodidePromise = (async () => {
-      _origImportScripts(`${PYODIDE_INDEX}pyodide.js`);
+      if (typeof loadPyodide !== 'function') {
+        _origImportScripts(`${PYODIDE_INDEX}pyodide.js`);
+      }
       const py = await loadPyodide({ indexURL: PYODIDE_INDEX });
       pyodideInstance = py;
       disableNetworkPermanently();
       return { pyodide: py, startupMs: performance.now() - t0 };
-    })();
+    })().catch((err) => {
+      pyodidePromise = null;
+      throw err;
+    });
   }
   return pyodidePromise;
 }

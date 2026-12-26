@@ -344,14 +344,19 @@ async function ensureToolchain() {
   if (!toolchainPromise) {
     const t0 = performance.now();
     toolchainPromise = (async () => {
-      _origImportScripts('../assets/clang-js/clang-wasm-toolchain.global.js');
+      if (!self.clangWasmToolchain) {
+        _origImportScripts('../assets/clang-js/clang-wasm-toolchain.global.js');
+      }
       const baseUrl = new URL('../assets/clang/', self.location.href);
       const tc = await self.clangWasmToolchain.createToolchain({ baseUrl });
       toolchainInstance = tc;
       startupMs = performance.now() - t0;
       disableNetworkPermanently();
       return { toolchain: tc, startupMs };
-    })();
+    })().catch((err) => {
+      toolchainPromise = null;
+      throw err;
+    });
   }
   return toolchainPromise;
 }

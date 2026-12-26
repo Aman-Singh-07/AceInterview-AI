@@ -516,6 +516,9 @@ document.addEventListener("DOMContentLoaded", () => {
         if (activeIframe && activeIframe.parentNode) {
             activeIframe.parentNode.removeChild(activeIframe);
         }
+        if (activeFrameLang && activeFrameLang !== "javascript") {
+            runtimeLoadedForLang[activeFrameLang] = false;
+        }
         activeIframe = null;
         activeFrameLang = null;
         isBatchRunning = false;

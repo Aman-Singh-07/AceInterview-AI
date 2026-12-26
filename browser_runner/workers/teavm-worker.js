@@ -33,7 +33,10 @@ async function ensureCompiler() {
       compiler = c;
       startupMs = performance.now() - t0;
       return { compiler: c, startupMs };
-    })();
+    })().catch((err) => {
+      compilerPromise = null;
+      throw err;
+    });
   }
   return compilerPromise;
 }
