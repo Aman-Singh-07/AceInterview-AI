@@ -146,7 +146,15 @@ def test_interview_failure_preserves_state_and_prevents_duplicate_submission(cli
 
     # Retry succeeds and advances to index 1
     mock_granite_ai.return_value = (json.dumps({
-        "score": 8.0, "strengths": ["Clear"], "weaknesses": ["None"],
+        "rubric_type": "Technical",
+        "dimensions": [
+            {"key": "technical_correctness", "applicable": True, "rating": 3, "rationale": "Accurate."},
+            {"key": "reasoning_problem_solving", "applicable": True, "rating": 3, "rationale": "Good."},
+            {"key": "completeness_relevance", "applicable": True, "rating": 4, "rationale": "Complete."},
+            {"key": "practical_application", "applicable": True, "rating": 3, "rationale": "Practical."},
+            {"key": "clarity_precision", "applicable": True, "rating": 3, "rationale": "Clear."},
+        ],
+        "strengths": ["Clear"], "weaknesses": ["None"],
         "improved_answer": "Better", "interview_tip": "Keep going"
     }), None)
     ok_res = client.post("/api/interview/answer", json={"answer": "My detailed answer for Q1", "question_index": 0})
@@ -169,6 +177,7 @@ def test_coding_language_propagated_and_invalid_language_rejected(client, mock_g
         sess["resume_status"] = "completed"
         sess["ats_score"] = 80
         sess["active_problem"] = {"title": "Reverse Array", "problem": "Reverse an array in-place."}
+        sess["coding_status"] = "in_progress"
 
     # Invalid language rejected
     bad_lang = client.post("/api/coding/submit", json={"code": "int main(){}", "language": "cobol"})
@@ -186,7 +195,8 @@ def test_coding_language_propagated_and_invalid_language_rejected(client, mock_g
     assert ok.status_code == 200
 
     _, user_prompt = mock_granite_ai.call_args[0]
-    assert "Programming Language: Java" in user_prompt
+    sent_payload = json.loads(user_prompt.split("\n", 1)[1])
+    assert sent_payload["language"] == "Java"
 
     res_html = client.get("/coding/result").get_data(as_text=True)
     assert "Language: Java" in res_html
@@ -212,7 +222,8 @@ def test_coding_problem_structure_validation(mock_granite_ai):
     }), None)
     res = generate_coding_problem("Cloud Engineer", "Python", "Docker", "Hard")
     assert res["status"] == "success"
-    assert res["is_partial"] is True
+    assert res["is_fallback"] is True
+    assert res["eligible_for_official_score"] is False
     assert res["data"]["title"] == "Two Sum"
     assert res["data"]["difficulty"] == "Hard"
     assert res["data"]["expected_time"] == "45 mins"
@@ -221,7 +232,21 @@ def test_coding_problem_structure_validation(mock_granite_ai):
 
 
 def test_coding_individual_axis_maximums_and_invalid_scores_enforced(mock_granite_ai):
-    # Axis values exceeding maximums are clamped to (40, 20, 15, 15, 10) -> max 100
+    # Valid exact axis maximums (20, 40, 15, 15, 10) -> total 100
+    mock_granite_ai.return_value = (json.dumps({
+        "syntax_score": 20, "logic_score": 40, "readability_score": 15,
+        "complexity_score": 15, "edge_cases_score": 10,
+        "syntax_feedback": "ok", "logic_feedback": "ok", "readability_feedback": "ok",
+        "time_complexity": "O(1)", "space_complexity": "O(1)",
+        "bugs": [], "improvements": [], "explanation": "ok"
+    }), None)
+    max_ok = review_code("T", "D", "pass", language="Python")
+    for axis, limit in AXIS_LIMITS.items():
+        assert max_ok["data"][axis] == limit
+    assert max_ok["data"]["total_score"] == 100
+    assert max_ok["score_is_fallback"] is False
+
+    # Phase 5B: axis values exceeding maximums are REJECTED (never clamped into valid scores)
     mock_granite_ai.return_value = (json.dumps({
         "syntax_score": 99, "logic_score": 99, "readability_score": 99,
         "complexity_score": 99, "edge_cases_score": 99,
@@ -229,11 +254,10 @@ def test_coding_individual_axis_maximums_and_invalid_scores_enforced(mock_granit
         "time_complexity": "O(1)", "space_complexity": "O(1)",
         "bugs": [], "improvements": [], "explanation": "ok"
     }), None)
-    clamped = review_code("T", "D", "pass", language="Python")
-    for axis, limit in AXIS_LIMITS.items():
-        assert clamped["data"][axis] == limit
-    assert clamped["data"]["total_score"] == 100
-    assert clamped["score_is_fallback"] is False
+    over_max = review_code("T", "D", "pass", language="Python")
+    assert over_max["score_is_fallback"] is True
+    assert over_max["evaluation_status"] == "not_evaluable"
+    assert over_max["data"]["total_score"] is None
 
     # Negative/invalid score triggers score_is_fallback=True so official score isn't fabricated
     mock_granite_ai.return_value = (json.dumps({
@@ -421,6 +445,7 @@ def test_concurrent_duplicate_interview_and_coding_submissions_rejected(app, cli
         sess["interview_results"] = []
         sess["interview_status"] = STATUS_IN_PROGRESS
         sess["active_problem"] = {"title": "Two Sum", "problem": "Find pair"}
+        sess["coding_status"] = STATUS_IN_PROGRESS
 
     gate_entered = threading.Event()
     gate_release = threading.Event()
@@ -429,7 +454,15 @@ def test_concurrent_duplicate_interview_and_coding_submissions_rejected(app, cli
         gate_entered.set()
         gate_release.wait(timeout=2.0)
         return json.dumps({
-            "score": 8.0, "strengths": ["ok"], "weaknesses": ["none"],
+            "rubric_type": "Technical",
+            "dimensions": [
+                {"key": "technical_correctness", "applicable": True, "rating": 3, "rationale": "ok"},
+                {"key": "reasoning_problem_solving", "applicable": True, "rating": 3, "rationale": "ok"},
+                {"key": "completeness_relevance", "applicable": True, "rating": 4, "rationale": "ok"},
+                {"key": "practical_application", "applicable": True, "rating": 3, "rationale": "ok"},
+                {"key": "clarity_precision", "applicable": True, "rating": 3, "rationale": "ok"},
+            ],
+            "strengths": ["ok"], "weaknesses": ["none"],
             "improved_answer": "better", "interview_tip": "tip"
         }), None
 
@@ -513,6 +546,7 @@ def test_coach_context_reflects_invalidated_readiness_after_upstream_change(clie
         sess["overall_readiness"] = 85
         sess["roadmap_status"] = "completed"
         sess["active_problem"] = {"title": "Two Sum", "problem": "Find pair"}
+        sess["coding_status"] = "in_progress"
 
     # Submitting new coding review invalidates roadmap readiness
     mock_granite_ai.return_value = (json.dumps({

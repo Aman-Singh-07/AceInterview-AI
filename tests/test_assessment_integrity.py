@@ -105,11 +105,25 @@ def test_zero_and_boundary_scores_preserved_across_pipeline(client, mock_granite
     assert b"Pending" in dash.data
     assert b"100%" not in dash.data
 
-    # 2. Interview with legitimate 0 score (short answer)
+    # 2. Interview with legitimate 0 score (short answer evaluated through rubric)
     mock_granite_ai.return_value = (json.dumps({
         "questions": [{"id": 1, "category": "Technical", "difficulty": "Easy", "question": "What is HTTP?"}]
     }), None)
     assert client.post("/api/interview/start", json={"type": "Technical", "difficulty": "Easy", "num_questions": 1}).status_code == 200
+    mock_granite_ai.return_value = (json.dumps({
+        "rubric_type": "Technical",
+        "dimensions": [
+            {"key": "technical_correctness", "applicable": True, "rating": 0, "rationale": "Does not answer the question."},
+            {"key": "reasoning_problem_solving", "applicable": True, "rating": 0, "rationale": "No reasoning provided."},
+            {"key": "completeness_relevance", "applicable": True, "rating": 0, "rationale": "Not relevant."},
+            {"key": "practical_application", "applicable": True, "rating": 0, "rationale": "None."},
+            {"key": "clarity_precision", "applicable": True, "rating": 0, "rationale": "Does not address HTTP."},
+        ],
+        "strengths": ["Responded promptly."],
+        "weaknesses": ["Did not explain what HTTP is."],
+        "improved_answer": "Explain that HTTP is a stateless application-layer protocol.",
+        "interview_tip": "Briefly define the protocol and give one example.",
+    }), None)
     ans = client.post("/api/interview/answer", json={"answer": "no"})
     assert ans.status_code == 200
     assert ans.get_json()["feedback"]["score"] == 0
@@ -311,6 +325,12 @@ def test_fallback_partial_and_failed_ai_responses_handled_explicitly(client, moc
     assert "80 / 100" in res_html
 
     # 4. Coding genuine API failure -> HTTP 503 and failed status
+    mock_granite_ai.return_value = (json.dumps({
+        "title": "Valid Sum", "difficulty": "Easy", "problem": "Add two numbers.",
+        "examples": ["1, 2 -> 3"], "constraints": ["O(1)"], "topics": ["Math"],
+        "expected_time": "15 mins", "hints": ["Use +"],
+    }), None)
+    assert client.post("/api/coding/generate", json={"role": "SWE", "difficulty": "Easy"}).status_code == 200
     mock_granite_ai.return_value = (None, "IBM Watsonx Auth Error: Check your API Key.")
     sub_err = client.post("/api/coding/submit", json={"code": "def add(a, b): return a + b"})
     assert sub_err.status_code == 503
@@ -319,6 +339,15 @@ def test_fallback_partial_and_failed_ai_responses_handled_explicitly(client, moc
 
     # 5. Roadmap genuine API failure -> HTTP 503 and failed status (when assessments complete)
     with client.session_transaction() as sess:
+        sess["interview_questions"] = [{"id": 1, "category": "Technical", "difficulty": "Medium", "question": "Explain REST."}]
+        sess["interview_results"] = [{
+            "question_index": 0,
+            "question": "Explain REST.",
+            "answer": "REST uses stateless HTTP resources and standard verbs.",
+            "feedback": {"score": 7.0, "is_fallback": False, "score_is_fallback": False},
+            "is_fallback": False,
+            "score_is_fallback": False,
+        }]
         sess["interview_status"] = STATUS_COMPLETED
         sess["interview_score"] = 70
         sess["interview_unscored_count"] = 0

@@ -13,6 +13,12 @@ import threading
 import time
 from flask import session
 
+from schemas.interview import (
+    INTERVIEW_SCHEMA_VERSION,
+    InterviewSessionMetadata,
+    check_interview_completion_invariant,
+)
+
 _submission_locks_guard = threading.Lock()
 _submission_locks = {}
 _MAX_SUBMISSION_LOCKS = 256
@@ -48,6 +54,7 @@ DEFAULT_ROLE = "Software Engineer"
 STATUS_NOT_ATTEMPTED = "not_attempted"
 STATUS_IN_PROGRESS = "in_progress"
 STATUS_COMPLETED = "completed"
+STATUS_PROVISIONAL = "provisional"
 STATUS_FAILED = "failed"
 STATUS_FALLBACK = "fallback"
 
@@ -230,14 +237,35 @@ def get_full_resume_profile():
     }
 
 
-def start_interview_session(questions):
+def start_interview_session(questions, metadata=None):
     """Initializes an in-progress interview session and invalidates stale downstream state."""
     session['interview_questions'] = questions
     session['current_q_index'] = 0
     session['interview_results'] = []
+    session['interview_followups'] = {}
     session['interview_status'] = STATUS_IN_PROGRESS
+
+    if isinstance(metadata, dict):
+        meta_obj = InterviewSessionMetadata(**metadata)
+    else:
+        q_list = questions if isinstance(questions, list) else []
+        any_fb = any(isinstance(q, dict) and q.get('is_fallback') for q in q_list)
+        all_fb = bool(q_list) and all(isinstance(q, dict) and q.get('is_fallback') for q in q_list)
+        meta_obj = InterviewSessionMetadata(
+            interview_role=session.get('target_role') or DEFAULT_ROLE,
+            configured_num_questions=len(q_list),
+            started_at=time.time(),
+            generation_status="fallback" if all_fb else ("partial" if any_fb else "valid"),
+            questions_is_partial=bool(any_fb and not all_fb),
+            questions_is_fallback=all_fb,
+            lifecycle_status=STATUS_IN_PROGRESS,
+        )
+    session['interview_metadata'] = meta_obj.model_dump()
+
     session.pop('interview_score', None)
     session.pop('interview_is_partial', None)
+    session.pop('interview_is_provisional', None)
+    session.pop('interview_practice_score', None)
     session.pop('interview_scored_count', None)
     session.pop('interview_unscored_count', None)
     session.pop('interview_partial_average', None)
@@ -245,9 +273,49 @@ def start_interview_session(questions):
     session.modified = True
 
 
+def get_interview_metadata():
+    """Returns compact interview metadata with safe legacy defaults for older sessions."""
+    raw = session.get('interview_metadata')
+    if isinstance(raw, dict):
+        try:
+            meta = InterviewSessionMetadata(**raw).model_dump()
+            if session.get('interview_status'):
+                meta['lifecycle_status'] = session.get('interview_status')
+            return meta
+        except Exception:
+            pass
+
+    questions = session.get('interview_questions')
+    q_count = len(questions) if isinstance(questions, list) else 0
+    status = session.get('interview_status') or (
+        STATUS_COMPLETED if session.get('interview_score') is not None else STATUS_NOT_ATTEMPTED
+    )
+    return InterviewSessionMetadata(
+        schema_version=INTERVIEW_SCHEMA_VERSION,
+        interview_role=session.get('target_role') if q_count or status != STATUS_NOT_ATTEMPTED else None,
+        configured_num_questions=q_count,
+        lifecycle_status=status,
+        legacy_session=True,
+    ).model_dump()
+
+
+def _update_interview_metadata_lifecycle(status, completed_at=None):
+    raw = session.get('interview_metadata')
+    if not isinstance(raw, dict):
+        return
+    updated = dict(raw)
+    updated['lifecycle_status'] = status
+    if completed_at is not None:
+        updated['completed_at'] = completed_at
+    elif status != STATUS_COMPLETED:
+        updated.pop('completed_at', None)
+    session['interview_metadata'] = updated
+
+
 def mark_interview_failed():
     """Marks the interview stage as failed and invalidates downstream roadmap/report state."""
     session['interview_status'] = STATUS_FAILED
+    _update_interview_metadata_lifecycle(STATUS_FAILED)
     invalidate_downstream_roadmap()
     session.modified = True
 
@@ -256,120 +324,197 @@ def save_interview_score(score):
     """Persists the measured interview score (preserving legitimate 0 scores)."""
     session['interview_score'] = _safe_int(score, 0)
     session['interview_status'] = STATUS_COMPLETED
+    _update_interview_metadata_lifecycle(STATUS_COMPLETED, completed_at=time.time())
     session.pop('interview_unscored_count', None)
     session.pop('interview_partial_average', None)
     invalidate_downstream_roadmap()
     session.modified = True
 
 
-def finalize_interview_score(results):
+def _is_question_set_eligible_for_official_score():
     """
-    Averages valid per-answer scores (0-10 scale) into a 0-100 interview_score.
-    Preserves legitimate 0 scores and preserves all valid answer feedback.
+    Phase 4C (INT-04): separates answering all questions from question-generation
+    eligibility. Partial or fallback question sets stay usable as provisional
+    practice sessions, never producing official scores or unlocking Roadmap.
+    Legacy sessions without metadata or per-question fallback flags remain eligible.
+    """
+    questions = session.get('interview_questions')
+    if isinstance(questions, list):
+        for q in questions:
+            if isinstance(q, dict) and (q.get('is_fallback') is True or q.get('is_partial') is True):
+                return False
 
-    When EVERY entry has a valid score, computes round(sum/len * 10) and marks
-    the interview completed. When ANY entry failed, fell back, or lacked a valid
-    score, the interview is NOT marked completed (official interview_score stays
-    None), while scored-only stats are preserved transparently for recovery/retry.
+    raw_meta = session.get('interview_metadata')
+    if isinstance(raw_meta, dict) and not raw_meta.get('legacy_session'):
+        if raw_meta.get('eligible_for_official_score') is False:
+            return False
+        if raw_meta.get('questions_is_fallback') or raw_meta.get('questions_is_partial'):
+            return False
+        if raw_meta.get('generation_status') in (STATUS_FALLBACK, STATUS_FAILED, 'partial'):
+            return False
+    return True
+
+
+def finalize_interview_score(results, expected_questions=None):
     """
-    scores = []
-    any_partial = False
-    unscored_count = 0
-    for entry in (results or []):
-        feedback = entry.get('feedback') if isinstance(entry, dict) else {}
-        if not isinstance(feedback, dict):
-            feedback = {}
-        if (
-            not isinstance(entry, dict)
-            or entry.get('is_fallback')
-            or entry.get('score_is_fallback')
-            or entry.get('evaluation_failed')
-            or feedback.get('is_fallback')
-            or feedback.get('score_is_fallback')
-            or 'score' not in feedback
-            or feedback.get('score') is None
-            or isinstance(feedback.get('score'), bool)
-        ):
-            unscored_count += 1
-            continue
-        try:
-            val = float(feedback.get('score'))
-        except (TypeError, ValueError):
-            unscored_count += 1
-            continue
-        if not (0.0 <= val <= 10.0):
-            unscored_count += 1
-            continue
-        if entry.get('is_partial') or feedback.get('is_partial'):
-            any_partial = True
-        scores.append(val)
+    Averages valid per-answer scores (0-10 scale) into a 0-100 interview_score
+    only after verifying the full Phase 4B completion invariant (INT-01) AND
+    Phase 4C question-generation eligibility (INT-04):
+    - expected question count > 0,
+    - every required index in 0..expected_count-1 present exactly once,
+    - no missing, duplicate, out-of-range, or invalid indexes,
+    - zero unscored/fallback/failed entries remain, and
+    - question set was validly AI-generated (not partial or fallback).
+
+    Preserves legitimate 0 scores and all valid answer feedback. When
+    `expected_questions` is omitted and `session['interview_questions']` is
+    present, the session's configured question list is enforced strictly.
+    """
+    if expected_questions is None and 'interview_questions' in session:
+        effective_expected = session.get('interview_questions')
+    else:
+        effective_expected = expected_questions
+
+    check = check_interview_completion_invariant(results, expected_questions=effective_expected)
+    scores = check['valid_scores']
+    unscored_count = check['unscored_count']
+    any_partial = check['any_partial']
 
     session['interview_scored_count'] = len(scores)
     session['interview_unscored_count'] = unscored_count
 
-    if scores and unscored_count == 0:
+    if check['is_fully_complete']:
         average_out_of_10 = sum(scores) / len(scores)
         interview_score_percent = round(average_out_of_10 * 10)
-        session['interview_is_partial'] = any_partial
-        save_interview_score(interview_score_percent)
-        session['interview_scored_count'] = len(scores)
-        session['interview_unscored_count'] = 0
-    elif scores and unscored_count > 0:
-        # Mixed interview: preserve valid feedback and partial average for transparency,
-        # but do NOT mark completed or unlock downstream Roadmap/Report.
+        eligible = _is_question_set_eligible_for_official_score()
+        if eligible:
+            session['interview_is_partial'] = any_partial
+            session['interview_is_provisional'] = False
+            session.pop('interview_practice_score', None)
+            save_interview_score(interview_score_percent)
+            session['interview_scored_count'] = len(scores)
+            session['interview_unscored_count'] = 0
+        else:
+            # All answers evaluated, but question set used fallback or partial generation:
+            # preserve feedback & practice average honestly; keep official score None & Roadmap locked.
+            session['interview_score'] = None
+            session['interview_practice_score'] = interview_score_percent
+            session['interview_partial_average'] = interview_score_percent
+            session['interview_status'] = STATUS_PROVISIONAL
+            session['interview_is_provisional'] = True
+            session['interview_is_partial'] = True
+            _update_interview_metadata_lifecycle(STATUS_PROVISIONAL, completed_at=time.time())
+            invalidate_downstream_roadmap()
+            session.modified = True
+    elif check['expected_count'] <= 0:
         session['interview_score'] = None
+        session.pop('interview_partial_average', None)
+        session.pop('interview_practice_score', None)
+        session['interview_is_provisional'] = False
+        session['interview_status'] = STATUS_NOT_ATTEMPTED if not (results or []) else STATUS_FALLBACK
+        session['interview_is_partial'] = False
+        _update_interview_metadata_lifecycle(session['interview_status'])
+        invalidate_downstream_roadmap()
+        session.modified = True
+    elif check['has_structural_gap']:
+        # Missing, duplicate, or out-of-range question indexes: NEVER complete!
+        session['interview_score'] = None
+        session.pop('interview_practice_score', None)
+        session['interview_is_provisional'] = False
+        if scores:
+            session['interview_partial_average'] = round((sum(scores) / len(scores)) * 10)
+        else:
+            session.pop('interview_partial_average', None)
+        session['interview_status'] = STATUS_IN_PROGRESS
+        session['interview_is_partial'] = bool(any_partial or scores)
+        _update_interview_metadata_lifecycle(STATUS_IN_PROGRESS)
+        invalidate_downstream_roadmap()
+        session.modified = True
+    elif scores and unscored_count > 0:
+        # Mixed interview (all questions answered, at least one fallback/unscored):
+        # preserve valid feedback and partial average, keep downstream locked.
+        session['interview_score'] = None
+        session.pop('interview_practice_score', None)
+        session['interview_is_provisional'] = False
         session['interview_partial_average'] = round((sum(scores) / len(scores)) * 10)
         session['interview_status'] = STATUS_FALLBACK
         session['interview_is_partial'] = True
+        _update_interview_metadata_lifecycle(STATUS_FALLBACK)
         invalidate_downstream_roadmap()
         session.modified = True
     else:
         session['interview_score'] = None
         session.pop('interview_partial_average', None)
+        session.pop('interview_practice_score', None)
+        session['interview_is_provisional'] = False
         session['interview_status'] = STATUS_FALLBACK
         session['interview_is_partial'] = False
+        _update_interview_metadata_lifecycle(STATUS_FALLBACK)
         invalidate_downstream_roadmap()
         session.modified = True
 
+    return check
+
 
 def get_unscored_interview_indices():
-    """Returns indices inside session['interview_results'] that fell back or lack a valid score."""
-    indices = []
-    for idx, entry in enumerate(session.get('interview_results') or []):
-        feedback = entry.get('feedback') if isinstance(entry, dict) else {}
-        if not isinstance(feedback, dict):
-            feedback = {}
-        is_bad = (
-            not isinstance(entry, dict)
-            or entry.get('is_fallback')
-            or entry.get('score_is_fallback')
-            or entry.get('evaluation_failed')
-            or feedback.get('is_fallback')
-            or feedback.get('score_is_fallback')
-            or 'score' not in feedback
-            or feedback.get('score') is None
-            or isinstance(feedback.get('score'), bool)
-        )
-        if not is_bad:
-            try:
-                val = float(feedback.get('score'))
-                is_bad = not (0.0 <= val <= 10.0)
-            except (TypeError, ValueError):
-                is_bad = True
-        if is_bad:
-            indices.append(idx)
-    return indices
+    """Returns sorted canonical question indices inside session['interview_results'] that lack a valid score."""
+    results = session.get('interview_results') or []
+    expected = session.get('interview_questions') if 'interview_questions' in session else None
+    check = check_interview_completion_invariant(results, expected_questions=expected)
+    return check['unscored_indices']
 
 
-def start_coding_session(problem):
-    """Records a newly generated coding problem as in_progress and clears stale review state."""
+def start_coding_session(problem, metadata=None):
+    """
+    Records a coding problem as in_progress, persists provenance metadata, clears
+    ALL stale state from any prior attempt (including last_code/last_language),
+    and invalidates downstream roadmap state.
+    """
     session['active_problem'] = problem
     session['coding_status'] = STATUS_IN_PROGRESS
+    if isinstance(metadata, dict):
+        session['coding_metadata'] = dict(metadata)
+    else:
+        prob_dict = problem if isinstance(problem, dict) else {}
+        is_fb = bool(prob_dict.get('is_fallback', False))
+        is_pt = bool(prob_dict.get('is_partial', False))
+        session['coding_metadata'] = {
+            'problem_id': prob_dict.get('problem_id'),
+            'role': session.get('target_role') or DEFAULT_ROLE,
+            'difficulty': prob_dict.get('difficulty') or 'Medium',
+            'provenance': prob_dict.get('provenance') or ('fallback' if is_fb else ('ai_partial' if is_pt else 'ai_generated')),
+            'is_fallback': is_fb,
+            'is_partial': is_pt,
+            'eligible_for_official_score': not is_fb,
+            'review_mode': 'static_review',
+            'started_at': time.time(),
+        }
     session.pop('coding_score', None)
     session.pop('last_review', None)
+    session.pop('last_code', None)
+    session.pop('last_language', None)
     session.pop('coding_is_partial', None)
+    session.pop('coding_is_provisional', None)
+    session.pop('coding_practice_score', None)
     invalidate_downstream_roadmap()
     session.modified = True
+
+
+def is_coding_problem_eligible_for_official_score():
+    """
+    Phase 5B (COD-04): prevents fallback-generated generic problems (e.g. 'Two Sum')
+    from earning an official coding score or unlocking downstream Roadmap.
+    Legacy sessions without coding_metadata or is_fallback flags remain eligible.
+    """
+    problem = session.get('active_problem')
+    if isinstance(problem, dict):
+        if problem.get('is_fallback') is True or problem.get('provenance') == 'fallback':
+            return False
+    meta = session.get('coding_metadata')
+    if isinstance(meta, dict):
+        if meta.get('eligible_for_official_score') is False or meta.get('is_fallback') is True:
+            return False
+    return True
 
 
 def save_coding_score(score):
@@ -383,19 +528,49 @@ def save_coding_score(score):
 def save_coding_result(review_data, code, is_fallback=False, is_partial=False, score_is_fallback=False):
     """
     Persists code submission review results and synchronizes coding_score.
-    Full fallback or score-defaulted results are flagged and never stored as official coding scores.
+    - Fallback / score-defaulted / not_evaluable reviews are never stored as official scores.
+    - Valid reviews of fallback-generated problems are saved as STATUS_PROVISIONAL
+      (preserving practice feedback without unlocking Roadmap).
     """
     session['last_review'] = review_data
     session['last_code'] = code
     session['coding_is_partial'] = bool(is_partial)
 
-    if is_fallback or score_is_fallback:
+    meta = session.get('coding_metadata')
+    if isinstance(meta, dict):
+        updated_meta = dict(meta)
+        updated_meta['submitted_at'] = time.time()
+        session['coding_metadata'] = updated_meta
+
+    raw_total = review_data.get('total_score') if isinstance(review_data, dict) else None
+    eval_status = review_data.get('evaluation_status') if isinstance(review_data, dict) else None
+    invalid_total = (
+        raw_total is None
+        or isinstance(raw_total, bool)
+        or not isinstance(raw_total, int)
+        or raw_total < 0
+        or raw_total > 100
+        or eval_status in ('fallback', 'not_evaluable')
+    )
+
+    if is_fallback or score_is_fallback or invalid_total:
         session['coding_status'] = STATUS_FALLBACK
+        session['coding_is_provisional'] = False
+        session.pop('coding_practice_score', None)
+        session.pop('coding_score', None)
+        invalidate_downstream_roadmap()
+        session.modified = True
+    elif not is_coding_problem_eligible_for_official_score():
+        session['coding_status'] = STATUS_PROVISIONAL
+        session['coding_is_provisional'] = True
+        session['coding_practice_score'] = _safe_int(raw_total, 0)
         session.pop('coding_score', None)
         invalidate_downstream_roadmap()
         session.modified = True
     else:
-        save_coding_score(review_data.get('total_score', 0))
+        session['coding_is_provisional'] = False
+        session.pop('coding_practice_score', None)
+        save_coding_score(raw_total)
 
 
 def mark_coding_failed():
@@ -409,17 +584,27 @@ def get_coding_score():
     """
     Single source of truth for the candidate's coding score.
     Returns None when coding has not been attempted, is in progress, failed,
-    or produced only a fallback result. Preserves legitimate 0 scores.
+    provisional (fallback problem), or produced only a fallback review.
+    Preserves legitimate 0 scores.
     """
     status = session.get('coding_status')
-    if status in (STATUS_NOT_ATTEMPTED, STATUS_IN_PROGRESS, STATUS_FAILED, STATUS_FALLBACK):
+    if status in (STATUS_NOT_ATTEMPTED, STATUS_IN_PROGRESS, STATUS_FAILED, STATUS_FALLBACK, STATUS_PROVISIONAL):
+        return None
+    if session.get('coding_is_provisional'):
         return None
 
     if 'coding_score' in session and session.get('coding_score') is not None:
         return _safe_int(session.get('coding_score'), None)
 
     last_review = session.get('last_review')
-    if isinstance(last_review, dict) and not last_review.get('is_fallback'):
+    if (
+        isinstance(last_review, dict)
+        and not last_review.get('is_fallback')
+        and not last_review.get('score_is_fallback')
+        and last_review.get('evaluation_status') not in ('fallback', 'not_evaluable')
+        and isinstance(last_review.get('total_score'), int)
+        and not isinstance(last_review.get('total_score'), bool)
+    ):
         return _safe_int(last_review.get('total_score'), None)
 
     return None
@@ -532,8 +717,14 @@ def get_assessment_summary():
         'interview_scored_count': session.get('interview_scored_count'),
         'interview_unscored_count': session.get('interview_unscored_count', 0),
         'interview_partial_average': session.get('interview_partial_average'),
+        'interview_is_provisional': bool(session.get('interview_is_provisional', False)),
+        'interview_practice_score': session.get('interview_practice_score'),
+        'interview_metadata': get_interview_metadata(),
         'coding_status': coding_status,
         'coding_is_partial': bool(session.get('coding_is_partial', False)),
+        'coding_is_provisional': bool(session.get('coding_is_provisional', False)),
+        'coding_practice_score': session.get('coding_practice_score'),
+        'coding_metadata': session.get('coding_metadata'),
         'coding_score': coding_score,
         'deterministic_aggregate_score': deterministic_aggregate_score,
         'roadmap_status': roadmap_status,
@@ -621,14 +812,26 @@ def get_workflow_state():
         and (assessment_status is None or assessment_status == 'completed')
     )
     interview_unscored_count = int(session.get('interview_unscored_count') or 0)
+    interview_invariant_ok = True
+    if 'interview_questions' in session:
+        inv = check_interview_completion_invariant(
+            session.get('interview_results') or [],
+            expected_questions=session.get('interview_questions'),
+        )
+        interview_invariant_ok = inv['is_fully_complete']
     interview_completed = (
         summary['interview_status'] == STATUS_COMPLETED
+        and not summary.get('interview_is_provisional', False)
         and summary['interview_score'] is not None
         and interview_unscored_count == 0
+        and interview_invariant_ok
+        and _is_question_set_eligible_for_official_score()
     )
     coding_completed = (
         summary['coding_status'] == STATUS_COMPLETED
+        and not summary.get('coding_is_provisional', False)
         and summary['coding_score'] is not None
+        and is_coding_problem_eligible_for_official_score()
     )
 
     dashboard_unlocked = resume_uploaded or summary['resume_status'] in (
@@ -873,15 +1076,17 @@ def clear_pipeline_state():
         'rejected_claims_count', 'profile_warnings',
         'uploaded_seniority',
         'interview_score', 'interview_status', 'interview_is_partial',
+        'interview_is_provisional', 'interview_practice_score',
         'interview_scored_count', 'interview_unscored_count', 'interview_partial_average',
         'technical_skills', 'missing_skills', 'strengths', 'candidate_summary',
         'improvements', 'recommended_topics', 'suggestions',
         'analyzed_filename', 'analyzed_role',
         'uploaded_filename', 'uploaded_role', 'active_job_id', 'active_job_role',
         'job_owner_token', 'last_language',
-        'interview_questions', 'current_q_index', 'interview_results',
+        'interview_questions', 'current_q_index', 'interview_results', 'interview_followups', 'interview_metadata',
         'active_problem', 'last_review', 'last_code',
         'coding_score', 'coding_status', 'coding_is_partial',
+        'coding_is_provisional', 'coding_practice_score', 'coding_metadata',
         'overall_readiness', 'roadmap_status', 'roadmap_stale',
         'roadmap_data', 'roadmap_cache_key', 'roadmap_is_fallback', 'roadmap_is_partial',
         'pipeline_start_time',

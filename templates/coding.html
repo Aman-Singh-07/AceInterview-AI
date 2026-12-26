@@ -15,12 +15,8 @@
                 <form id="coding-form">
                     <div class="mb-3">
                         <label for="code-role" class="form-label text-secondary">Target Role</label>
-                        <!-- THE FIX: pre-filled from the candidate's real
-                             session data (resume analysis) instead of a
-                             hardcoded "Software Engineer" default. Still
-                             editable in case the candidate wants to
-                             practice for a different role than their resume. -->
-                        <input type="text" class="form-control border-secondary form-dark" id="code-role" value="{{ target_role }}">
+                        <input type="text" class="form-control border-secondary form-dark" id="code-role" value="{{ target_role }}" readonly aria-describedby="code-role-help">
+                        <div id="code-role-help" class="form-text text-secondary small">Matched to your analyzed resume target role.</div>
                     </div>
                     <div class="mb-4">
                         <label for="code-diff" class="form-label text-secondary">Difficulty</label>

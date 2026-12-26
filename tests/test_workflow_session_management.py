@@ -90,8 +90,22 @@ def _complete_interview(client, mock_granite_ai, score=8.0):
     }), None)
     assert client.post("/api/interview/start", json={"type": "Technical", "difficulty": "Medium", "num_questions": 1}).status_code == 200
 
+    _ratings_by_score = {
+        0: (0, 0, 0, 0, 0),
+        7.0: (3, 3, 2, 3, 3),
+        8.0: (3, 3, 4, 3, 3),
+        9.0: (3, 4, 4, 4, 4),
+    }
+    r_vals = _ratings_by_score.get(score, (3, 3, 3, 3, 3))
     mock_granite_ai.return_value = (json.dumps({
-        "score": score,
+        "rubric_type": "Technical",
+        "dimensions": [
+            {"key": "technical_correctness", "applicable": True, "rating": r_vals[0], "rationale": "Checked correctness."},
+            {"key": "reasoning_problem_solving", "applicable": True, "rating": r_vals[1], "rationale": "Checked reasoning."},
+            {"key": "completeness_relevance", "applicable": True, "rating": r_vals[2], "rationale": "Checked completeness."},
+            {"key": "practical_application", "applicable": True, "rating": r_vals[3], "rationale": "Checked practical use."},
+            {"key": "clarity_precision", "applicable": True, "rating": r_vals[4], "rationale": "Checked clarity."},
+        ],
         "strengths": ["Clear"],
         "weaknesses": ["Depth"],
         "improved_answer": "Mention statelessness and methods.",
@@ -356,6 +370,12 @@ def test_genuine_zero_scores_count_as_completed_while_unscored_fallback_does_not
     assert client.get("/report", follow_redirects=False).status_code == 302
 
     # Unscored fallback coding retake re-locks Roadmap & Report
+    mock_granite_ai.return_value = (json.dumps({
+        "title": "Retake Check", "difficulty": "Easy", "problem": "Return 42.",
+        "examples": ["-> 42"], "constraints": ["O(1)"], "topics": ["Basics"],
+        "expected_time": "15 mins", "hints": ["Constant return"],
+    }), None)
+    assert client.post("/api/coding/generate", json={"role": "Backend Developer", "difficulty": "Easy"}).status_code == 200
     mock_granite_ai.return_value = ("not json", None)
     client.post("/api/coding/submit", json={"code": "def f(): return 42", "language": "python"})
     with client.session_transaction() as sess:

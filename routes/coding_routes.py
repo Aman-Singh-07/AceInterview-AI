@@ -1,7 +1,26 @@
+import time
 from flask import Blueprint, render_template, request, jsonify, session, redirect, flash
+from pydantic import ValidationError
+
 from agents.coding.coding_agent import generate_coding_problem
 from agents.coding.code_review import review_code
+from schemas.coding import (
+    CODING_SCHEMA_VERSION,
+    CodingGenerateInput,
+    CodingSessionMetadata,
+    CodingSubmission,
+    SUPPORTED_LANGUAGES as _SCHEMA_SUPPORTED_LANGUAGES,
+    AXIS_LIMITS,
+    generate_problem_id,
+    is_valid_active_problem,
+    validate_strict_axis_int,
+)
 from utils.session_manager import (
+    STATUS_COMPLETED,
+    STATUS_FAILED,
+    STATUS_FALLBACK,
+    STATUS_IN_PROGRESS,
+    STATUS_PROVISIONAL,
     get_skills_summary,
     get_stage_access,
     start_coding_session,
@@ -9,10 +28,26 @@ from utils.session_manager import (
     mark_coding_failed,
     try_session_submission_lock,
 )
-from schemas.fallback_defaults import FALLBACK_REVIEW
 
 coding_bp = Blueprint('coding', __name__)
 from extensions import limiter
+
+SUPPORTED_LANGUAGES = dict(_SCHEMA_SUPPORTED_LANGUAGES)
+
+# Shared per-session lock serializing coding generate and submit mutations in-process.
+# Note: in-process threading locks do not coordinate across multiple OS workers/replicas.
+_CODING_SESSION_LOCK = 'coding_session'
+
+_PERMITTED_SUBMIT_STATUSES = (STATUS_IN_PROGRESS, STATUS_FAILED, STATUS_FALLBACK)
+
+_RESULT_NEUTRAL_TEXT = {
+    "syntax_feedback": "Syntax feedback was unavailable in this AI response.",
+    "logic_feedback": "Logic feedback was unavailable in this AI response.",
+    "readability_feedback": "Readability feedback was unavailable in this AI response.",
+    "time_complexity": "Unknown",
+    "space_complexity": "Unknown",
+    "explanation": "Static review summary was unavailable because the AI response was incomplete or could not be parsed.",
+}
 
 
 def _coding_locked_json(redirect_url, reason):
@@ -22,6 +57,92 @@ def _coding_locked_json(redirect_url, reason):
         "message": reason,
         "redirect": redirect_url,
     }), 403
+
+
+def _first_validation_error(exc: ValidationError, fallback: str) -> str:
+    errors = exc.errors()
+    if errors and isinstance(errors[0].get("msg"), str):
+        msg = errors[0]["msg"]
+        if msg.startswith("Value error, "):
+            return msg[len("Value error, "):]
+        return msg
+    return fallback
+
+
+def _build_safe_review_for_display(raw_review):
+    """
+    Normalizes stored `last_review` for rendering WITHOUT injecting placeholder
+    numeric scores (such as FALLBACK_REVIEW's total_score=55).
+    """
+    src = dict(raw_review) if isinstance(raw_review, dict) else {}
+    missing_fields = list(src.get('missing_fields')) if isinstance(src.get('missing_fields'), list) else []
+
+    is_fallback = bool(src.get('is_fallback', False))
+    score_is_fallback = bool(src.get('score_is_fallback', False) or is_fallback)
+    eval_status = src.get('evaluation_status')
+    if eval_status in ('fallback', 'not_evaluable'):
+        score_is_fallback = True
+
+    safe = dict(src)
+    safe['language'] = str(src.get('language') or 'Python')
+    safe['review_mode'] = 'static_review'
+
+    axis_invalid = False
+    valid_axes = {}
+    for axis_key, max_val in AXIS_LIMITS.items():
+        if axis_key not in src or src.get(axis_key) is None:
+            safe[axis_key] = None
+            missing_fields.append(axis_key)
+            axis_invalid = True
+        else:
+            try:
+                v = validate_strict_axis_int(src.get(axis_key), axis_key, max_val)
+                safe[axis_key] = v
+                valid_axes[axis_key] = v
+            except ValueError:
+                safe[axis_key] = None
+                missing_fields.append(axis_key)
+                axis_invalid = True
+
+    raw_total = src.get('total_score')
+    if score_is_fallback or is_fallback:
+        safe['total_score'] = None
+        safe['score_is_fallback'] = True
+    elif len(valid_axes) == len(AXIS_LIMITS):
+        safe['total_score'] = sum(valid_axes.values())
+        safe['score_is_fallback'] = False
+    elif isinstance(raw_total, int) and not isinstance(raw_total, bool) and 0 <= raw_total <= 100 and not axis_invalid:
+        safe['total_score'] = raw_total
+        safe['score_is_fallback'] = False
+    else:
+        safe['total_score'] = None
+        safe['score_is_fallback'] = True
+        score_is_fallback = True
+
+    for str_key, default_text in _RESULT_NEUTRAL_TEXT.items():
+        val = src.get(str_key)
+        if not isinstance(val, str) or not val.strip():
+            safe[str_key] = default_text
+            missing_fields.append(str_key)
+        else:
+            safe[str_key] = val.strip()
+
+    for list_key in ('bugs', 'improvements'):
+        val = src.get(list_key)
+        if not isinstance(val, list):
+            safe[list_key] = []
+            missing_fields.append(list_key)
+        else:
+            safe[list_key] = [str(x).strip() for x in val if isinstance(x, str) and x.strip()]
+
+    safe['is_fallback'] = is_fallback
+    safe['is_partial'] = bool(src.get('is_partial', False))
+    safe['score_is_fallback'] = score_is_fallback
+    safe['evaluation_status'] = eval_status or (
+        'fallback' if is_fallback else ('not_evaluable' if score_is_fallback else ('partial' if safe['is_partial'] else 'valid'))
+    )
+    safe['missing_fields'] = list(dict.fromkeys(missing_fields))
+    return safe
 
 
 @coding_bp.route('/coding', methods=['GET'])
@@ -49,39 +170,86 @@ def api_generate_coding():
         return jsonify({"status": "error", "message": "Invalid JSON object."}), 400
     data = data or {}
 
-    raw_role = data.get('role')
-    if raw_role is not None:
-        if not isinstance(raw_role, str) or len(raw_role.strip()) > 100:
-            return jsonify({"status": "error", "message": "Invalid target role."}), 400
-        role = raw_role.strip() or session.get('target_role', 'Software Engineer')
+    try:
+        gen_input = CodingGenerateInput(
+            role=data.get('role'),
+            difficulty=data.get('difficulty', 'Medium'),
+        )
+    except ValidationError as exc:
+        return jsonify({
+            "status": "error",
+            "message": _first_validation_error(exc, "Invalid coding challenge configuration."),
+        }), 400
+
+    # Authoritative server-side role policy (COD-08):
+    # Prevent overriding the analyzed resume's target_role when present.
+    raw_session_role = session.get('target_role')
+    has_session_role = isinstance(raw_session_role, str) and bool(raw_session_role.strip())
+    session_role = raw_session_role.strip()[:100] if has_session_role else None
+
+    if has_session_role:
+        if gen_input.role and gen_input.role.lower() != session_role.lower():
+            return jsonify({
+                "status": "error",
+                "message": "Coding challenge role must match the analyzed target role.",
+            }), 400
+        role = session_role
     else:
-        role = str(session.get('target_role', 'Software Engineer'))[:100]
+        role = gen_input.role or 'Software Engineer'
 
-    difficulty = data.get('difficulty', 'Medium')
-    if not isinstance(difficulty, str) or difficulty not in {'Easy', 'Medium', 'Hard'}:
-        return jsonify({"status": "error", "message": "Invalid difficulty. Must be Easy, Medium, or Hard."}), 400
+    with try_session_submission_lock(_CODING_SESSION_LOCK) as acquired:
+        if not acquired:
+            return jsonify({
+                "status": "error",
+                "message": "A coding session update is already in progress. Please wait.",
+            }), 409
 
-    # Pull the candidate's REAL detected/missing skills from the resume analysis.
-    skills, missing = get_skills_summary()
+        skills, missing = get_skills_summary()
+        result = generate_coding_problem(role, skills, missing, gen_input.difficulty)
 
-    result = generate_coding_problem(role, skills, missing, difficulty)
+        if result['status'] == 'success' and isinstance(result.get('data'), dict):
+            prob = dict(result['data'])
+            is_fb = bool(result.get('is_fallback', prob.get('is_fallback', False)))
+            is_pt = bool(result.get('is_partial', prob.get('is_partial', False)))
+            provenance = result.get('provenance') or prob.get('provenance') or (
+                'fallback' if is_fb else ('ai_partial' if is_pt else 'ai_generated')
+            )
+            eligible = bool(result.get('eligible_for_official_score', not is_fb)) and not is_fb
+            problem_id = prob.get('problem_id') or generate_problem_id()
+            prob['problem_id'] = problem_id
+            prob['schema_version'] = prob.get('schema_version') or CODING_SCHEMA_VERSION
+            prob['is_fallback'] = is_fb
+            prob['is_partial'] = is_pt and not is_fb
+            prob['provenance'] = provenance
 
-    if result['status'] == 'success':
-        start_coding_session(result['data'])
-        return jsonify(result)
-    mark_coding_failed()
-    return jsonify({
-        "status": "error",
-        "message": result.get('message') or "Failed to generate coding problem. Please try again."
-    }), 503
+            metadata = CodingSessionMetadata(
+                schema_version=CODING_SCHEMA_VERSION,
+                problem_id=problem_id,
+                role=role,
+                difficulty=gen_input.difficulty,
+                provenance=provenance,
+                is_fallback=is_fb,
+                is_partial=is_pt and not is_fb,
+                eligible_for_official_score=eligible,
+                review_mode='static_review',
+                started_at=time.time(),
+            ).model_dump()
 
+            start_coding_session(prob, metadata=metadata)
+            response_payload = dict(result)
+            response_payload['data'] = prob
+            response_payload['is_fallback'] = is_fb
+            response_payload['is_partial'] = is_pt and not is_fb
+            response_payload['provenance'] = provenance
+            response_payload['eligible_for_official_score'] = eligible
+            response_payload['coding_metadata'] = metadata
+            return jsonify(response_payload)
 
-SUPPORTED_LANGUAGES = {
-    'python': 'Python',
-    'java': 'Java',
-    'cpp': 'C++',
-    'javascript': 'JavaScript',
-}
+        mark_coding_failed()
+        return jsonify({
+            "status": "error",
+            "message": result.get('message') or "Failed to generate coding problem. Please try again."
+        }), 503
 
 
 @coding_bp.route('/api/coding/submit', methods=['POST'])
@@ -95,42 +263,49 @@ def api_submit_code():
     if not isinstance(data, dict):
         return jsonify({"status": "error", "message": "Invalid or missing JSON object"}), 400
 
-    code = data.get('code')
-    if not isinstance(code, str) or not code.strip():
-        return jsonify({"status": "error", "message": "Code submission must be a non-empty string."}), 400
-    if len(code) > 10000:
-        return jsonify({"status": "error", "message": "Code submission exceeds 10000 characters."}), 400
-
-    raw_lang = data.get('language', 'python')
-    if not isinstance(raw_lang, str) or raw_lang.strip().lower() not in SUPPORTED_LANGUAGES:
+    try:
+        submission = CodingSubmission(
+            code=data.get('code'),
+            language=data.get('language', 'python'),
+        )
+    except ValidationError as exc:
         return jsonify({
             "status": "error",
-            "message": "Unsupported programming language. Must be python, java, cpp, or javascript."
+            "message": _first_validation_error(exc, "Invalid code submission."),
         }), 400
-    language_label = SUPPORTED_LANGUAGES[raw_lang.strip().lower()]
 
-    with try_session_submission_lock('coding_submit') as acquired:
+    code = submission.code
+    language_label = SUPPORTED_LANGUAGES[submission.language]
+
+    with try_session_submission_lock(_CODING_SESSION_LOCK) as acquired:
         if not acquired:
             return jsonify({
                 "status": "error",
-                "message": "A code review is already in progress. Please wait."
+                "message": "A coding session update is already in progress. Please wait.",
             }), 409
 
-        # Prevent accidental duplicate submission of an already-scored identical solution
-        if (
-            session.get('coding_status') == 'completed'
-            and not session.get('coding_is_partial')
-            and session.get('last_code') == code
-            and session.get('last_language', 'Python') == language_label
-        ):
+        # COD-03: require a structurally valid active problem in server-side session.
+        problem = session.get('active_problem')
+        if not is_valid_active_problem(problem):
             return jsonify({
                 "status": "error",
-                "message": "This solution was already reviewed. Modify your code or generate a new problem to submit again."
+                "message": "No active coding problem. Please generate a challenge before submitting code.",
             }), 409
 
-        problem = session.get('active_problem', {})
-        title = problem.get('title', 'Unknown Problem')
-        desc = problem.get('problem', 'No description available.')
+        coding_status = session.get('coding_status')
+        if coding_status in (STATUS_COMPLETED, STATUS_PROVISIONAL):
+            return jsonify({
+                "status": "error",
+                "message": "This coding challenge has already been submitted. Generate a new challenge to try again.",
+            }), 409
+        if coding_status not in _PERMITTED_SUBMIT_STATUSES:
+            return jsonify({
+                "status": "error",
+                "message": "No active in-progress coding challenge. Please generate a challenge first.",
+            }), 409
+
+        title = problem['title']
+        desc = problem['problem']
         examples = problem.get('examples') if isinstance(problem.get('examples'), list) else []
         constraints = problem.get('constraints') if isinstance(problem.get('constraints'), list) else []
         desc_parts = [desc]
@@ -140,7 +315,13 @@ def api_submit_code():
             desc_parts.append("Constraints:\n" + "\n".join(f"- {c}" for c in constraints))
         full_problem_desc = "\n\n".join(desc_parts)
 
-        review_result = review_code(title, full_problem_desc, code, language=language_label)
+        review_result = review_code(
+            title,
+            full_problem_desc,
+            code,
+            language=language_label,
+            problem_id=problem.get('problem_id'),
+        )
 
         if review_result['status'] == 'success':
             is_fallback = bool(review_result.get('is_fallback', False))
@@ -154,7 +335,16 @@ def api_submit_code():
                 is_partial=is_partial,
                 score_is_fallback=score_is_fallback,
             )
-            return jsonify({"status": "success", "redirect": "/coding/result"})
+            return jsonify({
+                "status": "success",
+                "redirect": "/coding/result",
+                "coding_status": session.get('coding_status'),
+                "coding_is_provisional": bool(session.get('coding_is_provisional', False)),
+                "is_fallback": is_fallback,
+                "is_partial": is_partial,
+                "score_is_fallback": score_is_fallback,
+                "evaluation_status": review_result.get('evaluation_status', 'valid'),
+            })
 
         mark_coding_failed()
         return jsonify({
@@ -175,14 +365,14 @@ def coding_result():
         return redirect('/coding')
 
     raw_review = session.get('last_review')
-
-    if not raw_review or not isinstance(raw_review, dict):
-        raw_review = {}
-
-    from utils.json_cleaner import merge_with_fallback_meta
-    safe_review, _, fallback_missing = merge_with_fallback_meta(raw_review, FALLBACK_REVIEW)
-    prior_missing = raw_review.get('missing_fields') if isinstance(raw_review.get('missing_fields'), list) else []
-    safe_review['missing_fields'] = list(dict.fromkeys(list(prior_missing) + list(fallback_missing)))
-
+    safe_review = _build_safe_review_for_display(raw_review)
     problem = session.get('active_problem', {})
-    return render_template('coding_result.html', review=safe_review, problem=problem)
+    coding_metadata = session.get('coding_metadata')
+    coding_is_provisional = bool(session.get('coding_is_provisional', False))
+    return render_template(
+        'coding_result.html',
+        review=safe_review,
+        problem=problem,
+        coding_metadata=coding_metadata,
+        coding_is_provisional=coding_is_provisional,
+    )

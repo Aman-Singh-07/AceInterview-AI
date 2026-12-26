@@ -221,7 +221,14 @@ class TestConcurrentRequestsAndSessionIntegrity:
             gate_started.set()
             gate_release.wait(timeout=2.0)
             return json.dumps({
-                "score": 8.0,
+                "rubric_type": "Technical",
+                "dimensions": [
+                    {"key": "technical_correctness", "applicable": True, "rating": 3, "rationale": "Accurate."},
+                    {"key": "reasoning_problem_solving", "applicable": True, "rating": 3, "rationale": "Sound."},
+                    {"key": "completeness_relevance", "applicable": True, "rating": 4, "rationale": "Complete."},
+                    {"key": "practical_application", "applicable": True, "rating": 3, "rationale": "Practical."},
+                    {"key": "clarity_precision", "applicable": True, "rating": 3, "rationale": "Clear."},
+                ],
                 "strengths": ["Clear"],
                 "weaknesses": ["SLAs"],
                 "improved_answer": "Add latency targets.",

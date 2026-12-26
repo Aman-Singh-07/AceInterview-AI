@@ -212,6 +212,7 @@ def test_coding_submit_passes_full_problem_context_to_review(client):
             "examples": ["Input: [1,2,2], K=2, W=5 -> [True, True, False]"],
             "constraints": ["O(n) time complexity"],
         }
+        sess["coding_status"] = "in_progress"
     fake_review = {
         "status": "success",
         "data": {

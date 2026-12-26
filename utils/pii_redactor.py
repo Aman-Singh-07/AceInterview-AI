@@ -197,3 +197,53 @@ def redact_source_lines(
         redacted_lines.append((ref, section, red_text))
 
     return redacted_lines, totals
+
+
+def redact_contact_pii(text: str) -> Tuple[str, Dict[str, int]]:
+    """
+    Heuristic contact-PII redaction for interview prose and code answers.
+
+    Reuses the repository's existing email, phone, and personal-profile URL
+    patterns WITHOUT enabling resume-header name/URL/street stripping, so
+    technical openings (e.g., "Binary Search", "Event Loop"), documentation
+    URLs, and memory addresses (e.g., "address: 0x7fff") are preserved.
+
+    Limitations:
+    Heuristic redaction is NOT guaranteed complete anonymization. Free-form
+    names, street addresses without labeled contact context, or unusual numeric
+    literals (e.g., 10-digit repeated digits starting with 6-9) may be missed
+    or conservatively masked.
+    """
+    totals = {"emails": 0, "phones": 0, "urls": 0, "addresses": 0, "names": 0}
+    if not text:
+        return text, totals
+
+    def _sub_labeled(match):
+        raw_num = match.group(1)
+        digits = re.sub(r"\D", "", raw_num)
+        if len(digits) < 8 or _looks_like_date_or_metric_only(raw_num):
+            return match.group(0)
+        totals["phones"] += 1
+        return match.group(0).replace(raw_num, "[REDACTED_PHONE]")
+
+    def _sub_phone(match):
+        raw = match.group(0)
+        digits = re.sub(r"\D", "", raw)
+        if not (10 <= len(digits) <= 15) or _looks_like_date_or_metric_only(raw):
+            return raw
+        if re.fullmatch(r"(?:19|20)\d{2}[\s.\-](?:19|20)\d{2}", raw.strip()):
+            return raw
+        totals["phones"] += 1
+        return "[REDACTED_PHONE]"
+
+    out_lines: List[str] = []
+    for line in text.splitlines(keepends=True):
+        out, n_email = _EMAIL_RE.subn("[REDACTED_EMAIL]", line)
+        totals["emails"] += n_email
+        out, n_url = _CONTACT_URL_RE.subn("[REDACTED_URL]", out)
+        totals["urls"] += n_url
+        out = _LABELED_PHONE_RE.sub(_sub_labeled, out)
+        out = _INTL_PHONE_RE.sub(_sub_phone, out)
+        out_lines.append(out)
+
+    return "".join(out_lines), totals

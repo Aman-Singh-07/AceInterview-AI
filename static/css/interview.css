@@ -51,14 +51,53 @@
     margin-left: auto;
 }
 
-/* AI Feedback Card Styling */
-.feedback-card {
-    background-color: rgba(30, 41, 59, 0.7);
-    border-left: 4px solid var(--ibm-blue);
-    padding: 1rem;
-    margin-top: 1rem;
+.chat-bubble.w-100 {
+    max-width: 100%;
+}
+
+/* Rubric Breakdown (Phase 4D) */
+.rubric-breakdown {
+    background-color: var(--bg-dark-slate);
+    border: 1px solid #334155;
     border-radius: 8px;
-    font-size: 0.9rem;
+    padding: 0.75rem 0.9rem;
+}
+
+.rubric-dim-row + .rubric-dim-row {
+    margin-top: 0.65rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid #334155;
+}
+
+.interview-turn {
+    display: flex;
+    flex-direction: column;
+}
+
+.followup-card {
+    background-color: rgba(15, 23, 42, 0.85);
+    border: 1px dashed #64748B;
+    border-radius: 10px;
+    padding: 0.9rem 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.retry-badge {
+    font-size: 0.72rem;
+}
+
+.char-counter {
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 575.98px) {
+    .interview-chat-card {
+        height: clamp(340px, 68vh, 560px);
+    }
+    .chat-bubble {
+        max-width: 98%;
+        padding: 0.85rem 1rem;
+    }
 }
 
 /* Typing Indicator Animation */

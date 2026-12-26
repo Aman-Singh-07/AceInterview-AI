@@ -14,8 +14,10 @@
         </div>
         {% if review.is_fallback %}
         <span class="badge bg-warning text-dark fs-6 px-3 py-2">Fallback Result (Not Scored)</span>
-        {% elif review.score_is_fallback %}
-        <span class="badge bg-warning text-dark fs-6 px-3 py-2">Partial Score Fallback (Not Recorded)</span>
+        {% elif review.evaluation_status == 'not_evaluable' or review.score_is_fallback or review.total_score is none %}
+        <span class="badge bg-warning text-dark fs-6 px-3 py-2">Not Evaluable (Not Scored)</span>
+        {% elif coding_is_provisional %}
+        <span class="badge bg-warning text-dark fs-6 px-3 py-2">Provisional Practice: {{ review.total_score }} / 100 (Not Recorded)</span>
         {% else %}
         <p class="h2 fw-bold mb-0 text-{{ get_score_color_class(review.total_score)[0] }}">
             Score: {{ review.total_score }} / 100
@@ -28,10 +30,15 @@
         <strong>AI-assisted static review:</strong> Your code is reviewed for logic, syntax, readability and complexity without being executed.
     </div>
 
-    {% if review.is_fallback or review.score_is_fallback %}
+    {% if review.is_fallback or review.score_is_fallback or review.evaluation_status == 'not_evaluable' %}
     <div class="alert alert-warning mb-4" role="alert">
         <i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i>
         <strong>Fallback Code Review:</strong> The AI response could not be fully parsed for scoring, so placeholder feedback is displayed and this attempt was not saved as an official coding score. <a href="/coding" class="alert-link">Retry coding challenge</a>.
+    </div>
+    {% elif coding_is_provisional %}
+    <div class="alert alert-warning mb-4" role="alert">
+        <i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i>
+        <strong>Provisional Practice Challenge:</strong> This challenge used a fallback problem because AI problem generation was unavailable or invalid. Your static review feedback is shown above, but no official coding score was recorded and downstream Roadmap remains locked. <a href="/coding" class="alert-link">Generate a new challenge</a>.
     </div>
     {% elif review.is_partial %}
     <div class="alert alert-info mb-4" role="alert">
@@ -44,21 +51,26 @@
         <div class="col-md-4">
             <div class="card bg-dark-slate border-secondary h-100 p-4">
                 <h2 class="h4 border-bottom border-secondary pb-2 mb-4">Score Breakdown</h2>
+                {% set logic_v = review.logic_score if review.logic_score is number else None %}
+                {% set syntax_v = review.syntax_score if review.syntax_score is number else None %}
+                {% set read_v = review.readability_score if review.readability_score is number else None %}
+                {% set comp_v = review.complexity_score if review.complexity_score is number else None %}
+                {% set edge_v = review.edge_cases_score if review.edge_cases_score is number else None %}
                 
-                <div class="small text-secondary mb-1 d-flex justify-content-between"><span>Logic (40)</span> <span>{{ review.logic_score }} / 40</span></div>
-                <div class="progress mb-3 bg-surface" style="height: 6px;"><div class="progress-bar bg-{{ get_score_color_class( [((review.logic_score / 40) * 100), 100] | min )[0] }}" role="progressbar" aria-label="Logic score" aria-valuemin="0" aria-valuemax="40" aria-valuenow="{{ review.logic_score }}" style="width: {{ [((review.logic_score / 40) * 100), 100] | min }}%"></div></div>
+                <div class="small text-secondary mb-1 d-flex justify-content-between"><span>Logic (40)</span> <span>{{ logic_v if logic_v is not none else '—' }} / 40</span></div>
+                <div class="progress mb-3 bg-surface" style="height: 6px;"><div class="progress-bar bg-{{ get_score_color_class( [(((logic_v or 0) / 40) * 100), 100] | min )[0] if logic_v is not none else 'secondary' }}" role="progressbar" aria-label="Logic score" aria-valuemin="0" aria-valuemax="40" aria-valuenow="{{ logic_v or 0 }}" style="width: {{ [(((logic_v or 0) / 40) * 100), 100] | min if logic_v is not none else 0 }}%"></div></div>
 
-                <div class="small text-secondary mb-1 d-flex justify-content-between"><span>Syntax (20)</span> <span>{{ review.syntax_score }} / 20</span></div>
-                <div class="progress mb-3 bg-surface" style="height: 6px;"><div class="progress-bar bg-{{ get_score_color_class( [((review.syntax_score / 20) * 100), 100] | min )[0] }}" role="progressbar" aria-label="Syntax score" aria-valuemin="0" aria-valuemax="20" aria-valuenow="{{ review.syntax_score }}" style="width: {{ [((review.syntax_score / 20) * 100), 100] | min }}%"></div></div>
+                <div class="small text-secondary mb-1 d-flex justify-content-between"><span>Syntax (20)</span> <span>{{ syntax_v if syntax_v is not none else '—' }} / 20</span></div>
+                <div class="progress mb-3 bg-surface" style="height: 6px;"><div class="progress-bar bg-{{ get_score_color_class( [(((syntax_v or 0) / 20) * 100), 100] | min )[0] if syntax_v is not none else 'secondary' }}" role="progressbar" aria-label="Syntax score" aria-valuemin="0" aria-valuemax="20" aria-valuenow="{{ syntax_v or 0 }}" style="width: {{ [(((syntax_v or 0) / 20) * 100), 100] | min if syntax_v is not none else 0 }}%"></div></div>
 
-                <div class="small text-secondary mb-1 d-flex justify-content-between"><span>Readability (15)</span> <span>{{ review.readability_score }} / 15</span></div>
-                <div class="progress mb-3 bg-surface" style="height: 6px;"><div class="progress-bar bg-{{ get_score_color_class( [((review.readability_score / 15) * 100), 100] | min )[0] }}" role="progressbar" aria-label="Readability score" aria-valuemin="0" aria-valuemax="15" aria-valuenow="{{ review.readability_score }}" style="width: {{ [((review.readability_score / 15) * 100), 100] | min }}%"></div></div>
+                <div class="small text-secondary mb-1 d-flex justify-content-between"><span>Readability (15)</span> <span>{{ read_v if read_v is not none else '—' }} / 15</span></div>
+                <div class="progress mb-3 bg-surface" style="height: 6px;"><div class="progress-bar bg-{{ get_score_color_class( [(((read_v or 0) / 15) * 100), 100] | min )[0] if read_v is not none else 'secondary' }}" role="progressbar" aria-label="Readability score" aria-valuemin="0" aria-valuemax="15" aria-valuenow="{{ read_v or 0 }}" style="width: {{ [(((read_v or 0) / 15) * 100), 100] | min if read_v is not none else 0 }}%"></div></div>
 
-                <div class="small text-secondary mb-1 d-flex justify-content-between"><span>Complexity (15)</span> <span>{{ review.complexity_score }} / 15</span></div>
-                <div class="progress mb-3 bg-surface" style="height: 6px;"><div class="progress-bar bg-{{ get_score_color_class( [((review.complexity_score / 15) * 100), 100] | min )[0] }}" role="progressbar" aria-label="Complexity score" aria-valuemin="0" aria-valuemax="15" aria-valuenow="{{ review.complexity_score }}" style="width: {{ [((review.complexity_score / 15) * 100), 100] | min }}%"></div></div>
+                <div class="small text-secondary mb-1 d-flex justify-content-between"><span>Complexity (15)</span> <span>{{ comp_v if comp_v is not none else '—' }} / 15</span></div>
+                <div class="progress mb-3 bg-surface" style="height: 6px;"><div class="progress-bar bg-{{ get_score_color_class( [(((comp_v or 0) / 15) * 100), 100] | min )[0] if comp_v is not none else 'secondary' }}" role="progressbar" aria-label="Complexity score" aria-valuemin="0" aria-valuemax="15" aria-valuenow="{{ comp_v or 0 }}" style="width: {{ [(((comp_v or 0) / 15) * 100), 100] | min if comp_v is not none else 0 }}%"></div></div>
 
-                <div class="small text-secondary mb-1 d-flex justify-content-between"><span>Edge Cases (10)</span> <span>{{ review.edge_cases_score }} / 10</span></div>
-                <div class="progress mb-4 bg-surface" style="height: 6px;"><div class="progress-bar bg-{{ get_score_color_class( [((review.edge_cases_score / 10) * 100), 100] | min )[0] }}" role="progressbar" aria-label="Edge cases score" aria-valuemin="0" aria-valuemax="10" aria-valuenow="{{ review.edge_cases_score }}" style="width: {{ [((review.edge_cases_score / 10) * 100), 100] | min }}%"></div></div>
+                <div class="small text-secondary mb-1 d-flex justify-content-between"><span>Edge Cases (10)</span> <span>{{ edge_v if edge_v is not none else '—' }} / 10</span></div>
+                <div class="progress mb-4 bg-surface" style="height: 6px;"><div class="progress-bar bg-{{ get_score_color_class( [(((edge_v or 0) / 10) * 100), 100] | min )[0] if edge_v is not none else 'secondary' }}" role="progressbar" aria-label="Edge cases score" aria-valuemin="0" aria-valuemax="10" aria-valuenow="{{ edge_v or 0 }}" style="width: {{ [(((edge_v or 0) / 10) * 100), 100] | min if edge_v is not none else 0 }}%"></div></div>
 
                 <div class="row text-center mt-auto pt-3 border-top border-secondary">
                     <div class="col-6 border-end border-secondary">

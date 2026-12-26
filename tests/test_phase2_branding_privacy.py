@@ -317,7 +317,15 @@ def test_no_misleading_branding_dynamic_footer_and_accurate_disclosures(client, 
     }), None)
     assert client.post("/api/interview/start", json={"type": "Technical", "difficulty": "Easy", "num_questions": 1}).status_code == 200
     mock_granite_ai.return_value = (json.dumps({
-        "score": 8.0, "strengths": ["Clear"], "weaknesses": ["Depth"],
+        "rubric_type": "Technical",
+        "dimensions": [
+            {"key": "technical_correctness", "applicable": True, "rating": 3, "rationale": "Accurate WSGI role."},
+            {"key": "reasoning_problem_solving", "applicable": True, "rating": 3, "rationale": "Clear reasoning."},
+            {"key": "completeness_relevance", "applicable": True, "rating": 4, "rationale": "Directly answered."},
+            {"key": "practical_application", "applicable": True, "rating": 3, "rationale": "Good practical tie-in."},
+            {"key": "clarity_precision", "applicable": True, "rating": 3, "rationale": "Clear."},
+        ],
+        "strengths": ["Clear"], "weaknesses": ["Depth"],
         "improved_answer": "Add Gunicorn details.", "interview_tip": "Use examples."
     }), None)
     assert client.post("/api/interview/answer", json={"answer": "WSGI bridges Python web apps and servers."}).status_code == 200
@@ -450,7 +458,15 @@ def test_both_assessment_orders_and_interview_composer_collapse(client, mock_gra
     }), None)
     assert client.post("/api/interview/start", json={"type": "HR", "difficulty": "Easy", "num_questions": 1}).status_code == 200
     mock_granite_ai.return_value = (json.dumps({
-        "score": 7.0, "strengths": ["S"], "weaknesses": ["W"],
+        "rubric_type": "HR",
+        "dimensions": [
+            {"key": "relevance", "applicable": True, "rating": 3, "rationale": "Relevant."},
+            {"key": "specificity_examples", "applicable": True, "rating": 3, "rationale": "Good example."},
+            {"key": "ownership_actions", "applicable": True, "rating": 2, "rationale": "Limited detail on actions."},
+            {"key": "outcome_reflection", "applicable": True, "rating": 3, "rationale": "Clear outcome."},
+            {"key": "communication_clarity", "applicable": True, "rating": 3, "rationale": "Clear."},
+        ],
+        "strengths": ["S"], "weaknesses": ["W"],
         "improved_answer": "I", "interview_tip": "T"
     }), None)
     assert client.post("/api/interview/answer", json={"answer": "Handled an outage calmly with rollback."}).status_code == 200
@@ -507,7 +523,15 @@ def test_both_assessment_orders_and_interview_composer_collapse(client, mock_gra
     }), None)
     assert client.post("/api/interview/start", json={"type": "Technical", "difficulty": "Easy", "num_questions": 1}).status_code == 200
     mock_granite_ai.return_value = (json.dumps({
-        "score": 9.0, "strengths": ["Clear"], "weaknesses": ["Minor"],
+        "rubric_type": "Technical",
+        "dimensions": [
+            {"key": "technical_correctness", "applicable": True, "rating": 3, "rationale": "Accurate."},
+            {"key": "reasoning_problem_solving", "applicable": True, "rating": 4, "rationale": "Strong."},
+            {"key": "completeness_relevance", "applicable": True, "rating": 4, "rationale": "Complete."},
+            {"key": "practical_application", "applicable": True, "rating": 4, "rationale": "Practical."},
+            {"key": "clarity_precision", "applicable": True, "rating": 4, "rationale": "Clear."},
+        ],
+        "strengths": ["Clear"], "weaknesses": ["Minor"],
         "improved_answer": "Mention caching.", "interview_tip": "Be concise."
     }), None)
     assert client.post("/api/interview/answer", json={"answer": "REST is stateless resource oriented HTTP."}).status_code == 200

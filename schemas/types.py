@@ -1,4 +1,4 @@
-from typing import TypedDict, List, Union
+from typing import TypedDict, List, Optional, NotRequired
 
 class ResumeAnalysisResult(TypedDict):
     status: str
@@ -10,11 +10,17 @@ class InterviewQuestion(TypedDict):
     category: str
     difficulty: str
     question: str
+    is_fallback: NotRequired[bool]
+    is_partial: NotRequired[bool]
 
 class InterviewQuestionsResult(TypedDict):
     status: str
-    message: str
     data: List[InterviewQuestion]
+    message: NotRequired[Optional[str]]
+    is_fallback: NotRequired[bool]
+    is_partial: NotRequired[bool]
+    quality: NotRequired[str]
+    missing_fields: NotRequired[List[str]]
 
 class InterviewEvaluation(TypedDict):
     score: float
@@ -22,11 +28,34 @@ class InterviewEvaluation(TypedDict):
     weaknesses: List[str]
     improved_answer: str
     interview_tip: str
+    is_fallback: NotRequired[bool]
+    is_partial: NotRequired[bool]
+    score_is_fallback: NotRequired[bool]
+    quality: NotRequired[str]
+    missing_fields: NotRequired[List[str]]
+    rubric_type: NotRequired[Optional[str]]
+    rubric_version: NotRequired[Optional[str]]
+    dimensions: NotRequired[List[dict]]
+    total_weight: NotRequired[Optional[int]]
+    applicable_weight_total: NotRequired[Optional[int]]
+    exact_score_decimal: NotRequired[Optional[str]]
+    evaluation_status: NotRequired[str]
+    not_evaluable_reason: NotRequired[Optional[str]]
+    model_score_ignored: NotRequired[bool]
+    rejected_excerpts_count: NotRequired[int]
+    uncertainty_note: NotRequired[Optional[str]]
 
 class InterviewEvaluationResult(TypedDict):
     status: str
-    message: str
     data: InterviewEvaluation
+    message: NotRequired[Optional[str]]
+    is_fallback: NotRequired[bool]
+    is_partial: NotRequired[bool]
+    score_is_fallback: NotRequired[bool]
+    quality: NotRequired[str]
+    missing_fields: NotRequired[List[str]]
+    evaluation_status: NotRequired[str]
+    not_evaluable_reason: NotRequired[Optional[str]]
 
 class CodingProblem(TypedDict):
     title: str
@@ -37,19 +66,30 @@ class CodingProblem(TypedDict):
     topics: List[str]
     expected_time: str
     hints: List[str]
+    problem_id: NotRequired[str]
+    schema_version: NotRequired[str]
+    is_fallback: NotRequired[bool]
+    is_partial: NotRequired[bool]
+    provenance: NotRequired[str]
 
 class CodingProblemResult(TypedDict):
     status: str
-    message: str
+    message: NotRequired[Optional[str]]
     data: CodingProblem
+    is_fallback: NotRequired[bool]
+    is_partial: NotRequired[bool]
+    quality: NotRequired[str]
+    missing_fields: NotRequired[List[str]]
+    eligible_for_official_score: NotRequired[bool]
+    provenance: NotRequired[str]
 
 class CodeReview(TypedDict):
-    syntax_score: int
-    logic_score: int
-    readability_score: int
-    complexity_score: int
-    edge_cases_score: int
-    total_score: int
+    syntax_score: Optional[int]
+    logic_score: Optional[int]
+    readability_score: Optional[int]
+    complexity_score: Optional[int]
+    edge_cases_score: Optional[int]
+    total_score: Optional[int]
     syntax_feedback: str
     logic_feedback: str
     readability_feedback: str
@@ -58,11 +98,30 @@ class CodeReview(TypedDict):
     bugs: List[str]
     improvements: List[str]
     explanation: str
+    language: NotRequired[str]
+    review_mode: NotRequired[str]
+    problem_id: NotRequired[Optional[str]]
+    is_fallback: NotRequired[bool]
+    is_partial: NotRequired[bool]
+    score_is_fallback: NotRequired[bool]
+    evaluation_status: NotRequired[str]
+    not_evaluable_reason: NotRequired[Optional[str]]
+    quality: NotRequired[str]
+    missing_fields: NotRequired[List[str]]
+    model_score_ignored: NotRequired[bool]
+    schema_version: NotRequired[str]
 
 class CodeReviewResult(TypedDict):
     status: str
-    message: str
+    message: NotRequired[Optional[str]]
     data: CodeReview
+    is_fallback: NotRequired[bool]
+    is_partial: NotRequired[bool]
+    score_is_fallback: NotRequired[bool]
+    evaluation_status: NotRequired[str]
+    not_evaluable_reason: NotRequired[Optional[str]]
+    quality: NotRequired[str]
+    missing_fields: NotRequired[List[str]]
 
 class RoadmapPlan(TypedDict):
     overall_readiness: int

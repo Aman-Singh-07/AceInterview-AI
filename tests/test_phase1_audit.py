@@ -113,9 +113,16 @@ def test_mixed_interview_stays_incomplete_preserves_valid_score_and_recovers_via
     }), None)
     assert client.post("/api/interview/start", json={"type": "Technical", "difficulty": "Medium", "num_questions": 2}).status_code == 200
 
-    # Q1: genuine 9/10
+    # Q1: genuine 9/10 (ratings [3,4,4,4,4] => 360/400*10 = 9.00)
     mock_granite_ai.return_value = (json.dumps({
-        "score": 9.0,
+        "rubric_type": "Technical",
+        "dimensions": [
+            {"key": "technical_correctness", "applicable": True, "rating": 3, "rationale": "Accurate HTTP basics."},
+            {"key": "reasoning_problem_solving", "applicable": True, "rating": 4, "rationale": "Sound reasoning."},
+            {"key": "completeness_relevance", "applicable": True, "rating": 4, "rationale": "Complete and relevant."},
+            {"key": "practical_application", "applicable": True, "rating": 4, "rationale": "Good practical context."},
+            {"key": "clarity_precision", "applicable": True, "rating": 4, "rationale": "Clear and concise."},
+        ],
         "strengths": ["Strong HTTP fundamentals"],
         "weaknesses": ["Mention idempotency"],
         "improved_answer": "Detail safe and idempotent methods.",
@@ -152,9 +159,16 @@ def test_mixed_interview_stays_incomplete_preserves_valid_score_and_recovers_via
     # Retrying Q1 (already validly scored) must be rejected with 409
     assert client.post("/api/interview/retry-question", json={"question_index": 0}).status_code == 409
 
-    # Retry Q2 succeeds with genuine 7/10 -> official average (9 + 7) / 2 * 10 = 80%, unlocks Roadmap!
+    # Retry Q2 succeeds with genuine 7/10 (ratings [3,3,2,3,3] => 280/400*10 = 7.00) -> official average 80%
     mock_granite_ai.return_value = (json.dumps({
-        "score": 7.0,
+        "rubric_type": "Technical",
+        "dimensions": [
+            {"key": "technical_correctness", "applicable": True, "rating": 3, "rationale": "Accurate index lookup concept."},
+            {"key": "reasoning_problem_solving", "applicable": True, "rating": 3, "rationale": "Solid B-tree rationale."},
+            {"key": "completeness_relevance", "applicable": True, "rating": 2, "rationale": "Omitted write overhead."},
+            {"key": "practical_application", "applicable": True, "rating": 3, "rationale": "Good lookup use case."},
+            {"key": "clarity_precision", "applicable": True, "rating": 3, "rationale": "Clear phrasing."},
+        ],
         "strengths": ["Mentions B-trees"],
         "weaknesses": ["Discuss write overhead"],
         "improved_answer": "Explain read/write trade-offs.",
