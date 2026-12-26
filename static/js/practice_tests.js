@@ -69,11 +69,15 @@ const ALLOWED_HISTORY_ENTRY_KEYS = new Set([
   'savedAt',
   'language',
   'total',
+  'completed',
   'executed',
   'passed',
   'failed',
   'errors',
   'cancelled',
+  'unexecuted',
+  'isComplete',
+  'isPartial',
   'percentage',
   'totalDurationMs',
   'localPracticeOnly',
@@ -365,7 +369,8 @@ export function classifyTestResult(execResult, testCase) {
 
 export function computePracticeSummary(results, totalConfigured = 0) {
   const list = Array.isArray(results) ? results : [];
-  let executed = 0;
+  const seenIds = new Set();
+  let completed = 0;
   let passed = 0;
   let failed = 0;
   let errors = 0;
@@ -374,32 +379,192 @@ export function computePracticeSummary(results, totalConfigured = 0) {
 
   for (let i = 0; i < list.length; i++) {
     const r = list[i];
-    if (!r || !TEST_STATUS_SET.has(r.status)) continue;
-    totalDurationMs += Number.isFinite(r.durationMs) ? r.durationMs : 0;
+    if (!r || typeof r !== 'object' || !TEST_STATUS_SET.has(r.status)) continue;
+    if (typeof r.testCaseId === 'string' && r.testCaseId.length > 0) {
+      if (seenIds.has(r.testCaseId)) continue;
+      seenIds.add(r.testCaseId);
+    }
+    totalDurationMs += Number.isFinite(r.durationMs) && r.durationMs >= 0 ? r.durationMs : 0;
     if (r.status === 'CANCELLED') {
       cancelled++;
       continue;
     }
-    executed++;
+    completed++;
     if (r.status === 'PASSED') passed++;
     else if (r.status === 'WRONG_ANSWER') failed++;
     else errors++;
   }
 
-  const total = Math.max(Number.isInteger(totalConfigured) ? totalConfigured : 0, list.length);
-  const percentage = executed === 0 ? null : Math.round((passed / executed) * 1000) / 10;
+  const safeConfigured = Number.isInteger(totalConfigured) && totalConfigured >= 0 ? totalConfigured : 0;
+  const total = Math.max(safeConfigured, completed + cancelled);
+  const unexecuted = Math.max(0, total - completed - cancelled);
+  const percentage = completed === 0 ? null : Math.round((passed / completed) * 1000) / 10;
+  const isComplete = total > 0 && completed === total && cancelled === 0 && unexecuted === 0;
+  const isPartial = !isComplete && (completed > 0 || cancelled > 0 || unexecuted > 0);
 
   return {
     total,
-    executed,
+    completed,
+    executed: completed,
     passed,
     failed,
     errors,
     cancelled,
+    unexecuted,
     totalDurationMs: Math.round(totalDurationMs),
     percentage,
+    isComplete,
+    isPartial,
     localPracticeOnly: true,
     serverVerified: false,
+  };
+}
+
+export function normalizeAndValidateSummary(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, errorCode: 'INVALID_SUMMARY', message: 'Summary must be an object.' };
+  }
+  const intFields = ['total', 'passed', 'failed', 'errors', 'cancelled'];
+  for (const field of intFields) {
+    if (!Number.isInteger(raw[field]) || raw[field] < 0 || raw[field] > 100) {
+      return { ok: false, errorCode: 'INVALID_COUNT', message: `Invalid ${field} count.` };
+    }
+  }
+  const rawCompleted = raw.completed !== undefined ? raw.completed : raw.executed;
+  if (!Number.isInteger(rawCompleted) || rawCompleted < 0 || rawCompleted > 100) {
+    return { ok: false, errorCode: 'INVALID_COUNT', message: 'Invalid completed/executed count.' };
+  }
+  if (raw.executed !== undefined && (!Number.isInteger(raw.executed) || raw.executed !== rawCompleted)) {
+    return { ok: false, errorCode: 'INCONSISTENT_COUNTS', message: 'executed must match completed.' };
+  }
+  const { total, passed, failed, errors, cancelled } = raw;
+  const completed = rawCompleted;
+  if (passed + failed + errors !== completed) {
+    return { ok: false, errorCode: 'INCONSISTENT_COUNTS', message: 'passed + failed + errors must equal completed.' };
+  }
+  if (completed + cancelled > total) {
+    return { ok: false, errorCode: 'INCONSISTENT_COUNTS', message: 'completed + cancelled cannot exceed total.' };
+  }
+  const expectedUnexecuted = Math.max(0, total - completed - cancelled);
+  if (raw.unexecuted !== undefined && (!Number.isInteger(raw.unexecuted) || raw.unexecuted !== expectedUnexecuted)) {
+    return { ok: false, errorCode: 'INCONSISTENT_COUNTS', message: 'unexecuted count does not match total - completed - cancelled.' };
+  }
+  const expectedComplete = total > 0 && completed === total && cancelled === 0 && expectedUnexecuted === 0;
+  const expectedPartial = !expectedComplete && (completed > 0 || cancelled > 0 || expectedUnexecuted > 0);
+  if (raw.isComplete !== undefined && (typeof raw.isComplete !== 'boolean' || raw.isComplete !== expectedComplete)) {
+    return { ok: false, errorCode: 'INCONSISTENT_STATE', message: 'isComplete flag is inconsistent with counts.' };
+  }
+  if (raw.isPartial !== undefined && (typeof raw.isPartial !== 'boolean' || raw.isPartial !== expectedPartial)) {
+    return { ok: false, errorCode: 'INCONSISTENT_STATE', message: 'isPartial flag is inconsistent with counts.' };
+  }
+  const expectedPct = completed === 0 ? null : Math.round((passed / completed) * 1000) / 10;
+  if (completed === 0) {
+    if (raw.percentage !== null && raw.percentage !== undefined) {
+      return { ok: false, errorCode: 'INCONSISTENT_PERCENTAGE', message: 'percentage must be null when completed is 0.' };
+    }
+  } else if (typeof raw.percentage !== 'number' || !Number.isFinite(raw.percentage) || Math.abs(raw.percentage - expectedPct) > 0.1) {
+    return { ok: false, errorCode: 'INCONSISTENT_PERCENTAGE', message: 'percentage does not match passed / completed.' };
+  }
+  const totalDurationMs = Number.isFinite(raw.totalDurationMs) && raw.totalDurationMs >= 0 ? Math.round(raw.totalDurationMs) : 0;
+
+  return {
+    ok: true,
+    value: {
+      total,
+      completed,
+      executed: completed,
+      passed,
+      failed,
+      errors,
+      cancelled,
+      unexecuted: expectedUnexecuted,
+      totalDurationMs,
+      percentage: expectedPct,
+      isComplete: expectedComplete,
+      isPartial: expectedPartial,
+      localPracticeOnly: true,
+      serverVerified: false,
+    },
+  };
+}
+
+export function formatPracticeSummaryDisplay(rawSummary) {
+  const checked = normalizeAndValidateSummary(rawSummary);
+  if (!checked.ok) {
+    return {
+      ok: false,
+      badgeText: 'Invalid summary',
+      badgeVariant: 'bg-secondary text-light',
+      statusLabel: 'Invalid Results',
+      metrics: [checked.message || 'Summary data was inconsistent.'],
+      summary: null,
+    };
+  }
+  const s = checked.value;
+  let badgeText;
+  let badgeVariant;
+  let statusLabel;
+
+  if (s.completed === 0) {
+    badgeText = 'No tests completed';
+    badgeVariant = 'bg-secondary text-light';
+    statusLabel = s.cancelled > 0 ? 'Cancelled' : 'No tests completed';
+  } else if (s.isComplete && s.passed === s.total) {
+    badgeText = `${s.percentage}% local practice`;
+    badgeVariant = 'bg-success text-light';
+    statusLabel = 'Complete';
+  } else if (s.isComplete) {
+    badgeText = `${s.percentage}% local practice`;
+    badgeVariant = 'bg-warning text-dark';
+    statusLabel = 'Complete';
+  } else {
+    const noun = s.completed === 1 ? 'test' : 'tests';
+    badgeText = `Partial Results — ${s.percentage}% of ${s.completed} completed ${noun} (${s.total} total)`;
+    badgeVariant = 'bg-warning text-dark';
+    statusLabel = 'Partial Results';
+  }
+
+  const metrics = [
+    `Total: ${s.total}`,
+    `Completed: ${s.completed}`,
+    `Passed: ${s.passed}`,
+    `Failed: ${s.failed}`,
+    `Errors: ${s.errors}`,
+    `Cancelled: ${s.cancelled}`,
+    `Unexecuted: ${s.unexecuted}`,
+    `Time: ${s.totalDurationMs} ms`,
+  ];
+
+  return { ok: true, badgeText, badgeVariant, statusLabel, metrics, summary: s };
+}
+
+export function formatPracticeHistoryEntry(rawEntry) {
+  if (!validateHistoryEntry(rawEntry)) return null;
+  const checked = normalizeAndValidateSummary(rawEntry);
+  if (!checked.ok) return null;
+  const s = checked.value;
+  let statusLabel;
+  let summaryText;
+
+  if (s.completed === 0 && s.cancelled > 0) {
+    statusLabel = 'Cancelled';
+    summaryText = `Cancelled · 0 completed · ${s.total} total · ${s.cancelled} cancelled · ${s.unexecuted} unexecuted`;
+  } else if (s.completed === 0) {
+    statusLabel = 'No tests completed';
+    summaryText = `No tests completed · ${s.total} total · ${s.unexecuted} unexecuted`;
+  } else if (s.isComplete) {
+    statusLabel = 'Complete';
+    summaryText = `Complete · ${s.passed}/${s.completed} passed (${s.percentage}%)`;
+  } else {
+    statusLabel = 'Partial';
+    summaryText = `Partial · ${s.passed}/${s.completed} completed tests passed (${s.percentage}%) · ${s.total} total · ${s.cancelled} cancelled · ${s.unexecuted} unexecuted`;
+  }
+
+  return {
+    statusLabel,
+    summaryText,
+    durationText: `${s.totalDurationMs} ms · local only`,
+    summary: s,
   };
 }
 
@@ -453,17 +618,11 @@ function validateHistoryEntry(entry) {
   if (typeof entry.runId !== 'string' || !TEST_ID_RE.test(entry.runId)) return false;
   if (typeof entry.savedAt !== 'number' || !Number.isFinite(entry.savedAt)) return false;
   if (!['javascript', 'python', 'cpp', 'java'].includes(entry.language)) return false;
-  for (const field of ['total', 'executed', 'passed', 'failed', 'errors', 'cancelled']) {
-    if (!Number.isInteger(entry[field]) || entry[field] < 0 || entry[field] > 100) return false;
-  }
-  if (entry.percentage !== null && (typeof entry.percentage !== 'number' || !Number.isFinite(entry.percentage) || entry.percentage < 0 || entry.percentage > 100)) {
-    return false;
-  }
   if (typeof entry.totalDurationMs !== 'number' || !Number.isFinite(entry.totalDurationMs) || entry.totalDurationMs < 0) {
     return false;
   }
   if (entry.localPracticeOnly !== true) return false;
-  return true;
+  return normalizeAndValidateSummary(entry).ok;
 }
 
 function validateHistoryEnvelope(obj) {
@@ -578,19 +737,26 @@ export function loadPracticeHistory(storage, problemKey) {
 export function appendPracticeHistory(storage, problemKey, language, summary) {
   const pk = sanitizeProblemKey(problemKey);
   if (!pk || !storage || typeof storage.setItem !== 'function') return { ok: false };
+  const checked = normalizeAndValidateSummary(summary);
+  if (!checked.ok) return { ok: false, errorCode: checked.errorCode };
+  const s = checked.value;
   const entry = {
     schemaVersion: PRACTICE_SCHEMA_VERSION,
     runId: generateTestCaseId(),
     savedAt: Date.now(),
     language,
-    total: summary.total,
-    executed: summary.executed,
-    passed: summary.passed,
-    failed: summary.failed,
-    errors: summary.errors,
-    cancelled: summary.cancelled,
-    percentage: summary.percentage,
-    totalDurationMs: Math.max(0, Math.round(summary.totalDurationMs || 0)),
+    total: s.total,
+    completed: s.completed,
+    executed: s.executed,
+    passed: s.passed,
+    failed: s.failed,
+    errors: s.errors,
+    cancelled: s.cancelled,
+    unexecuted: s.unexecuted,
+    isComplete: s.isComplete,
+    isPartial: s.isPartial,
+    percentage: s.percentage,
+    totalDurationMs: s.totalDurationMs,
     localPracticeOnly: true,
   };
   if (!validateHistoryEntry(entry)) return { ok: false };

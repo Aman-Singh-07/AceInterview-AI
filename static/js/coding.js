@@ -9,6 +9,8 @@ import {
     appendPracticeHistory,
     classifyTestResult,
     computePracticeSummary,
+    formatPracticeHistoryEntry,
+    formatPracticeSummaryDisplay,
     generateTestCaseId,
     loadPracticeHistory,
     loadProblemTests,
@@ -738,15 +740,16 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         const items = [...loaded.entries].reverse();
         items.forEach((entry) => {
+            const formatted = formatPracticeHistoryEntry(entry);
+            if (!formatted) return;
             const row = document.createElement("div");
             row.className = "tc-history-row d-flex flex-wrap justify-content-between gap-2 font-monospace";
-            const pctText = entry.percentage === null ? "—" : `${entry.percentage}%`;
             const dt = new Date(entry.savedAt).toLocaleTimeString();
             const left = document.createElement("span");
-            left.textContent = `${dt} · ${entry.language} · ${entry.passed}/${entry.executed} passed (${pctText})`;
+            left.textContent = `${dt} · ${entry.language} · ${formatted.summaryText}`;
             const right = document.createElement("span");
             right.className = "text-muted";
-            right.textContent = `${entry.totalDurationMs} ms · local only`;
+            right.textContent = formatted.durationText;
             row.appendChild(left);
             row.appendChild(right);
             tcHistoryListEl.appendChild(row);
@@ -763,28 +766,12 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         }
         const summary = computePracticeSummary(orderedResults, testCases.length);
+        const display = formatPracticeSummaryDisplay(summary);
         tcSummaryCardEl.classList.remove("d-none");
-        tcSummaryPctEl.textContent = summary.percentage === null
-            ? "No tests executed"
-            : `${summary.percentage}% local practice`;
-        tcSummaryPctEl.className = "badge fs-6 font-monospace " + (
-            summary.percentage === 100
-                ? "bg-success text-light"
-                : summary.percentage === null
-                    ? "bg-secondary text-light"
-                    : "bg-warning text-dark"
-        );
+        tcSummaryPctEl.textContent = display.badgeText;
+        tcSummaryPctEl.className = `badge fs-6 font-monospace ${display.badgeVariant}`;
         tcSummaryMetricsEl.replaceChildren();
-        const metrics = [
-            `Total: ${summary.total}`,
-            `Executed: ${summary.executed}`,
-            `Passed: ${summary.passed}`,
-            `Wrong Answer: ${summary.failed}`,
-            `Compile/Runtime/Limit Errors: ${summary.errors}`,
-            `Cancelled: ${summary.cancelled}`,
-            `Time: ${summary.totalDurationMs} ms`,
-        ];
-        metrics.forEach((m) => {
+        display.metrics.forEach((m) => {
             const span = document.createElement("span");
             span.textContent = m;
             tcSummaryMetricsEl.appendChild(span);
@@ -1095,10 +1082,13 @@ document.addEventListener("DOMContentLoaded", () => {
                 appendPracticeHistory(safeLocalStorage(), currentProblemKey, lang, summary);
                 renderPracticeHistory();
             }
+            const display = formatPracticeSummaryDisplay(summary);
             setRunnerStatus(
-                batchAbortRequested
-                    ? `Practice tests stopped (${summary.passed}/${summary.executed} passed).`
-                    : `Local practice complete: ${summary.passed}/${summary.executed} passed (${summary.percentage === null ? "—" : summary.percentage + "%"}).`,
+                summary.isComplete
+                    ? `Local practice complete: ${summary.passed}/${summary.completed} passed (${summary.percentage}%).`
+                    : (display.statusLabel === "Cancelled"
+                        ? `${display.statusLabel}: ${display.badgeText}.`
+                        : `${display.badgeText}.`),
                 false
             );
         } finally {
