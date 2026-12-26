@@ -10,6 +10,39 @@ document.addEventListener("DOMContentLoaded", () => {
     const clearFileBtn = document.getElementById("clear-file-btn");
     const browseLabel = document.getElementById("browse-label");
     const uploadAnotherBtn = document.getElementById("upload-another-btn");
+    const targetRoleSelect = document.getElementById("targetRole");
+    const customRoleGroup = document.getElementById("custom-role-group");
+    const customRoleInput = document.getElementById("customRole");
+    const targetSenioritySelect = document.getElementById("targetSeniority");
+    const jobDescriptionInput = document.getElementById("jobDescription");
+    const jdCharCount = document.getElementById("jd-char-count");
+    const MAX_JD_CHARS = 6000;
+
+    function syncCustomRoleVisibility() {
+        if (!targetRoleSelect || !customRoleGroup) return;
+        const selectedOption = targetRoleSelect.options[targetRoleSelect.selectedIndex];
+        const isCustom =
+            targetRoleSelect.value === "Other / Custom" ||
+            (selectedOption && selectedOption.getAttribute("data-role-id") === "custom");
+        customRoleGroup.classList.toggle("d-none", !isCustom);
+    }
+
+    function updateJdCharCount() {
+        if (!jobDescriptionInput || !jdCharCount) return;
+        const len = jobDescriptionInput.value.length;
+        jdCharCount.textContent = `${len} / ${MAX_JD_CHARS}`;
+        jdCharCount.classList.toggle("text-danger", len > MAX_JD_CHARS);
+        jdCharCount.classList.toggle("text-secondary", len <= MAX_JD_CHARS);
+    }
+
+    if (targetRoleSelect) {
+        targetRoleSelect.addEventListener("change", syncCustomRoleVisibility);
+        syncCustomRoleVisibility();
+    }
+    if (jobDescriptionInput) {
+        jobDescriptionInput.addEventListener("input", updateJdCharCount);
+        updateJdCharCount();
+    }
 
     // Keyboard activation for the styled Browse label
     if (browseLabel) {
@@ -120,9 +153,32 @@ document.addEventListener("DOMContentLoaded", () => {
         e.preventDefault();
         if (!currentFile) return;
 
+        const roleValue = targetRoleSelect ? targetRoleSelect.value : document.getElementById('targetRole').value;
+        const selectedOption = targetRoleSelect ? targetRoleSelect.options[targetRoleSelect.selectedIndex] : null;
+        const isCustomRole = roleValue === "Other / Custom" || (selectedOption && selectedOption.getAttribute("data-role-id") === "custom");
+        const customRoleValue = customRoleInput ? customRoleInput.value.trim() : "";
+        if (isCustomRole && !customRoleValue) {
+            showError("Please enter a custom target role.");
+            return;
+        }
+        const jdValue = jobDescriptionInput ? jobDescriptionInput.value : "";
+        if (jdValue.length > MAX_JD_CHARS) {
+            showError(`Job description exceeds the ${MAX_JD_CHARS} character limit.`);
+            return;
+        }
+
         const formData = new FormData();
         formData.append('resume', currentFile);
-        formData.append('role', document.getElementById('targetRole').value);
+        formData.append('role', roleValue);
+        if (isCustomRole) {
+            formData.append('custom_role', customRoleValue);
+        }
+        if (targetSenioritySelect) {
+            formData.append('seniority', targetSenioritySelect.value || 'unspecified');
+        }
+        if (jdValue.trim()) {
+            formData.append('job_description', jdValue);
+        }
 
         const progressContainer = document.getElementById('progress-container');
         const progressBar = document.getElementById('progress-bar');
@@ -156,6 +212,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 document.getElementById('success-card').classList.remove('d-none');
                 document.getElementById('success-filename').textContent = response.filename;
                 document.getElementById('success-role').textContent = response.role;
+                const modeNote = document.getElementById('success-mode-note');
+                if (modeNote) {
+                    modeNote.textContent = response.jd_provided
+                        ? 'Evaluation mode: Job Description Match'
+                        : 'Evaluation mode: Estimated Role Match';
+                }
 
                 const analyzeLink = document.getElementById('analyze-resume-link');
                 analyzeLink.href = '/dashboard';

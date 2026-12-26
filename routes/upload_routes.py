@@ -9,7 +9,10 @@ from utils.file_validator import (
     delete_resume_if_inactive,
     cleanup_abandoned_resumes,
 )
+from schemas.role_catalog import UPLOAD_ROLE_CHOICES
+from services.dashboard_presenter import build_dashboard_evidence_view
 from services.resume_service import run_dashboard_analysis
+from services.role_matcher import MAX_JD_CHARS, normalize_job_description
 from utils.job_manager import JobManager
 from utils.session_manager import (
     save_resume_analysis,
@@ -32,8 +35,11 @@ upload_bp = Blueprint('upload', __name__)
 from extensions import limiter
 
 
-def _normalize_role(raw_role, default='Software Engineer'):
-    """Validates and normalizes target role strings (<= 100 chars)."""
+_VALID_SENIORITIES = {'intern', 'entry_level', 'junior', 'mid_level', 'senior', 'unspecified'}
+
+
+def _normalize_role(raw_role, default='Software Engineer', raw_custom_role=None):
+    """Validates and normalizes target role strings (<= 100 chars), supporting 'Other / Custom'."""
     if raw_role is None:
         return default, None
     if not isinstance(raw_role, str):
@@ -41,15 +47,36 @@ def _normalize_role(raw_role, default='Software Engineer'):
     cleaned = raw_role.strip()
     if not cleaned:
         return default, None
+    if cleaned.lower() in ('custom', 'other / custom'):
+        if raw_custom_role is None or not isinstance(raw_custom_role, str) or not raw_custom_role.strip():
+            return None, "Please enter a custom target role."
+        custom_cleaned = raw_custom_role.strip()
+        if len(custom_cleaned) > 100:
+            return None, "Custom target role must be 100 characters or fewer."
+        return custom_cleaned, None
     if len(cleaned) > 100:
         return None, "Target role must be 100 characters or fewer."
+    return cleaned, None
+
+
+def _normalize_seniority(raw_seniority, default='unspecified'):
+    """Validates target seniority enum."""
+    if raw_seniority is None:
+        return default, None
+    if not isinstance(raw_seniority, str):
+        return None, "Target seniority must be a string."
+    cleaned = raw_seniority.strip().lower()
+    if not cleaned:
+        return default, None
+    if cleaned not in _VALID_SENIORITIES:
+        return None, "Invalid target seniority."
     return cleaned, None
 
 
 @upload_bp.route('/upload', methods=['GET'])
 def render_upload_page():
     """Renders the frontend upload interface."""
-    return render_template('upload.html')
+    return render_template('upload.html', role_choices=UPLOAD_ROLE_CHOICES, max_jd_chars=MAX_JD_CHARS)
 
 
 @upload_bp.route('/api/upload', methods=['POST'])
@@ -60,9 +87,18 @@ def handle_upload():
         return jsonify({'status': 'error', 'message': 'No file part found.'}), 400
 
     file = request.files['resume']
-    target_role, role_err = _normalize_role(request.form.get('role'))
+    target_role, role_err = _normalize_role(
+        request.form.get('role'),
+        raw_custom_role=request.form.get('custom_role'),
+    )
     if role_err:
         return jsonify({'status': 'error', 'message': role_err}), 400
+    target_seniority, sen_err = _normalize_seniority(request.form.get('seniority'))
+    if sen_err:
+        return jsonify({'status': 'error', 'message': sen_err}), 400
+    job_description, jd_err = normalize_job_description(request.form.get('job_description'))
+    if jd_err:
+        return jsonify({'status': 'error', 'message': jd_err}), 400
 
     # 1. Validate File (extension, size, PDF header, PDF structure) BEFORE clearing session state
     is_valid, error_message = validate_file(file)
@@ -89,6 +125,13 @@ def handle_upload():
         # Clear prior pipeline state strictly after the new PDF is validated AND persisted
         clear_pipeline_state()
         register_uploaded_resume(safe_filename, target_role)
+        session['uploaded_seniority'] = target_seniority
+        session['jd_provided'] = bool(job_description)
+        if job_description:
+            session['uploaded_jd'] = job_description
+        else:
+            session.pop('uploaded_jd', None)
+        session.modified = True
 
         # Clean up previous session PDF (if inactive) and any expired abandoned temp PDFs
         if previous_filename and previous_filename != safe_filename:
@@ -100,6 +143,8 @@ def handle_upload():
             'status': 'success',
             'filename': safe_filename,
             'role': target_role,
+            'seniority': target_seniority,
+            'jd_provided': bool(job_description),
             'workflow': get_workflow_state(),
             'message': 'Resume uploaded successfully. Ready for analysis.'
         }), 200
@@ -156,7 +201,8 @@ def render_dashboard():
 
     if not force_refresh and is_resume_already_analyzed(filename, role):
         cached_data = get_full_resume_profile()
-        return render_template('dashboard.html', data=cached_data)
+        evidence_view = build_dashboard_evidence_view(cached_data)
+        return render_template('dashboard.html', data=cached_data, evidence_view=evidence_view)
 
     # Check existing job state so refresh/back never silently restarts a failed job
     existing_job_id = session.get('active_job_id')
@@ -191,9 +237,13 @@ def render_dashboard():
                 )
 
     if not os.path.isfile(safe_filepath):
+        session.pop('uploaded_jd', None)
+        session.modified = True
         return render_template('errors/message.html', code=404, title="Resume Expired or Missing", message="Your temporary resume has expired or been removed after analysis. Please upload your PDF again to run a fresh analysis."), 404
 
     if not is_resume_within_retention(safe_filepath):
+        session.pop('uploaded_jd', None)
+        session.modified = True
         delete_resume_if_inactive(current_app.config['UPLOAD_FOLDER'], filename)
         return render_template('errors/message.html', code=404, title="Resume Expired or Missing", message="Your temporary resume exceeded the retention window for privacy. Please upload your PDF again."), 404
 
@@ -306,9 +356,20 @@ def api_dashboard_start():
         job_id = JobManager.create_job(filename=filename, role=role, owner_token=owner_token)
         register_active_job(job_id, role=role)
 
+        target_seniority = session.get('uploaded_seniority') or 'unspecified'
+        job_description = session.get('uploaded_jd') or ''
         thread = threading.Thread(
             target=run_dashboard_analysis,
-            args=(current_app._get_current_object(), safe_filepath, role, job_id, filename, owner_token)
+            args=(
+                current_app._get_current_object(),
+                safe_filepath,
+                role,
+                job_id,
+                filename,
+                owner_token,
+                target_seniority,
+                job_description,
+            )
         )
         thread.start()
 
@@ -340,18 +401,25 @@ def api_dashboard_status(job_id):
         job_data.get('filename'), job_data.get('role')
     ):
         session['resume_status'] = STATUS_FAILED
+        if not job_data.get('retryable', False):
+            session.pop('uploaded_jd', None)
         session.modified = True
 
     if job_data.get('status') == 'completed' and not is_resume_already_analyzed(
         job_data.get('filename'), job_data.get('role')
     ):
         save_resume_analysis(job_data['data'], job_data['role'], filename=job_data['filename'])
+    elif job_data.get('status') == 'completed':
+        session.pop('uploaded_jd', None)
+        session.modified = True
 
     public_job = {k: v for k, v in job_data.items() if k not in ('owner_token', 'filename')}
     if job_data.get('status') == 'failed':
         safe_path = resolve_safe_resume_path(current_app.config['UPLOAD_FOLDER'], job_data.get('filename'))
         file_ok = is_resume_within_retention(safe_path)
         if not file_ok and safe_path:
+            session.pop('uploaded_jd', None)
+            session.modified = True
             delete_resume_if_inactive(current_app.config['UPLOAD_FOLDER'], job_data.get('filename'))
         public_job['resume_available'] = file_ok
         public_job['retryable'] = bool(job_data.get('retryable', False)) and file_ok

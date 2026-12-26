@@ -185,9 +185,10 @@ def test_stale_job_cannot_contaminate_new_upload_session(client, mock_granite_ai
 
 
 def test_legitimate_upload_and_dashboard_analysis_workflow(app, client, mock_granite_ai, synthetic_pdf_bytes):
+    quote = "Python Flask Developer with AWS and SQL experience in backend engineering"
     mock_granite_ai.return_value = (json.dumps({
         "candidate_summary": "Strong Python backend developer.",
-        "ats_score": 91,
+        "ats_score": 91,  # Ignored by Phase 3C deterministic scoring engine
         "interview_score": 86,
         "technical_skills": ["Python", "Flask", "SQL"],
         "missing_skills": ["Docker"],
@@ -195,6 +196,19 @@ def test_legitimate_upload_and_dashboard_analysis_workflow(app, client, mock_gra
         "improvements": ["Containers"],
         "recommended_topics": ["Microservices"],
         "suggestions": ["Containerize services"],
+        "profile": {
+            "experience_level": "entry_level",
+            "programming_languages": [
+                {"name": "Python", "usage": "listed", "ref": "L1", "q": quote},
+                {"name": "SQL", "usage": "listed", "ref": "L1", "q": quote},
+            ],
+            "frameworks": [
+                {"name": "Flask", "usage": "listed", "ref": "L1", "q": quote},
+            ],
+            "cloud_devops_tools": [
+                {"name": "AWS", "usage": "listed", "ref": "L1", "q": quote},
+            ],
+        },
     }), None)
 
     up_res = client.post(
@@ -230,11 +244,15 @@ def test_legitimate_upload_and_dashboard_analysis_workflow(app, client, mock_gra
     assert status_data is not None
     assert status_data["status"] == "completed"
 
+    det_score = status_data["data"]["ats_score"]
+    assert isinstance(det_score, int) and 0 <= det_score <= 100
+    assert det_score != 91  # LLM-emitted score never controls official score
     # Reload dashboard renders cached analysis
     rendered = client.get("/dashboard")
     assert rendered.status_code == 200
     assert b"Strong Python backend developer." in rendered.data
-    assert b"91%" in rendered.data
+    assert f"{det_score}%".encode() in rendered.data
+    assert b"Score Breakdown (100 Points)" in rendered.data
 
 
 # ---------------------------------------------------------------------------

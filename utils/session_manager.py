@@ -124,17 +124,55 @@ def save_resume_analysis(formatted_data, target_role, filename=None):
     session['resume_is_partial'] = is_partial
     session['resume_score_is_fallback'] = score_is_fallback
     session['resume_missing_fields'] = list(missing_fields)
+    session['candidate_profile'] = formatted_data.get('candidate_profile')
+    session['extraction_quality'] = formatted_data.get('extraction_quality')
+    session['scoring_mode'] = formatted_data.get('scoring_mode')
+    session['schema_version'] = formatted_data.get('schema_version')
+    session['rubric_version'] = formatted_data.get('rubric_version')
+    session['rejected_claims_count'] = int(formatted_data.get('rejected_claims_count') or 0)
+    session['profile_warnings'] = list(formatted_data.get('profile_warnings') or [])
 
-    if is_fallback or score_is_fallback:
+    assessment = formatted_data.get('resume_assessment')
+    assessment_status = formatted_data.get('assessment_status')
+    if isinstance(assessment, dict) and not assessment_status:
+        assessment_status = assessment.get('assessment_status')
+    session['resume_assessment'] = assessment if isinstance(assessment, dict) else None
+    session['assessment_status'] = assessment_status
+    session['assessment_confidence'] = formatted_data.get('assessment_confidence') or (
+        assessment.get('assessment_confidence') if isinstance(assessment, dict) else None
+    )
+    session['scoring_engine_version'] = (
+        assessment.get('scoring_engine_version') if isinstance(assessment, dict) else None
+    )
+    session['role_catalog_version'] = (
+        assessment.get('role_catalog_version') if isinstance(assessment, dict) else None
+    )
+    session['withheld_reason'] = formatted_data.get('withheld_reason') or (
+        assessment.get('withheld_reason') if isinstance(assessment, dict) else None
+    )
+    if formatted_data.get('target_seniority'):
+        session['target_seniority'] = formatted_data.get('target_seniority')
+    if 'jd_provided' in formatted_data:
+        session['jd_provided'] = bool(formatted_data.get('jd_provided'))
+    elif isinstance(assessment, dict):
+        session['jd_provided'] = bool(assessment.get('jd_provided', False))
+    if isinstance(assessment, dict) and assessment.get('rubric_version'):
+        session['rubric_version'] = assessment.get('rubric_version')
+
+    assessment_incomplete = assessment_status is not None and assessment_status != 'completed'
+
+    if is_fallback or score_is_fallback or assessment_incomplete:
         session['resume_status'] = STATUS_FALLBACK
         session['ats_score'] = None
         session['resume_predicted_interview_score'] = None
     else:
         session['resume_status'] = STATUS_COMPLETED
         session['ats_score'] = parsed_ats
-        session['resume_predicted_interview_score'] = (
-            None if 'interview_score' in missing_fields else parsed_predicted_interview
-        )
+        # Decision 1.B: retired arbitrary LLM interview readiness baseline.
+        session['resume_predicted_interview_score'] = None
+
+    # Never retain raw pasted job descriptions once analysis finishes.
+    session.pop('uploaded_jd', None)
 
     invalidate_downstream_roadmap()
     session.modified = True
@@ -162,6 +200,7 @@ def get_full_resume_profile():
         'target_role': summary['target_role'],
         'ats_score': summary['ats_score'],
         'interview_score': summary['resume_predicted_interview_score'],
+        'measured_interview_score': summary['interview_score'],
         'technical_skills': summary['technical_skills'],
         'missing_skills': summary['missing_skills'],
         'strengths': summary['strengths'],
@@ -173,6 +212,21 @@ def get_full_resume_profile():
         'is_fallback': summary['resume_is_fallback'],
         'is_partial': summary['resume_is_partial'],
         'score_is_fallback': summary['resume_score_is_fallback'],
+        'candidate_profile': summary['candidate_profile'],
+        'extraction_quality': summary['extraction_quality'],
+        'scoring_mode': summary['scoring_mode'],
+        'schema_version': summary['schema_version'],
+        'rubric_version': summary['rubric_version'],
+        'scoring_engine_version': summary['scoring_engine_version'],
+        'role_catalog_version': summary['role_catalog_version'],
+        'resume_assessment': summary['resume_assessment'],
+        'assessment_status': summary['assessment_status'],
+        'assessment_confidence': summary['assessment_confidence'],
+        'withheld_reason': summary['withheld_reason'],
+        'target_seniority': summary['target_seniority'],
+        'jd_provided': summary['jd_provided'],
+        'rejected_claims_count': summary['rejected_claims_count'],
+        'profile_warnings': summary['profile_warnings'],
     }
 
 
@@ -494,6 +548,21 @@ def get_assessment_summary():
         'improvements': session.get('improvements', []),
         'recommended_topics': session.get('recommended_topics', []),
         'suggestions': session.get('suggestions', []),
+        'candidate_profile': session.get('candidate_profile'),
+        'extraction_quality': session.get('extraction_quality'),
+        'scoring_mode': session.get('scoring_mode'),
+        'schema_version': session.get('schema_version'),
+        'rubric_version': session.get('rubric_version'),
+        'scoring_engine_version': session.get('scoring_engine_version'),
+        'role_catalog_version': session.get('role_catalog_version'),
+        'resume_assessment': session.get('resume_assessment'),
+        'assessment_status': session.get('assessment_status'),
+        'assessment_confidence': session.get('assessment_confidence'),
+        'withheld_reason': session.get('withheld_reason'),
+        'target_seniority': session.get('target_seniority') or session.get('uploaded_seniority') or 'unspecified',
+        'jd_provided': bool(session.get('jd_provided', False)),
+        'rejected_claims_count': int(session.get('rejected_claims_count') or 0),
+        'profile_warnings': list(session.get('profile_warnings') or []),
     }
 
 
@@ -543,11 +612,13 @@ def get_workflow_state():
     summary = get_assessment_summary()
     resume_uploaded = bool(session.get('uploaded_filename') or session.get('analyzed_filename'))
 
+    assessment_status = summary.get('assessment_status')
     resume_completed = (
         summary['resume_status'] == STATUS_COMPLETED
         and not summary['resume_is_fallback']
         and not summary['resume_score_is_fallback']
         and summary['ats_score'] is not None
+        and (assessment_status is None or assessment_status == 'completed')
     )
     interview_unscored_count = int(session.get('interview_unscored_count') or 0)
     interview_completed = (
@@ -586,7 +657,13 @@ def get_workflow_state():
         }
     elif not resume_completed:
         state_number = 2
-        if summary['resume_status'] == STATUS_FALLBACK:
+        if assessment_status == 'insufficient_context':
+            msg = 'Add a job description for this custom role on the Upload page to calculate a complete match score.'
+            next_action = {'stage': 'upload', 'url': '/upload', 'label': 'Add Job Description', 'message': msg}
+        elif assessment_status == 'incomplete':
+            msg = 'Resume analysis could not produce a complete verified score. Re-upload your PDF to retry.'
+            next_action = {'stage': 'upload', 'url': '/upload', 'label': 'Re-upload Resume', 'message': msg}
+        elif summary['resume_status'] == STATUS_FALLBACK:
             msg = 'Resume analysis used fallback defaults without an official score. Re-upload your PDF to retry.'
             next_action = {'stage': 'upload', 'url': '/upload', 'label': 'Re-upload Resume', 'message': msg}
         elif summary['resume_status'] == STATUS_FAILED:
@@ -789,6 +866,12 @@ def clear_pipeline_state():
         'target_role', 'ats_score', 'resume_predicted_interview_score',
         'resume_status', 'resume_is_fallback', 'resume_is_partial',
         'resume_score_is_fallback', 'resume_missing_fields',
+        'candidate_profile', 'extraction_quality', 'scoring_mode',
+        'schema_version', 'rubric_version', 'scoring_engine_version', 'role_catalog_version',
+        'resume_assessment', 'assessment_status', 'assessment_confidence', 'withheld_reason',
+        'target_seniority', 'jd_provided', 'uploaded_jd',
+        'rejected_claims_count', 'profile_warnings',
+        'uploaded_seniority',
         'interview_score', 'interview_status', 'interview_is_partial',
         'interview_scored_count', 'interview_unscored_count', 'interview_partial_average',
         'technical_skills', 'missing_skills', 'strengths', 'candidate_summary',

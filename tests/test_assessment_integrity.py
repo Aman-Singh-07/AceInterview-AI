@@ -61,7 +61,7 @@ def test_empty_and_partial_assessment_report_states(app, client):
 
 
 def test_zero_and_boundary_scores_preserved_across_pipeline(client, mock_granite_ai, synthetic_pdf_bytes):
-    # 1. Resume analysis with legitimate 0 ATS score and 100 baseline
+    # 1. Phase 3C: LLM-emitted ats_score=0 without structured profile is withheld (never blindly copied)
     mock_granite_ai.return_value = (json.dumps({
         "candidate_summary": "Entry candidate",
         "ats_score": 0,
@@ -86,11 +86,24 @@ def test_zero_and_boundary_scores_preserved_across_pipeline(client, mock_granite
         if st.get("status") == "completed":
             break
         time.sleep(0.05)
+    assert st["data"]["ats_score"] is None
+    assert st["score_is_fallback"] is True
+
+    # Seed genuine completed 0% resume score to verify pipeline/UI zero preservation
+    with client.session_transaction() as sess:
+        sess["resume_status"] = STATUS_COMPLETED
+        sess["assessment_status"] = "completed"
+        sess["resume_is_fallback"] = False
+        sess["resume_score_is_fallback"] = False
+        sess["ats_score"] = 0
+        sess["resume_predicted_interview_score"] = None
 
     dash = client.get("/dashboard")
     assert dash.status_code == 200
     assert b"0%" in dash.data
-    assert b"100%" in dash.data
+    # Decision 1.B: LLM-predicted interview_score baseline (100) is retired until mock interview completes.
+    assert b"Pending" in dash.data
+    assert b"100%" not in dash.data
 
     # 2. Interview with legitimate 0 score (short answer)
     mock_granite_ai.return_value = (json.dumps({
@@ -262,6 +275,7 @@ def test_fallback_partial_and_failed_ai_responses_handled_explicitly(client, moc
     # Seed valid completed resume for interview/coding fallback checks
     with client.session_transaction() as sess:
         sess["resume_status"] = STATUS_COMPLETED
+        sess["assessment_status"] = "completed"
         sess["resume_is_fallback"] = False
         sess["resume_score_is_fallback"] = False
         sess["ats_score"] = 75

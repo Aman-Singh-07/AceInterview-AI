@@ -286,17 +286,27 @@ def test_recoverable_429_preserves_pdf_and_role_retries_without_reupload_and_del
     assert no_restart.get_json()["status"] == "failed"
     assert no_restart.get_json()["job_id"] == job1
 
-    # 17 & 19: Explicit retry succeeds without re-upload, preserves role, and deletes PDF afterward!
+    # 17 & 19: Explicit retry succeeds without re-upload, preserves role, computes deterministic score, and deletes PDF afterward!
     good_json = json.dumps({
-        "candidate_summary": "Strong frontend dev.",
-        "ats_score": 87,
-        "interview_score": 80,
-        "technical_skills": ["JavaScript", "CSS"],
-        "missing_skills": ["Testing"],
-        "strengths": ["UI engineering"],
+        "candidate_summary": "Strong backend/frontend dev.",
+        "ats_score": 87,  # Ignored by Phase 3C deterministic scoring engine
+        "strengths": ["Engineering"],
         "improvements": ["Unit tests"],
         "recommended_topics": ["Accessibility"],
         "suggestions": ["Add metrics"],
+        "profile": {
+            "experience_level": "entry_level",
+            "programming_languages": [
+                {"name": "Python", "usage": "listed", "ref": "L1", "q": "Python Flask Developer with AWS and SQL experience"},
+                {"name": "SQL", "usage": "listed", "ref": "L1", "q": "Python Flask Developer with AWS and SQL experience"},
+            ],
+            "frameworks": [
+                {"name": "Flask", "usage": "listed", "ref": "L1", "q": "Python Flask Developer with AWS and SQL experience"},
+            ],
+            "cloud_devops_tools": [
+                {"name": "AWS", "usage": "listed", "ref": "L1", "q": "Python Flask Developer with AWS and SQL experience"},
+            ],
+        },
     })
     with patch.object(gc, "get_watsonx_model", return_value=fake_model), \
          patch.object(gc, "_invoke_chat_with_timeout", return_value={"choices": [{"message": {"content": good_json}}]}):
@@ -307,10 +317,13 @@ def test_recoverable_429_preserves_pdf_and_role_retries_without_reupload_and_del
         st2 = _poll_until_terminal(client, job2)
 
     assert st2["status"] == "completed"
+    assert st2["score_is_fallback"] is False
     assert not resume_path.exists()
     with client.session_transaction() as sess:
         assert sess["target_role"] == "Frontend Developer"
-        assert sess["ats_score"] == 87
+        assert isinstance(sess["ats_score"], int) and 0 <= sess["ats_score"] <= 100
+        assert sess["ats_score"] != 87  # LLM-emitted score never controls official score
+        assert sess["assessment_status"] == "completed"
         assert sess["resume_status"] == STATUS_COMPLETED
     assert client.get("/interview").status_code == 200
     assert client.get("/coding").status_code == 200

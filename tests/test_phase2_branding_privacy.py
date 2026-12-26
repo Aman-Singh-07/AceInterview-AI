@@ -42,10 +42,27 @@ def _upload(client, pdf_bytes, name="Candidate_Sample_CV_2026.pdf", role="Backen
     return res.get_json()
 
 
+def _sample_profile_payload():
+    quote = "Python Flask Developer with AWS and SQL experience in backend engineering"
+    return {
+        "experience_level": "entry_level",
+        "programming_languages": [
+            {"name": "Python", "usage": "listed", "ref": "L1", "q": quote},
+            {"name": "SQL", "usage": "listed", "ref": "L1", "q": quote},
+        ],
+        "frameworks": [
+            {"name": "Flask", "usage": "listed", "ref": "L1", "q": quote},
+        ],
+        "cloud_devops_tools": [
+            {"name": "AWS", "usage": "listed", "ref": "L1", "q": quote},
+        ],
+    }
+
+
 def _complete_resume(client, mock_granite_ai, pdf_bytes, ats_score=84, role="Backend Developer", name="Candidate_Sample_CV_2026.pdf"):
     mock_granite_ai.return_value = (json.dumps({
         "candidate_summary": "Strong backend engineer.",
-        "ats_score": ats_score,
+        "ats_score": ats_score,  # Ignored by Phase 3C deterministic scoring engine
         "interview_score": 78,
         "technical_skills": ["Python", "Flask"],
         "missing_skills": ["Kubernetes"],
@@ -53,6 +70,7 @@ def _complete_resume(client, mock_granite_ai, pdf_bytes, ats_score=84, role="Bac
         "improvements": ["Testing"],
         "recommended_topics": ["System Design"],
         "suggestions": ["Add integration tests"],
+        "profile": _sample_profile_payload(),
     }), None)
     up = _upload(client, pdf_bytes, name=name, role=role)
     start = client.post("/api/dashboard/start", json={"retry": False})
@@ -113,17 +131,15 @@ def test_clean_dashboard_url_opaque_filename_and_legacy_redirects(app, client, m
     assert other.get(f"/dashboard?filename={fn}&role=Frontend+Developer").status_code == 403
     assert other.get("/dashboard", follow_redirects=False).status_code == 302
 
-    # Completing via clean POST (no filename in body) succeeds and /dashboard refresh persists
+    # Completing via clean POST (no filename in body) succeeds with deterministic backend score
     mock_granite_ai.return_value = (json.dumps({
         "candidate_summary": "UI engineer",
-        "ats_score": 88,
-        "interview_score": 80,
-        "technical_skills": ["JavaScript"],
-        "missing_skills": ["Testing"],
+        "ats_score": 88,  # Ignored by Phase 3C deterministic scoring engine
         "strengths": ["CSS"],
         "improvements": ["A11y"],
         "recommended_topics": ["DOM"],
         "suggestions": ["Practice Playwright"],
+        "profile": _sample_profile_payload(),
     }), None)
     start_res = client.post("/api/dashboard/start", json={"retry": False})
     assert start_res.status_code == 200
@@ -134,13 +150,18 @@ def test_clean_dashboard_url_opaque_filename_and_legacy_redirects(app, client, m
             break
         time.sleep(0.05)
 
+    det_score = st["data"]["ats_score"]
+    assert isinstance(det_score, int) and 0 <= det_score <= 100
+    assert det_score != 88  # LLM-emitted score never controls official score
     for _ in range(2):
         refreshed = client.get("/dashboard")
         assert refreshed.status_code == 200
         html = refreshed.get_data(as_text=True)
-        assert "88%" in html
+        assert f"{det_score}%" in html
         assert "Estimated ATS Match" in html
-        assert "Interview Readiness Estimate" in html
+        assert "Estimated Role Match" in html
+        assert "Mock Interview Performance" in html
+        assert "Pending" in html
         assert "Frontend Developer" in html
         assert fn not in html
 
@@ -278,7 +299,8 @@ def test_no_misleading_branding_dynamic_footer_and_accurate_disclosures(client, 
     assert f"&copy; {year} AceInterview AI. All rights reserved." in upload
 
     # Complete full pipeline to inspect every rendered screen
-    _complete_resume(client, mock_granite_ai, synthetic_pdf_bytes, ats_score=86)
+    _, _, st_det = _complete_resume(client, mock_granite_ai, synthetic_pdf_bytes, ats_score=86)
+    det_ats = st_det["data"]["ats_score"]
     dash = client.get("/dashboard").get_data(as_text=True)
     _assert_no_misleading_branding(dash)
     assert "Key Strengths" in dash and "Skills to Improve" in dash and "Recommended Improvements" in dash
@@ -354,9 +376,9 @@ def test_no_misleading_branding_dynamic_footer_and_accurate_disclosures(client, 
     assert "Mock Interview" in report
     assert "Coding Assessment" in report
     assert "AI-Estimated Readiness" in report
-    assert "86%" in report and "80%" in report and "92%" in report and "87%" in report
-    # Deterministic average = round((86 + 80 + 92) / 3) = 86%
-    assert "Assessment Average: 86%" in report
+    assert f"{det_ats}%" in report and "80%" in report and "92%" in report and "87%" in report
+    expected_avg = round((det_ats + 80 + 92) / 3)
+    assert f"Assessment Average: {expected_avg}%" in report
     assert "static review without being executed" in report
 
 
@@ -461,7 +483,8 @@ def test_both_assessment_orders_and_interview_composer_collapse(client, mock_gra
     assert client.get("/report").status_code == 200
 
     # Order B (fresh replacement resume): Upload -> Dashboard -> Coding -> Interview -> Roadmap -> Report
-    _complete_resume(client, mock_granite_ai, synthetic_pdf_bytes, ats_score=75)
+    _, _, st_b = _complete_resume(client, mock_granite_ai, synthetic_pdf_bytes, ats_score=75)
+    det_ats_b = st_b["data"]["ats_score"]
     assert client.get("/coding").status_code == 200
     mock_granite_ai.return_value = (json.dumps({
         "title": "Two Sum", "difficulty": "Easy", "problem": "Find indices.",
@@ -500,4 +523,5 @@ def test_both_assessment_orders_and_interview_composer_collapse(client, mock_gra
     assert client.post("/api/roadmap/generate", json={}).status_code == 200
     rep_b = client.get("/report")
     assert rep_b.status_code == 200
-    assert "Assessment Average: 84%" in rep_b.get_data(as_text=True)  # round((75+86+90)/3) = 84
+    expected_avg_b = round((det_ats_b + 86 + 90) / 3)
+    assert f"Assessment Average: {expected_avg_b}%" in rep_b.get_data(as_text=True)

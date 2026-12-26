@@ -14,17 +14,51 @@
                 <p class="text-center text-secondary small mb-4">Upload your PDF resume for role-tailored analysis and interview preparation.</p>
 
                 <form id="upload-form" novalidate>
-                    <div class="mb-4">
+                    <div class="mb-3">
                         <label for="targetRole" class="form-label text-secondary font-inter">Target Job Role</label>
                         <select class="form-select bg-dark-slate text-light border-secondary" id="targetRole" name="role" required>
-                            <option value="Software Engineer" selected>Software Engineer</option>
-                            <option value="Backend Developer">Backend Developer</option>
-                            <option value="Frontend Developer">Frontend Developer</option>
-                            <option value="Full Stack Developer">Full Stack Developer</option>
-                            <option value="Data Scientist">Data Scientist</option>
-                            <option value="AI/ML Engineer">AI/ML Engineer</option>
-                            <option value="Cloud Engineer">Cloud Engineer</option>
+                            {% if role_choices %}
+                                {% for role_id, display_name in role_choices %}
+                                <option value="{{ display_name }}" data-role-id="{{ role_id }}" {% if role_id == 'software_engineer' %}selected{% endif %}>{{ display_name }}</option>
+                                {% endfor %}
+                            {% else %}
+                                <option value="Software Engineer" selected>Software Engineer</option>
+                                <option value="Backend Developer">Backend Developer</option>
+                                <option value="Frontend Developer">Frontend Developer</option>
+                                <option value="Full Stack Developer">Full Stack Developer</option>
+                                <option value="Data Scientist">Data Scientist</option>
+                                <option value="AI Engineer">AI Engineer</option>
+                                <option value="Cloud Engineer">Cloud Engineer</option>
+                                <option value="Other / Custom">Other / Custom</option>
+                            {% endif %}
                         </select>
+                    </div>
+
+                    <div class="mb-3 d-none" id="custom-role-group">
+                        <label for="customRole" class="form-label text-secondary font-inter">Custom Target Role</label>
+                        <input type="text" class="form-control bg-dark-slate text-light border-secondary" id="customRole" name="custom_role" maxlength="100" placeholder="e.g., Robotics Software Engineer">
+                        <div class="form-text text-secondary">Paste a job description below to score a custom role accurately.</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="targetSeniority" class="form-label text-secondary font-inter">Target Seniority <span class="text-muted small">(Optional)</span></label>
+                        <select class="form-select bg-dark-slate text-light border-secondary" id="targetSeniority" name="seniority">
+                            <option value="unspecified" selected>Not specified</option>
+                            <option value="intern">Intern / Co-op</option>
+                            <option value="entry_level">Entry Level / Graduate</option>
+                            <option value="junior">Junior</option>
+                            <option value="mid_level">Mid-Level</option>
+                            <option value="senior">Senior</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-4">
+                        <div class="d-flex justify-content-between align-items-baseline">
+                            <label for="jobDescription" class="form-label text-secondary font-inter mb-1">Job Description <span class="text-muted small">(Optional)</span></label>
+                            <span id="jd-char-count" class="small text-secondary" aria-live="polite">0 / {{ max_jd_chars | default(6000) }}</span>
+                        </div>
+                        <textarea class="form-control bg-dark-slate text-light border-secondary" id="jobDescription" name="job_description" rows="4" maxlength="{{ max_jd_chars | default(6000) }}" placeholder="Paste the job posting requirements, responsibilities, and qualifications here..."></textarea>
+                        <div class="form-text text-secondary">Paste a job description for a more specific resume match.</div>
                     </div>
 
                     <div id="drop-zone" class="drop-zone border border-2 border-secondary rounded-4 p-4 p-md-5 text-center transition-all" role="region" aria-label="PDF resume upload area">
@@ -75,7 +109,8 @@
                 <h2 class="h3 font-poppins fw-bold text-success">Upload Successful</h2>
                 <div class="bg-dark-slate rounded-3 p-3 my-4 border border-secondary text-start text-break">
                     <p class="mb-1"><strong class="text-secondary">Reference ID:</strong> <span id="success-filename"></span></p>
-                    <p class="mb-0"><strong class="text-secondary">Target Role:</strong> <span id="success-role"></span></p>
+                    <p class="mb-1"><strong class="text-secondary">Target Role:</strong> <span id="success-role"></span></p>
+                    <p class="mb-0 small text-secondary" id="success-mode-note">Evaluation mode: Estimated Role Match</p>
                 </div>
                 <p class="text-light mb-4">Your PDF is stored temporarily for this session and will be removed after analysis completes, expires, or is replaced.</p>
                 <div class="d-flex flex-wrap justify-content-center gap-2">

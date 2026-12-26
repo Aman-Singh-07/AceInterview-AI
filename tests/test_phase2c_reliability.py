@@ -252,9 +252,11 @@ def test_coding_individual_axis_maximums_and_invalid_scores_enforced(mock_granit
 # ---------------------------------------------------------------------------
 
 def test_partial_ai_with_missing_score_cannot_create_official_score(client, mock_granite_ai):
-    # Resume JSON missing ats_score -> score_is_fallback=True
+    # Phase 3C: LLM-emitted ats_score is ALWAYS ignored (never trusted as official score),
+    # and missing candidate_profile keeps assessment incomplete through run_dashboard_analysis.
     data, quality, missing = parse_granite_json_with_meta(json.dumps({
         "candidate_summary": "Good dev",
+        "ats_score": 99,
         "interview_score": 80,
         "technical_skills": ["Python"],
         "missing_skills": ["Docker"],
@@ -263,8 +265,10 @@ def test_partial_ai_with_missing_score_cannot_create_official_score(client, mock
         "recommended_topics": ["CI/CD"],
         "suggestions": ["Add tests"],
     }))
-    assert quality == "partial"
-    assert "ats_score" in missing
+    assert data["ats_score"] is None
+    assert data["interview_score"] is None
+    assert data["candidate_profile"] is None
+    assert quality == "valid"  # ats_score is no longer part of the LLM output schema
 
     # Interview evaluator with out-of-range score (15/10) -> score_is_fallback=True, excluded from official average
     with client.session_transaction() as sess:

@@ -93,7 +93,10 @@ def validate_file(file):
         with pdfplumber.open(io.BytesIO(raw_bytes)) as pdf:
             if not pdf.pages:
                 return False, "Invalid PDF: no pages found."
-    except Exception:
+    except Exception as exc:
+        from utils.pdf_parser import is_password_error
+        if is_password_error(exc):
+            return False, "This PDF is password-protected. Please unlock it and upload again."
         return False, "Invalid or corrupted PDF file."
     finally:
         file.seek(0)

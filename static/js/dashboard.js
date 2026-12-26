@@ -201,11 +201,15 @@ document.addEventListener("DOMContentLoaded", async () => {
             await startAnalysis(false);
         }
     } else {
-        // Completed dashboard view: initialize circular progress bars
+        // Completed dashboard view: initialize circular progress bars and rubric bars
         document.querySelectorAll('.circular-progress').forEach(el => {
             const score = parseInt(el.getAttribute('data-score') || 0, 10);
             const color = el.getAttribute('data-color') || '#EF4444';
             el.style.background = `conic-gradient(${color} ${score * 3.6}deg, #334155 0deg)`;
+        });
+        document.querySelectorAll('.rubric-progress-bar').forEach(el => {
+            const width = Math.max(0, Math.min(100, parseInt(el.getAttribute('data-width') || 0, 10)));
+            el.style.width = `${width}%`;
         });
     }
 });

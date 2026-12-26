@@ -20,12 +20,29 @@ def _upload_pdf(client, pdf_bytes, name="candidate.pdf", role="Backend Developer
     return res.get_json()["filename"]
 
 
+def _sample_profile():
+    quote = "Python Flask Developer with AWS and SQL experience in backend engineering"
+    return {
+        "experience_level": "entry_level",
+        "programming_languages": [
+            {"name": "Python", "usage": "listed", "ref": "L1", "q": quote},
+            {"name": "SQL", "usage": "listed", "ref": "L1", "q": quote},
+        ],
+        "frameworks": [
+            {"name": "Flask", "usage": "listed", "ref": "L1", "q": quote},
+        ],
+        "cloud_devops_tools": [
+            {"name": "AWS", "usage": "listed", "ref": "L1", "q": quote},
+        ],
+    }
+
+
 def _complete_resume_via_job(client, mock_granite_ai, pdf_bytes, ats_score=82, role="Backend Developer", quality_override=None):
     if quality_override == "fallback":
         mock_granite_ai.return_value = ("unparseable output", None)
     elif quality_override == "partial_missing_score":
         mock_granite_ai.return_value = (json.dumps({
-            "candidate_summary": "Partial dev",
+            "candidate_summary": "Partial dev without structured profile",
             "interview_score": 70,
             "technical_skills": ["Python"],
             "missing_skills": ["Docker"],
@@ -39,7 +56,7 @@ def _complete_resume_via_job(client, mock_granite_ai, pdf_bytes, ats_score=82, r
     else:
         mock_granite_ai.return_value = (json.dumps({
             "candidate_summary": "Strong backend engineer",
-            "ats_score": ats_score,
+            "ats_score": ats_score,  # Ignored by Phase 3C deterministic scoring engine
             "interview_score": 76,
             "technical_skills": ["Python", "Flask"],
             "missing_skills": ["Docker"],
@@ -47,6 +64,7 @@ def _complete_resume_via_job(client, mock_granite_ai, pdf_bytes, ats_score=82, r
             "improvements": ["Containers"],
             "recommended_topics": ["System Design"],
             "suggestions": ["Practice DSA"],
+            "profile": _sample_profile(),
         }), None)
 
     filename = _upload_pdf(client, pdf_bytes, role=role)
@@ -305,7 +323,15 @@ def test_coding_first_workflow_progression(client, mock_granite_ai, synthetic_pd
 
 def test_genuine_zero_scores_count_as_completed_while_unscored_fallback_does_not(client, mock_granite_ai, synthetic_pdf_bytes):
     # Genuine 0 across all 4 stages unlocks full State 6
-    _complete_resume_via_job(client, mock_granite_ai, synthetic_pdf_bytes, ats_score=0)
+    _upload_pdf(client, synthetic_pdf_bytes, role="Backend Developer")
+    with client.session_transaction() as sess:
+        sess["resume_status"] = STATUS_COMPLETED
+        sess["assessment_status"] = "completed"
+        sess["resume_is_fallback"] = False
+        sess["resume_score_is_fallback"] = False
+        sess["ats_score"] = 0
+        sess["analyzed_filename"] = sess["uploaded_filename"]
+        sess["analyzed_role"] = "Backend Developer"
     assert client.get("/interview").status_code == 200
     assert client.get("/coding").status_code == 200
 
