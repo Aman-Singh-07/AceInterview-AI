@@ -40,12 +40,14 @@
     }
   ],
   "hints": [
-    "Reduce k using r = k % n when n > 0, using a 64-bit integer for k.",
-    "Element at source index (i - r + n) % n moves to destination index i."
+    "Rotating an array of length n right by n steps returns it unchanged, so very large values of k collapse modulo n.",
+    "Use modular arithmetic: reduce r = k % n (only when n > 0), reading k into a 64-bit integer (or BigInt in JavaScript).",
+    "Place each element a[i] into index (i + r) % n of the output (or read from (i - r + n) % n), and print empty output when n = 0."
   ],
   "expected_time": "15 mins",
   "expected_time_complexity": "O(n)",
   "expected_space_complexity": "O(n) or O(1) via triple reversal",
+  "complexity_explanation": "Reducing k modulo n prevents simulating up to 10^12 single-step shifts. Every element moves directly to its final slot in O(n) time and O(n) space (or O(1) extra space with triple reversal).",
   "starter_code": {
     "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Parse n and large k, compute r = k % n",
     "python": "import sys\n\nraw = sys.stdin.read()\n# Use k % n with Python arbitrary-precision int",

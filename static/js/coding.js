@@ -21,6 +21,16 @@ import {
     saveProblemTests,
     validateTestCase,
 } from './practice_tests.js';
+import {
+    buildRecoveryGuidance,
+    createHintStepperState,
+    deletePracticeDraft,
+    listPracticeDrafts,
+    loadPracticeDraft,
+    resetHints,
+    revealNextHint,
+    savePracticeDraft,
+} from './practice_recovery.js';
 
 document.addEventListener("DOMContentLoaded", () => {
     const setupForm = document.getElementById("coding-form");
@@ -111,6 +121,27 @@ document.addEventListener("DOMContentLoaded", () => {
     const pbPrevMetaEl = document.getElementById("pb-prev-meta");
     const pbPrevStartBtn = document.getElementById("pb-prev-start-btn");
     const pbPrevCloseBtn = document.getElementById("pb-prev-close-btn");
+
+    // Guided Practice, Hints & Recovery controls (Phase 5F)
+    const pbDraftRecoveryBannerEl = document.getElementById("pb-draft-recovery-banner");
+    const pbDraftRecoveryTitleEl = document.getElementById("pb-draft-recovery-title");
+    const pbDraftRecoveryTextEl = document.getElementById("pb-draft-recovery-text");
+    const pbDraftResumeBtn = document.getElementById("pb-draft-resume-btn");
+    const pbDraftDiscardBtn = document.getElementById("pb-draft-discard-btn");
+    const draftSaveIndicatorEl = document.getElementById("draft-save-indicator");
+    const probComplexityCardEl = document.getElementById("prob-complexity-card");
+    const probComplexityTargetsEl = document.getElementById("prob-complexity-targets");
+    const probComplexityExplanationEl = document.getElementById("prob-complexity-explanation");
+    const hintProgressBadgeEl = document.getElementById("hint-progress-badge");
+    const hintsEmptyNoteEl = document.getElementById("hints-empty-note");
+    const revealNextHintBtn = document.getElementById("reveal-next-hint-btn");
+    const resetHintsBtn = document.getElementById("reset-hints-btn");
+    const runnerRecoveryBarEl = document.getElementById("runner-recovery-bar");
+    const runnerRecoveryTitleEl = document.getElementById("runner-recovery-title");
+    const runnerRecoveryTextEl = document.getElementById("runner-recovery-text");
+    const recoveryRestartBtn = document.getElementById("recovery-restart-btn");
+    const recoveryDismissBtn = document.getElementById("recovery-dismiss-btn");
+    const guidedStepsEls = document.querySelectorAll(".guided-step");
 
     const PB_CATALOGUE_CACHE_KEY = "ace_problem_bank_cache_v1";
     const PB_DETAIL_CACHE_KEY = "ace_problem_detail_cache_v1";
@@ -220,6 +251,15 @@ document.addEventListener("DOMContentLoaded", () => {
     // Problem bank state (Phase 5E)
     let catalogueData = null;
     let previewedProblemId = null;
+    let isSelectingProblem = false;
+
+    // Guided practice & recovery state (Phase 5F)
+    let activeProblemTitle = "";
+    let activeProblemProvenance = "ai_generated";
+    let hintStepper = createHintStepperState([]);
+    let draftSaveTimerId = null;
+    let lastLoadedStarterCode = "";
+    let resumableDraft = null;
 
     function generateJobId() {
         if (window.crypto && typeof window.crypto.randomUUID === "function") {
@@ -248,6 +288,139 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         alertBannerEl.className = `alert alert-${variant} py-2 px-3 small mb-2`;
         alertBannerEl.textContent = message;
+    }
+
+    function setGuidedStep(stepKey) {
+        guidedStepsEls.forEach((el) => {
+            el.classList.toggle("guided-step-active", el.dataset.step === stepKey);
+        });
+    }
+
+    function showRecoveryBar(errorKind, context = {}) {
+        if (!runnerRecoveryBarEl) return;
+        const g = buildRecoveryGuidance(errorKind, context);
+        if (runnerRecoveryTitleEl) runnerRecoveryTitleEl.textContent = g.title;
+        if (runnerRecoveryTextEl) runnerRecoveryTextEl.textContent = g.message;
+        runnerRecoveryBarEl.className = `card bg-surface border-${g.tone} p-2 px-3 mb-2 small`;
+        if (recoveryRestartBtn) {
+            recoveryRestartBtn.classList.toggle("d-none", !g.canRestartRunner || !RUNNER_ORIGIN);
+        }
+    }
+
+    function hideRecoveryBar() {
+        if (!runnerRecoveryBarEl) return;
+        runnerRecoveryBarEl.classList.add("d-none");
+    }
+
+    function renderHints() {
+        const container = document.getElementById("prob-hints");
+        if (!container) return;
+        container.replaceChildren();
+        const { hints, revealedCount, totalCount, stageLabels } = hintStepper;
+        if (hintProgressBadgeEl) {
+            hintProgressBadgeEl.textContent = `${revealedCount}/${totalCount}`;
+        }
+        if (hintsEmptyNoteEl) {
+            if (totalCount === 0) {
+                hintsEmptyNoteEl.textContent = "No hints are provided for this problem.";
+                hintsEmptyNoteEl.classList.remove("d-none");
+            } else if (revealedCount === 0) {
+                hintsEmptyNoteEl.textContent = "Hints stay hidden until you ask for them. No reference solution is exposed here.";
+                hintsEmptyNoteEl.classList.remove("d-none");
+            } else {
+                hintsEmptyNoteEl.classList.add("d-none");
+            }
+        }
+        for (let i = 0; i < revealedCount; i++) {
+            const li = document.createElement("li");
+            li.className = "hint-item";
+            const label = document.createElement("strong");
+            label.className = "text-warning";
+            label.textContent = `Hint ${i + 1} (${stageLabels[i] || "Hint"}): `;
+            li.appendChild(label);
+            li.appendChild(document.createTextNode(hints[i]));
+            container.appendChild(li);
+        }
+        if (revealNextHintBtn) {
+            if (totalCount === 0 || revealedCount >= totalCount) {
+                revealNextHintBtn.disabled = true;
+                revealNextHintBtn.textContent = totalCount === 0 ? "No Hints Available" : "All Hints Revealed";
+            } else {
+                revealNextHintBtn.disabled = false;
+                revealNextHintBtn.textContent = `Reveal Hint ${revealedCount + 1} of ${totalCount}`;
+            }
+        }
+        if (resetHintsBtn) {
+            resetHintsBtn.classList.toggle("d-none", revealedCount === 0);
+        }
+    }
+
+    function flushLocalDraftSave() {
+        if (draftSaveTimerId !== null) {
+            clearTimeout(draftSaveTimerId);
+            draftSaveTimerId = null;
+        }
+        if (!workspaceVisible || !currentProblemKey || !activeProblemTitle) return;
+        if (activeCuratedProblem && codeEditor.value === lastLoadedStarterCode && !(stdinEl && stdinEl.value)) {
+            return;
+        }
+        const lang = languageSelect ? languageSelect.value : "javascript";
+        const saved = savePracticeDraft(safeLocalStorage(), {
+            problemId: currentProblemKey,
+            problemTitle: activeProblemTitle,
+            provenance: activeProblemProvenance,
+            language: lang,
+            code: codeEditor.value.slice(0, MAX_CODE_CHARS),
+            stdin: (stdinEl ? stdinEl.value : "").slice(0, 65536),
+        });
+        if (draftSaveIndicatorEl) {
+            draftSaveIndicatorEl.textContent = saved.ok ? "Draft saved locally" : "";
+        }
+    }
+
+    function scheduleLocalDraftSave() {
+        if (!workspaceVisible || !currentProblemKey) return;
+        if (draftSaveTimerId !== null) clearTimeout(draftSaveTimerId);
+        draftSaveTimerId = setTimeout(flushLocalDraftSave, 350);
+    }
+
+    function refreshDraftRecoveryBanner() {
+        if (!pbDraftRecoveryBannerEl) return;
+        const listed = listPracticeDrafts(safeLocalStorage());
+        if (!listed.ok) {
+            pbDraftRecoveryBannerEl.classList.add("d-none");
+            resumableDraft = null;
+            return;
+        }
+        if (listed.reset) {
+            setPbBanner("Corrupted or outdated local draft storage was safely reset.", "warning");
+        }
+        const candidate = listed.drafts.find((d) => d.provenance === "curated_verified" && d.code.trim().length > 0) || null;
+        if (!candidate) {
+            pbDraftRecoveryBannerEl.classList.add("d-none");
+            resumableDraft = null;
+            return;
+        }
+        resumableDraft = candidate;
+        const ts = new Date(candidate.savedAt).toLocaleTimeString();
+        if (pbDraftRecoveryTitleEl) pbDraftRecoveryTitleEl.textContent = `Local draft saved for "${candidate.problemTitle}"`;
+        if (pbDraftRecoveryTextEl) {
+            pbDraftRecoveryTextEl.textContent = `(${candidate.language}, saved ${ts}). Past test results are not restored as passing — re-run tests after resuming.`;
+        }
+        pbDraftRecoveryBannerEl.classList.remove("d-none");
+    }
+
+    function restartRunnerSafely() {
+        if (!RUNNER_ORIGIN) {
+            showRecoveryBar("origin_missing");
+            return;
+        }
+        const lang = languageSelect ? languageSelect.value : "javascript";
+        runtimeLoadedForLang[lang] = false;
+        destroyRunnerIframe();
+        hideRecoveryBar();
+        setRunnerBanner("Isolated runner iframe restarted. Your code and custom tests are preserved.", "secondary");
+        mountRunnerForLanguage(lang, true);
     }
 
     function showStorageNotice(message, variant = "warning") {
@@ -285,7 +458,11 @@ document.addEventListener("DOMContentLoaded", () => {
             tcStopBtn.disabled = !isBatchRunning;
         }
         if (tcAddBtn) {
-            tcAddBtn.disabled = busy || testCases.length >= PRACTICE_LIMITS.maxTestCasesPerProblem;
+            const atCap = testCases.length >= PRACTICE_LIMITS.maxTestCasesPerProblem;
+            tcAddBtn.disabled = busy || atCap;
+            tcAddBtn.title = atCap
+                ? `Maximum ${PRACTICE_LIMITS.maxTestCasesPerProblem} combined tests reached (${curatedTests.length} curated + ${customTests.length} custom).`
+                : "Add a custom user_defined test case";
         }
         if (tcListEl) {
             tcListEl.querySelectorAll(".tc-item-action").forEach((btn) => {
@@ -350,6 +527,7 @@ document.addEventListener("DOMContentLoaded", () => {
     function mountRunnerForLanguage(lang, triggerLazyInit = true) {
         if (!RUNNER_ORIGIN || !frameHost || !RUNNER_PAGES[lang]) {
             setRunnerStatus("Browser runner unavailable (CODE_RUNNER_ORIGIN not configured or same-origin).", false);
+            showRecoveryBar("origin_missing", { language: lang });
             return;
         }
         if (activeIframe && activeFrameLang === lang) {
@@ -487,6 +665,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (updateConsole) {
                     setRunnerBanner(timeoutRes.message, "danger");
                     setRunnerStatus("Runner reset after watchdog timeout.", false);
+                    showRecoveryBar("watchdog_timeout", { language: lang });
                 }
                 resolve(timeoutRes);
             }, 85000);
@@ -567,16 +746,24 @@ document.addEventListener("DOMContentLoaded", () => {
                 "warning"
             );
             setRunnerStatus(`Timed out (${res.phase || "execution"}).`, false);
+            showRecoveryBar(res.phase === "compile" ? "compile_timeout" : "exec_timeout", { language: res.language });
             if (durationEl) durationEl.textContent = `Duration: timed out (${Math.round(res.durationMs || 0)} ms)`;
         } else if (res.type === "RUN_CANCEL") {
             setRunnerBanner("Execution cancelled and worker stopped.", "secondary");
             setRunnerStatus("Cancelled.", false);
+            showRecoveryBar("cancelled", { language: res.language });
             if (durationEl) durationEl.textContent = `Duration: cancelled (${Math.round(res.durationMs || 0)} ms)`;
         } else if (res.type === "RUN_ERROR") {
             const errMsg = res.message || res.stderr || "Runner error.";
             if (stderrEl) stderrEl.textContent = String(errMsg);
             setRunnerBanner(errMsg, "danger");
             setRunnerStatus(`Error (${res.errorCode || "RUNNER_ERROR"}).`, false);
+            const kind = res.errorCode === "RUNTIME_INIT_ERROR"
+                ? "init_failure"
+                : (res.errorCode === "WORKER_CRASH"
+                    ? "worker_crash"
+                    : (res.errorCode === "WATCHDOG_TIMEOUT" ? "watchdog_timeout" : "generic"));
+            showRecoveryBar(kind, { language: res.language });
         }
     }
 
@@ -679,6 +866,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 initJobId = null;
                 setRunnerBanner(msg.message || "Runtime loading timed out.", "warning");
                 setRunnerStatus("Runtime load timed out.", false);
+                showRecoveryBar("init_failure", { language: msg.language });
                 return;
             }
             activeJobId = null;
@@ -707,6 +895,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (stderrEl) stderrEl.textContent = String(errMsg);
                 setRunnerBanner(errMsg, "danger");
                 setRunnerStatus(`Error (${msg.errorCode || "RUNNER_ERROR"}).`, false);
+                showRecoveryBar("init_failure", { language: msg.language });
                 return;
             }
             activeJobId = null;
@@ -1102,7 +1291,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 isolateGlobal: lang === "javascript",
             });
             testResultsById[tc.testCaseId] = classifyTestResult(rawRes, tc);
-            setRunnerStatus(`Test "${tc.name}": ${testResultsById[tc.testCaseId].status}.`, false);
+            const st = testResultsById[tc.testCaseId].status;
+            if (st === "TIME_LIMIT_EXCEEDED") showRecoveryBar("exec_timeout", { language: lang });
+            else if (st === "CANCELLED") showRecoveryBar("cancelled", { language: lang });
+            else if (st === "INTERNAL_ERROR") showRecoveryBar("worker_crash", { language: lang });
+            setRunnerStatus(`Test "${tc.name}": ${st}.`, false);
+            setGuidedStep("review");
         } finally {
             isBatchRunning = false;
             batchAbortRequested = false;
@@ -1124,6 +1318,8 @@ document.addEventListener("DOMContentLoaded", () => {
         batchAbortRequested = false;
         testResultsById = {};
         setRunnerBanner("");
+        hideRecoveryBar();
+        setGuidedStep("test");
         if (tcProgressWrapEl) tcProgressWrapEl.classList.remove("d-none");
         renderTestCases();
 
@@ -1173,6 +1369,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 renderPracticeHistory();
             }
             const display = formatPracticeSummaryDisplay(summary);
+            if (!summary.isComplete) {
+                showRecoveryBar(summary.completed === 0 && summary.cancelled > 0 ? "cancelled" : "partial_batch", { language: lang });
+            } else {
+                hideRecoveryBar();
+            }
+            setGuidedStep("review");
             setRunnerStatus(
                 summary.isComplete
                     ? `Local practice complete: ${summary.passed}/${summary.completed} passed (${summary.percentage}%).`
@@ -1255,7 +1457,12 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    // Enable basic Tab key support in text area
+    // Enable basic Tab key support, draft autosave, and Ctrl+Enter shortcut in editor
+    codeEditor.addEventListener("input", () => {
+        setGuidedStep("attempt");
+        scheduleLocalDraftSave();
+    });
+    if (stdinEl) stdinEl.addEventListener("input", scheduleLocalDraftSave);
     codeEditor.addEventListener("keydown", function (e) {
         if (e.key === "Tab") {
             e.preventDefault();
@@ -1263,17 +1470,57 @@ document.addEventListener("DOMContentLoaded", () => {
             const end = this.selectionEnd;
             this.value = this.value.substring(0, start) + "    " + this.value.substring(end);
             this.selectionStart = this.selectionEnd = start + 4;
+            scheduleLocalDraftSave();
+        } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+            e.preventDefault();
+            if (!RUNNER_ORIGIN || activeJobId || isBatchRunning) return;
+            const testsTabActive = document.getElementById("tab-tests-btn")?.classList.contains("active");
+            if (testsTabActive && testCases.length > 0) runAllTestCases();
+            else if (runBtn && !runBtn.disabled) runBtn.click();
         }
     });
+
+    document.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        if (tcEditorCardEl && !tcEditorCardEl.classList.contains("d-none")) {
+            closeTestEditor();
+        } else if (pbPreviewPanelEl && !pbPreviewPanelEl.classList.contains("d-none")) {
+            pbPreviewPanelEl.classList.add("d-none");
+        }
+    });
+
+    if (revealNextHintBtn) {
+        revealNextHintBtn.addEventListener("click", () => {
+            hintStepper = revealNextHint(hintStepper);
+            setGuidedStep("hints");
+            renderHints();
+        });
+    }
+    if (resetHintsBtn) {
+        resetHintsBtn.addEventListener("click", () => {
+            hintStepper = resetHints(hintStepper);
+            renderHints();
+        });
+    }
+    if (recoveryRestartBtn) recoveryRestartBtn.addEventListener("click", restartRunnerSafely);
+    if (recoveryDismissBtn) recoveryDismissBtn.addEventListener("click", hideRecoveryBar);
 
     if (languageSelect) {
         languageSelect.addEventListener("change", () => {
             updateCompatNotice();
+            const nextLang = languageSelect.value;
+            // Only auto-swap starter template when editor is untouched/empty (never overwrite user code!).
+            if (activeCuratedProblem && (codeEditor.value === "" || codeEditor.value === lastLoadedStarterCode)) {
+                const nextStarter = activeCuratedProblem.starter_code?.[nextLang] || STARTER_TEMPLATES[nextLang] || "";
+                codeEditor.value = nextStarter;
+                lastLoadedStarterCode = nextStarter;
+            }
+            scheduleLocalDraftSave();
             if (activeJobId || isBatchRunning) {
                 stopActiveRun();
             }
             if (workspaceVisible && RUNNER_ORIGIN) {
-                mountRunnerForLanguage(languageSelect.value, true);
+                mountRunnerForLanguage(nextLang, true);
             }
         });
     }
@@ -1282,10 +1529,11 @@ document.addEventListener("DOMContentLoaded", () => {
         loadStarterBtn.addEventListener("click", () => {
             const lang = languageSelect ? languageSelect.value : "javascript";
             const curatedStarter = activeCuratedProblem?.starter_code?.[lang];
-            if (curatedStarter) {
-                codeEditor.value = curatedStarter;
-            } else if (STARTER_TEMPLATES[lang]) {
-                codeEditor.value = STARTER_TEMPLATES[lang];
+            const chosen = curatedStarter || STARTER_TEMPLATES[lang] || "";
+            if (chosen) {
+                codeEditor.value = chosen;
+                lastLoadedStarterCode = chosen;
+                scheduleLocalDraftSave();
             }
         });
     }
@@ -1309,14 +1557,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     if (resetRunnerBtn) {
-        resetRunnerBtn.addEventListener("click", () => {
-            if (!RUNNER_ORIGIN) return;
-            const lang = languageSelect ? languageSelect.value : "javascript";
-            runtimeLoadedForLang[lang] = false;
-            destroyRunnerIframe();
-            setRunnerBanner("Isolated runner iframe restarted.", "secondary");
-            mountRunnerForLanguage(lang, true);
-        });
+        resetRunnerBtn.addEventListener("click", restartRunnerSafely);
     }
 
     updateCompatNotice();
@@ -1349,13 +1590,23 @@ document.addEventListener("DOMContentLoaded", () => {
                 customTests = [];
                 testCases = [];
                 testResultsById = {};
+                lastLoadedStarterCode = "";
                 codeEditor.value = "";
                 setRunnerBanner("");
+                hideRecoveryBar();
+                if (stdoutEl) stdoutEl.textContent = "";
+                if (stderrEl) stderrEl.textContent = "";
+                if (stdoutMetaEl) stdoutMetaEl.textContent = "";
+                if (stderrMetaEl) stderrMetaEl.textContent = "";
+                if (durationEl) durationEl.textContent = "Duration: —";
+                if (practiceBadgeEl) practiceBadgeEl.classList.add("d-none");
                 if (tcProgressWrapEl) tcProgressWrapEl.classList.add("d-none");
+                if (draftSaveIndicatorEl) draftSaveIndicatorEl.textContent = "";
 
                 populateWorkspace(data.data, data.provenance || "ai_generated");
                 currentProblemKey = sanitizeProblemKey(data.data.problem_id) || `session_${generateTestCaseId()}`;
                 restoreSavedTestsForCurrentProblem();
+                setGuidedStep("understand");
 
                 codingSetupEl.classList.add("d-none");
                 workspaceEl.classList.remove("d-none");
@@ -1448,6 +1699,8 @@ document.addEventListener("DOMContentLoaded", () => {
     submitBtn.addEventListener("click", () => submitSolution(false));
 
     function populateWorkspace(prob, provenance = "ai_generated") {
+        activeProblemTitle = prob.title || "";
+        activeProblemProvenance = provenance || "ai_generated";
         document.getElementById("problem-title").textContent = prob.title;
         const bodyText = prob.statement || prob.problem || "";
         document.getElementById("prob-desc").textContent = bodyText;
@@ -1485,6 +1738,18 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         }
 
+        if (probComplexityCardEl && probComplexityTargetsEl && probComplexityExplanationEl) {
+            if (prob.expected_time_complexity || prob.expected_space_complexity || prob.complexity_explanation) {
+                probComplexityTargetsEl.textContent = `Expected Time: ${prob.expected_time_complexity || "—"}  |  Expected Space: ${prob.expected_space_complexity || "—"}`;
+                probComplexityExplanationEl.textContent = prob.complexity_explanation || "Complexity guidance is for learning and is evaluated separately from local browser pass/fail checks.";
+                probComplexityCardEl.classList.remove("d-none");
+            } else {
+                probComplexityCardEl.classList.add("d-none");
+                probComplexityTargetsEl.textContent = "";
+                probComplexityExplanationEl.textContent = "";
+            }
+        }
+
         if (probIoFormatsEl && probInputFormatEl && probOutputFormatEl) {
             if (prob.input_format || prob.output_format) {
                 probIoFormatsEl.classList.remove("d-none");
@@ -1514,14 +1779,9 @@ document.addEventListener("DOMContentLoaded", () => {
             constraintsList.appendChild(li);
         });
 
-        const hintsContainer = document.getElementById("prob-hints");
-        hintsContainer.replaceChildren();
-        (prob.hints || []).forEach((h) => {
-            const p = document.createElement("p");
-            p.className = "mb-1";
-            p.textContent = "- " + String(h);
-            hintsContainer.appendChild(p);
-        });
+        // Progressive staged hints: always reset to 0 revealed on every problem load!
+        hintStepper = createHintStepperState(prob.hints || []);
+        renderHints();
     }
 
     // -----------------------------------------------------------------------
@@ -1777,7 +2037,10 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    async function selectCuratedProblem(problemId) {
+    async function selectCuratedProblem(problemId, { restoreDraft = true } = {}) {
+        if (isSelectingProblem) return;
+        isSelectingProblem = true;
+        document.querySelectorAll(".pb-start-btn, #pb-prev-start-btn, #pb-draft-resume-btn").forEach((b) => { b.disabled = true; });
         if (activeJobId || isBatchRunning) {
             stopActiveRun();
         }
@@ -1806,19 +2069,43 @@ document.addEventListener("DOMContentLoaded", () => {
             customTests = [];
             testResultsById = {};
             setRunnerBanner("");
+            hideRecoveryBar();
             if (stdoutEl) stdoutEl.textContent = "";
             if (stderrEl) stderrEl.textContent = "";
             if (stdoutMetaEl) stdoutMetaEl.textContent = "";
             if (stderrMetaEl) stderrMetaEl.textContent = "";
+            if (durationEl) durationEl.textContent = "Duration: —";
+            if (practiceBadgeEl) practiceBadgeEl.classList.add("d-none");
             if (stdinEl) stdinEl.value = "";
             if (tcProgressWrapEl) tcProgressWrapEl.classList.add("d-none");
+            if (tcProgressBarEl) {
+                tcProgressBarEl.style.width = "0%";
+                tcProgressBarEl.setAttribute("aria-valuenow", "0");
+            }
 
-            const lang = languageSelect ? languageSelect.value : "javascript";
-            codeEditor.value = prob.starter_code?.[lang] || STARTER_TEMPLATES[lang] || "";
+            let lang = languageSelect ? languageSelect.value : "javascript";
+            const savedDraftRes = restoreDraft ? loadPracticeDraft(safeLocalStorage(), prob.problem_id) : { ok: false, draft: null };
+            const draft = savedDraftRes.ok ? savedDraftRes.draft : null;
+            const starter = prob.starter_code?.[lang] || STARTER_TEMPLATES[lang] || "";
+            lastLoadedStarterCode = starter;
+
+            if (draft && draft.code.trim().length > 0) {
+                lang = draft.language;
+                if (languageSelect) languageSelect.value = lang;
+                codeEditor.value = draft.code;
+                if (stdinEl) stdinEl.value = draft.stdin || "";
+                lastLoadedStarterCode = prob.starter_code?.[lang] || STARTER_TEMPLATES[lang] || "";
+                if (draftSaveIndicatorEl) draftSaveIndicatorEl.textContent = "Restored local draft (re-run tests)";
+                setRunnerBanner("Restored your saved local draft. Past test results are not restored as passing — re-run tests to verify.", "info");
+            } else {
+                codeEditor.value = starter;
+                if (draftSaveIndicatorEl) draftSaveIndicatorEl.textContent = "";
+            }
 
             populateWorkspace(prob, "curated_verified");
             currentProblemKey = sanitizeProblemKey(prob.problem_id);
             restoreSavedTestsForCurrentProblem();
+            setGuidedStep("understand");
 
             codingSetupEl.classList.add("d-none");
             workspaceEl.classList.remove("d-none");
@@ -1826,9 +2113,12 @@ document.addEventListener("DOMContentLoaded", () => {
             workspaceVisible = true;
             updateCompatNotice();
             if (pbPreviewPanelEl) pbPreviewPanelEl.classList.add("d-none");
+            if (pbDraftRecoveryBannerEl) pbDraftRecoveryBannerEl.classList.add("d-none");
 
             if (RUNNER_ORIGIN) {
                 mountRunnerForLanguage(lang, true);
+            } else {
+                showRecoveryBar("origin_missing", { language: lang });
             }
 
             let parsedMins = parseInt(prob.expected_time, 10);
@@ -1836,6 +2126,9 @@ document.addEventListener("DOMContentLoaded", () => {
             startTimer(parsedMins * 60);
         } catch (_) {
             window.showToast("Network error selecting curated problem. Please try again.");
+        } finally {
+            isSelectingProblem = false;
+            document.querySelectorAll(".pb-start-btn, #pb-prev-start-btn, #pb-draft-resume-btn").forEach((b) => { b.disabled = false; });
         }
     }
 
@@ -1891,22 +2184,39 @@ document.addEventListener("DOMContentLoaded", () => {
             if (previewedProblemId) selectCuratedProblem(previewedProblemId);
         });
     }
+    if (pbDraftResumeBtn) {
+        pbDraftResumeBtn.addEventListener("click", () => {
+            if (resumableDraft) selectCuratedProblem(resumableDraft.problemId, { restoreDraft: true });
+        });
+    }
+    if (pbDraftDiscardBtn) {
+        pbDraftDiscardBtn.addEventListener("click", () => {
+            if (resumableDraft) {
+                deletePracticeDraft(safeLocalStorage(), resumableDraft.problemId);
+                refreshDraftRecoveryBanner();
+            }
+        });
+    }
     if (backToBankBtn) {
         backToBankBtn.addEventListener("click", () => {
+            flushLocalDraftSave();
             if (timerIntervalId !== null) {
                 clearInterval(timerIntervalId);
                 timerIntervalId = null;
             }
             if (activeJobId || isBatchRunning) stopActiveRun();
             testResultsById = {};
+            hideRecoveryBar();
             workspaceVisible = false;
             workspaceEl.classList.add("d-none");
             workspaceEl.classList.remove("d-flex");
             codingSetupEl.classList.remove("d-none");
+            refreshDraftRecoveryBanner();
             renderProblemCards();
         });
     }
 
+    refreshDraftRecoveryBanner();
     loadProblemBankCatalogue();
 
     function startTimer(duration) {
@@ -1941,6 +2251,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     window.addEventListener("beforeunload", () => {
+        flushLocalDraftSave();
         if (timerIntervalId !== null) {
             clearInterval(timerIntervalId);
             timerIntervalId = null;

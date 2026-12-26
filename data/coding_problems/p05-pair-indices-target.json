@@ -40,12 +40,14 @@
     }
   ],
   "hints": [
-    "Scan left to right with j. Check if (T - a[j]) is already in a hash map.",
-    "Record ONLY the first index where each value appears so ties on j automatically choose the smallest i."
+    "When inspecting index j, you already know every earlier element i < j and want to know if (T - a[j]) appeared earlier.",
+    "Use a hash map from value to its earliest seen index so complement lookup takes O(1) average time.",
+    "Check for (T - a[j]) before inserting a[j], and insert a[j] only if it is not yet present — this automatically yields the smallest j and, on ties, the smallest i."
   ],
   "expected_time": "20 mins",
   "expected_time_complexity": "O(n)",
   "expected_space_complexity": "O(n)",
+  "complexity_explanation": "A single-pass complement hash map avoids checking all O(n^2) pairs and guarantees O(n) average time with O(n) extra space for up to n = 10,000 items.",
   "starter_code": {
     "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Use a Map storing earliest index per value",
     "python": "import sys\n\nraw = sys.stdin.read()\n# Use dict storing first index per value",

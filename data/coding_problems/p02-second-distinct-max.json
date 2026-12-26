@@ -40,12 +40,14 @@
     }
   ],
   "hints": [
-    "Track two optional variables: largest and second_largest (do not initialize with 0 because values can be negative).",
-    "When you see a new value x > largest, shift largest down to second_largest. When second_largest < x < largest, update second_largest."
+    "Sorting works but is unnecessary because you only need the top two distinct values across the sequence.",
+    "Maintain two tracked slots — largest and second_largest — with explicit presence flags instead of initializing to 0.",
+    "When x > largest, shift largest into second_largest before updating largest; when x < largest and x beats second_largest, update only second_largest. Equal values leave both unchanged."
   ],
   "expected_time": "15 mins",
   "expected_time_complexity": "O(n)",
   "expected_space_complexity": "O(1)",
+  "complexity_explanation": "A single linear scan with two tracked values finds the second distinct maximum in O(n) time and O(1) auxiliary space, avoiding O(n log n) sorting overhead and sentinel bugs on negative inputs.",
   "starter_code": {
     "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Track best and second distinct max safely",
     "python": "import sys\n\nraw = sys.stdin.read()\n# Track has_first/has_second or None",

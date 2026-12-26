@@ -41,12 +41,14 @@
     }
   ],
   "hints": [
-    "Maintain a single 64-bit accumulator initialized to 0 and add each adjustment as you iterate.",
-    "Use 64-bit integers (long long in C++, long in Java) to avoid overflow on large sums."
+    "Notice that each day's running balance is simply the previous day's running balance plus today's adjustment — you never need to re-sum from day 0.",
+    "Keep a single running accumulator variable and iterate once from left to right (prefix sum pattern).",
+    "Use a 64-bit integer type (long long in C++, long in Java) and handle n = 0 by printing empty output."
   ],
   "expected_time": "15 mins",
   "expected_time_complexity": "O(n)",
   "expected_space_complexity": "O(1) auxiliary (excluding output)",
+  "complexity_explanation": "Reading n adjustments and maintaining one accumulator touches every element exactly once, so O(n) time is optimal. Only O(1) extra state is required beyond the output values.",
   "starter_code": {
     "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Read n and n adjustments, print running totals",
     "python": "import sys\n\nraw = sys.stdin.read()\n# Read n and n integers, print prefix sums",

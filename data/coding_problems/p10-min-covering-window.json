@@ -40,12 +40,14 @@
     }
   ],
   "hints": [
-    "Count required character frequencies in an array of size 128.",
-    "Expand right until all required counts are satisfied, then shrink left while valid and update best strictly on smaller length (`len < bestLen`) to keep the leftmost tie."
+    "Only the character multiplicities required by T matter; extra occurrences of characters in S are allowed as long as all counts in T are met.",
+    "Use a sliding window with a 128-entry ASCII frequency deficit array and a counter tracking how many required character slots remain unmatched.",
+    "Once all required counts are satisfied, shrink from the left while valid, updating best strictly on smaller length (len < bestLen) so ties automatically return the leftmost substring."
   ],
   "expected_time": "35 mins",
   "expected_time_complexity": "O(|S| + |T|)",
   "expected_space_complexity": "O(1) (fixed ASCII frequency arrays)",
+  "complexity_explanation": "Right and left pointers each traverse S at most once after counting T, achieving O(|S| + |T|) time and O(1) extra space with a fixed ASCII array.",
   "starter_code": {
     "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Split lines preserving empty line 1; use Int32Array(128)",
     "python": "import sys\n\nraw = sys.stdin.read()\n# Read two lines with readline().rstrip('\\r\\n')",

@@ -40,12 +40,14 @@
     }
   ],
   "hints": [
-    "Advance left and right pointers past non-alphanumeric characters.",
-    "Explicitly check ('0' <= c <= '9' || 'a' <= c <= 'z' || 'A' <= c <= 'Z') rather than checking |a - b| == 32."
+    "Non-alphanumeric characters and letter casing are ignored, so symmetry only depends on ASCII letters and digits.",
+    "Use two pointers starting at the left and right ends, advancing each pointer inward past characters outside 0-9, A-Z, and a-z.",
+    "Normalize letters explicitly to lowercase (do not rely on ASCII difference == 32, which confuses '0' and 'P'), and return YES if the pointers cross with no mismatch."
   ],
   "expected_time": "15 mins",
   "expected_time_complexity": "O(n)",
   "expected_space_complexity": "O(1) auxiliary",
+  "complexity_explanation": "Each pointer moves monotonically toward the center, inspecting each character at most once for O(n) time and O(1) auxiliary space without allocating a filtered copy.",
   "starter_code": {
     "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Strip trailing newline only; compare alphanumeric chars with two pointers",
     "python": "import sys\n\nraw = sys.stdin.read()\n# Read one line without skipping whitespace inside",

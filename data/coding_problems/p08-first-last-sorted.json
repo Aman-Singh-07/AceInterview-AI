@@ -40,12 +40,14 @@
     }
   ],
   "hints": [
-    "Run lower_bound(X) to locate the first index where a[i] >= X.",
-    "If that index is out of range or a[first] != X, return -1 -1; otherwise last = upper_bound(X) - 1."
+    "Because the sequence is sorted, all occurrences of X occupy one contiguous index range [first, last].",
+    "Use two half-open binary searches over [0, n): lower_bound finds the first index with a[i] >= X, and upper_bound finds the first index with a[i] > X.",
+    "Verify first < n and a[first] == X before computing last = upper_bound(X) - 1; otherwise print -1 -1."
   ],
   "expected_time": "20 mins",
   "expected_time_complexity": "O(log n) search (O(n) input read)",
   "expected_space_complexity": "O(1) auxiliary",
+  "complexity_explanation": "Each binary search halves the candidate range per iteration for O(log n) search time and O(1) auxiliary space (reading the input array itself takes O(n) time).",
   "starter_code": {
     "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Implement lowerBound and upperBound using half-open [l, r)",
     "python": "import sys\n\nraw = sys.stdin.read()\n# Use bisect_left / bisect_right or explicit binary search",

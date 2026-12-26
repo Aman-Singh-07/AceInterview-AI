@@ -40,12 +40,14 @@
     }
   ],
   "hints": [
-    "Track each character's last seen index in an array of size 128 initialized to -1.",
-    "When updating left pointer, take left = max(left, last[c] + 1) so it never moves backward."
+    "If you extend a window rightward and hit a repeated character, every window starting at or before that character's previous occurrence is invalid.",
+    "Use a sliding window paired with a fixed-size last-seen index table (or hash map) for each character.",
+    "Update the left boundary with left = max(left, last[c] + 1) — never move left backward when encountering a stale repeat outside the current window."
   ],
   "expected_time": "20 mins",
   "expected_time_complexity": "O(n)",
   "expected_space_complexity": "O(1) (fixed ASCII table)",
+  "complexity_explanation": "Both window boundaries advance monotonically across the string, giving O(n) time. Using a fixed ASCII table keeps auxiliary memory at O(1).",
   "starter_code": {
     "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Maintain last-seen index and non-decreasing left pointer",
     "python": "import sys\n\nraw = sys.stdin.read()\n# Keep left = max(left, last[c] + 1)",

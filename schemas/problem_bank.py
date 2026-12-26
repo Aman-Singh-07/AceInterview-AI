@@ -257,6 +257,7 @@ class CodingProblemSpec(BaseModel):
     expected_time: str = Field(..., min_length=3, max_length=40)
     expected_time_complexity: str = Field(..., min_length=3, max_length=80)
     expected_space_complexity: str = Field(..., min_length=3, max_length=80)
+    complexity_explanation: Optional[str] = Field(default=None, max_length=500)
     starter_code: Dict[CodingLanguageKey, str]
     supported_languages: List[CodingLanguageKey] = Field(..., min_length=1, max_length=4)
     public_test_suite_id: str
@@ -301,6 +302,14 @@ class CodingProblemSpec(BaseModel):
     def _val_strs(cls, v: Any, info) -> str:
         max_len = MAX_PROBLEM_STATEMENT_CHARS if info.field_name == "statement" else None
         return _check_clean_text(v, info.field_name, max_len=max_len)
+
+    @field_validator("complexity_explanation", mode="before")
+    @classmethod
+    def _val_complexity_expl(cls, v: Any) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = _check_clean_text(v, "complexity_explanation", allow_empty=True, max_len=500).strip()
+        return cleaned or None
 
     @field_validator("topics", "skills", "constraints", "hints", mode="before")
     @classmethod
@@ -456,6 +465,7 @@ def to_public_problem_dict(spec: CodingProblemSpec) -> Dict[str, Any]:
         "expected_time": spec.expected_time,
         "expected_time_complexity": spec.expected_time_complexity,
         "expected_space_complexity": spec.expected_space_complexity,
+        "complexity_explanation": spec.complexity_explanation,
         "starter_code": dict(spec.starter_code),
         "supported_languages": list(spec.supported_languages),
         "public_test_suite_id": spec.public_test_suite_id,

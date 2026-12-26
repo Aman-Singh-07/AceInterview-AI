@@ -42,12 +42,14 @@
     }
   ],
   "hints": [
-    "Check grid[0][0] == 1 or grid[R-1][C-1] == 1 immediately and return -1.",
-    "Use Breadth-First Search with a dist/visited array so each cell is enqueued at most once."
+    "Every valid move to an adjacent open cell has equal cost (1 step), so the first time a level-order exploration reaches the goal is guaranteed to be shortest.",
+    "Use Breadth-First Search (BFS) with a FIFO queue and a distance/visited array matching the grid dimensions.",
+    "Immediately return -1 if the start or destination cell is blocked (1), return 0 for an open 1x1 grid, and mark cells visited when enqueuing so none are processed twice."
   ],
   "expected_time": "35 mins",
   "expected_time_complexity": "O(R * C)",
   "expected_space_complexity": "O(R * C)",
+  "complexity_explanation": "Each of the R * C cells and its 4 orthogonal neighbors are inspected at most once, giving O(R * C) time and O(R * C) space for the distance array and queue.",
   "starter_code": {
     "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Use flat integer arrays as a BFS queue (avoid Array.shift O(n))",
     "python": "import sys\n\nraw = sys.stdin.read()\n# Use collections.deque for O(1) pops",

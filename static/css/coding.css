@@ -251,3 +251,40 @@
     background-color: #166534;
     color: #DCFCE7;
 }
+
+/* Guided Practice Workflow & Progressive Hints (Phase 5F) */
+.guided-steps {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 0.5rem;
+    font-size: 0.78rem;
+    padding: 0.45rem 0.75rem;
+    background-color: #0F172A;
+    border: 1px solid #334155;
+    border-radius: 0.5rem;
+}
+
+.guided-step {
+    color: #94A3B8;
+    font-weight: 500;
+}
+
+.guided-step-active {
+    color: #7DD3FC;
+    font-weight: 600;
+}
+
+.guided-sep {
+    color: #475569;
+}
+
+.hint-item {
+    border-bottom: 1px solid #1E293B;
+    padding: 0.35rem 0;
+}
+
+.hint-item:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+}

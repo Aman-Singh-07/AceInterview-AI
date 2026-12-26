@@ -43,12 +43,14 @@
     }
   ],
   "hints": [
-    "Store frequencies of prefix sums seen so far, seeded with freq[0] = 1.",
-    "At each step, add freq[prefix - K] to the answer before incrementing freq[prefix]."
+    "Because elements can be negative or zero, extending a window can make its sum smaller — so a shrinking sliding window is incorrect here.",
+    "Express any subarray sum a[i..j] as prefix[j] - prefix[i - 1], then count prior prefix sums equal to prefix[j] - K using a frequency hash map.",
+    "Seed the map with freq[0] = 1 for subarrays starting at index 0, add freq[prefix - K] before incrementing freq[prefix], and use 64-bit integers."
   ],
   "expected_time": "25 mins",
   "expected_time_complexity": "O(n)",
   "expected_space_complexity": "O(n)",
+  "complexity_explanation": "Checking all subarrays takes O(n^2), whereas prefix-sum frequency counting visits each element once in O(n) average time and O(n) space, handling negatives, zeros, and large totals uniformly.",
   "starter_code": {
     "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Track prefix sum counts in a Map seeded with 0n -> 1",
     "python": "import sys\n\nraw = sys.stdin.read()\n# Use collections.Counter or dict seeded {0: 1}",

@@ -41,12 +41,14 @@
     }
   ],
   "hints": [
-    "Maintain a stack of unresolved indices whose values are non-increasing.",
-    "When a[i] > a[stack.top()], pop the index and assign a[i] as its answer. Use strict `>`, never `>=`."
+    "When scanning left to right, elements still waiting for a strictly greater value form a non-increasing sequence of values.",
+    "Store unresolved indices in a monotonic stack rather than scanning rightward from each element.",
+    "While the stack is non-empty and a[i] > a[stack.top()] (strictly greater, never >=), pop and record a[i] as that index's answer; remaining indices output NONE."
   ],
   "expected_time": "25 mins",
   "expected_time_complexity": "O(n)",
   "expected_space_complexity": "O(n)",
+  "complexity_explanation": "Every index is pushed once and popped at most once, reducing the naive O(n^2) nested scan to O(n) time and O(n) auxiliary space.",
   "starter_code": {
     "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Use an array stack of indices with strict >",
     "python": "import sys\n\nraw = sys.stdin.read()\n# Use a Python list stack of indices",

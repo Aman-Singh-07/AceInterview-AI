@@ -40,12 +40,14 @@
     }
   ],
   "hints": [
-    "Maintain an array `tails` where tails[k] is the smallest possible tail value of a strictly increasing subsequence of length k + 1.",
-    "Use lower_bound (first index with tails[idx] >= x) — NOT upper_bound — so equal values do not lengthen the subsequence."
+    "Among all strictly increasing subsequences of the same length, keeping the one with the smallest ending value maximizes options for future elements.",
+    "Maintain a sorted `tails` array and update it using binary search (patience-sorting DP) instead of comparing every pair of indices.",
+    "Use lower_bound (first index where tails[idx] >= x) — NOT upper_bound — so duplicate values replace an equal tail rather than extending the subsequence length."
   ],
   "expected_time": "35 mins",
   "expected_time_complexity": "O(n log n)",
   "expected_space_complexity": "O(n)",
+  "complexity_explanation": "Each element performs one binary search over `tails`, achieving O(n log n) time and O(n) space — scaling far better than the classic O(n^2) DP approach on large inputs.",
   "starter_code": {
     "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Maintain tails[] using lower_bound binary search",
     "python": "import sys\n\nraw = sys.stdin.read()\n# Use bisect.bisect_left(tails, x)",
