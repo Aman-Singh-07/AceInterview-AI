@@ -5,7 +5,8 @@
   "notes": [
     "Preliminary technical attribution and integrity manifest \u2014 NOT a legal opinion.",
     "Java runtime prebuilt artifacts from teavm.org/playground/ remain flagged as unresolved_prebuilt_binary until rebuilt from pinned source commits and reviewed by qualified legal counsel.",
-    "memfs.wasm.gz inherits upstream caveat from assets/clang/THIRD-PARTY-NOTICES.md: binji/memfs.c has no per-file license header of its own."
+    "memfs.wasm.gz inherits upstream caveat from assets/clang/THIRD-PARTY-NOTICES.md: binji/memfs.c has no per-file license header of its own.",
+    "Phase 9F-E correction: teavm.org/playground/ HTTP Last-Modified is 2025-06-15; prior attribution to 2026-11-22 HEAD b89345ad / TeaVM 0.17.0 / jdk25u 6c48f4ed was inaccurate. Exact binary-to-source match remains unresolved."
   ],
   "managed_subdirs": [
     "assets",
@@ -230,7 +231,7 @@
     {
       "path": "assets/teavm/compiler.wasm",
       "component": "teavm-javac",
-      "version": "0.17.0 + openjdk/jdk25u (unverified prebuilt download)",
+      "version": "prebuilt 2025-06-15 (unverified; closest preceding commit b414fa1f pins teavm 0.13.0-dev-1 + jdk25u 890adb64)",
       "license": "GPL-2.0-only WITH Classpath-exception-2.0 (OpenJDK javac) + Apache-2.0 (TeaVM) + BSD-3-Clause (ASM, JZlib)",
       "bytes": 4126432,
       "sha256": "A79245353AC623DF4FDE5740BB2BEDACEDC9C98544253F01AA4B63268F9CB8BA",
@@ -241,7 +242,7 @@
     {
       "path": "assets/teavm/compiler.wasm-runtime.js",
       "component": "teavm-javac",
-      "version": "0.17.0 (unverified prebuilt download; no embedded license header)",
+      "version": "prebuilt 2025-06-15 (unverified; no embedded license header)",
       "license": "Apache-2.0 (preliminary; no embedded header in file)",
       "bytes": 11642,
       "sha256": "75B2B94394F162C384D42D540836375CDBB0207E6E5605B92A18CE56EB158741",
@@ -252,7 +253,7 @@
     {
       "path": "assets/teavm/compile-classlib-teavm.bin",
       "component": "teavm-javac",
-      "version": "0.17.0 (unverified prebuilt download)",
+      "version": "prebuilt 2025-06-15 (unverified; closest preceding commit b414fa1f pins teavm 0.13.0-dev-1)",
       "license": "Apache-2.0 (TeaVM) / review required prior to redistribution",
       "bytes": 199668,
       "sha256": "4ED72DE9E6EA1B58ADFAA1B75C30379D7BCCDE71C529F795DF383D62045367D9",
@@ -263,7 +264,7 @@
     {
       "path": "assets/teavm/runtime-classlib-teavm.bin",
       "component": "teavm-javac",
-      "version": "0.17.0 (unverified prebuilt download)",
+      "version": "prebuilt 2025-06-15 (unverified; closest preceding commit b414fa1f pins teavm 0.13.0-dev-1)",
       "license": "Apache-2.0 (TeaVM) / review required prior to redistribution",
       "bytes": 2377497,
       "sha256": "E62AB99CE291A3379ABC0756A1E80F4796F00C60FEE655E488B82E37B469D5B7",
@@ -296,7 +297,7 @@
     {
       "path": "assets/teavm/licenses/openjdk_jdk25u_ADDITIONAL_LICENSE_INFO.txt",
       "component": "openjdk-jdk25u",
-      "version": "6c48f4ed707bf0b15f9b6098de30db8aae6fa40f",
+      "version": "jdk25u (b414fa1f: 890adb6410dab4606a4f26a942aed02fb2f55387; HEAD b89345ad: 6c48f4ed707bf0b15f9b6098de30db8aae6fa40f)",
       "license": "GPL-2.0-only WITH Classpath-exception-2.0",
       "bytes": 2114,
       "sha256": "A69BCE275BA7A3570AF6579CB0F55682CD75FEDFCD49E0E8E9022270C447C916",
@@ -307,7 +308,7 @@
     {
       "path": "assets/teavm/licenses/openjdk_jdk25u_ASSEMBLY_EXCEPTION.txt",
       "component": "openjdk-jdk25u",
-      "version": "6c48f4ed707bf0b15f9b6098de30db8aae6fa40f",
+      "version": "jdk25u (b414fa1f: 890adb6410dab4606a4f26a942aed02fb2f55387; HEAD b89345ad: 6c48f4ed707bf0b15f9b6098de30db8aae6fa40f)",
       "license": "OpenJDK Assembly Exception",
       "bytes": 1514,
       "sha256": "75292F03BF23D3DB7C985AECC191029B93883200721ED23ED34A2E601463DF33",
@@ -318,7 +319,7 @@
     {
       "path": "assets/teavm/licenses/openjdk_jdk25u_LICENSE.txt",
       "component": "openjdk-jdk25u",
-      "version": "6c48f4ed707bf0b15f9b6098de30db8aae6fa40f",
+      "version": "jdk25u (b414fa1f: 890adb6410dab4606a4f26a942aed02fb2f55387; HEAD b89345ad: 6c48f4ed707bf0b15f9b6098de30db8aae6fa40f)",
       "license": "GPL-2.0-only",
       "bytes": 19274,
       "sha256": "4B9ABEBC4338048A7C2DC184E9F800DEB349366BDF28EB23C2677A77B4C87726",
@@ -329,7 +330,7 @@
     {
       "path": "assets/teavm/licenses/teavm_LICENSE.txt",
       "component": "teavm",
-      "version": "0.17.0",
+      "version": "Apache-2.0 text (teavm 0.13.0-dev-1 at b414fa1f; 0.17.0 at HEAD b89345ad)",
       "license": "Apache-2.0",
       "bytes": 11358,
       "sha256": "CFC7749B96F63BD31C3C42B5C471BF756814053E847C10F3EB003417BC523D30",
@@ -397,8 +398,8 @@
       "component": "aceinterview-browser-runner",
       "version": "1.0.0",
       "license": "MIT",
-      "bytes": 6223,
-      "sha256": "3C3048C59BFC55C7C059D98B53D6B866B6CB0F100C9E347F5E41002022C2FB1A",
+      "bytes": 6287,
+      "sha256": "02817EF89F89434BD7017F8E5A29A202E8EA3AA51C1669EE1C161DAC093C065D",
       "provenance_status": "clean_room_project_code",
       "source": "AceInterview-AI",
       "notice_required": false
