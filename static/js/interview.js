@@ -12,14 +12,79 @@ document.addEventListener("DOMContentLoaded", () => {
     const charCounter = document.getElementById("answer-char-counter");
     const startBtn = document.getElementById("start-btn");
     const sendBtn = document.getElementById("send-btn");
+    const intCountInput = document.getElementById("int-count");
+    const presetBadge = document.getElementById("session-preset-badge");
+    const presetRadios = Array.from(document.querySelectorAll('input[name="interview-preset"]'));
 
     let totalQuestions = 0;
     let currentQuestionIndex = 0;
+    let useCustomCount = false;
     let isSubmittingAnswer = false;
     let isTransitioning = false;
     let lastCounterMilestone = "";
     const activeRetries = new Set();
     const activeFollowups = new Set();
+
+    function getSelectedPresetRadio() {
+        return presetRadios.find(r => r.checked) || null;
+    }
+
+    function updatePresetBadge(meta) {
+        if (!presetBadge) return;
+        const m = meta && typeof meta === "object" ? meta : {};
+        const presetKey = m.preset;
+        const estMin = m.estimated_minutes;
+        if (presetKey && estMin) {
+            const label = String(presetKey).charAt(0).toUpperCase() + String(presetKey).slice(1);
+            presetBadge.textContent = `${label} · ~${estMin} min estimate`;
+            presetBadge.classList.remove("d-none");
+        } else if (presetKey) {
+            const label = String(presetKey).charAt(0).toUpperCase() + String(presetKey).slice(1);
+            presetBadge.textContent = label;
+            presetBadge.classList.remove("d-none");
+        } else {
+            presetBadge.classList.add("d-none");
+        }
+    }
+
+    function formatAiErrorMessage(data, fallbackMsg) {
+        const state = data && data.availability_state ? String(data.availability_state) : "";
+        const rawMsg = (data && data.message) ? String(data.message) : fallbackMsg;
+        const labels = {
+            ai_not_configured: "AI not configured",
+            auth_failure: "AI configuration error",
+            rate_limit: "Rate limit reached",
+            timeout: "AI request timed out",
+            provider_unavailable: "AI provider unavailable",
+            invalid_response: "Invalid AI response",
+        };
+        if (state && labels[state]) {
+            return `${labels[state]}: ${rawMsg}`;
+        }
+        return rawMsg;
+    }
+
+    presetRadios.forEach(radio => {
+        radio.addEventListener("change", () => {
+            if (radio.checked) {
+                useCustomCount = false;
+                if (intCountInput && radio.dataset.numQuestions) {
+                    intCountInput.value = radio.dataset.numQuestions;
+                }
+            }
+        });
+    });
+
+    if (intCountInput) {
+        intCountInput.addEventListener("input", () => {
+            const selected = getSelectedPresetRadio();
+            if (selected && selected.dataset.numQuestions === intCountInput.value.trim()) {
+                useCustomCount = false;
+            } else {
+                useCustomCount = true;
+            }
+        });
+    }
 
     function getCsrfToken() {
         const meta = document.querySelector('meta[name="csrf-token"]');
@@ -319,6 +384,75 @@ document.addEventListener("DOMContentLoaded", () => {
         row.appendChild(colWeaknesses);
         row.appendChild(colImproved);
         row.appendChild(colTip);
+
+        const studyCol = document.createElement("div");
+        studyCol.className = "col-12 mt-2 pt-2 border-top border-secondary";
+        studyCol.setAttribute("data-study-next-for", String(qIdx));
+        const studyHeading = document.createElement("strong");
+        studyHeading.className = "text-light d-block mb-1";
+        const studyIcon = document.createElement("i");
+        studyIcon.className = "bi bi-journal-bookmark text-ibm-blue me-1";
+        studyIcon.setAttribute("aria-hidden", "true");
+        studyHeading.appendChild(studyIcon);
+        studyHeading.appendChild(document.createTextNode("Study next:"));
+        studyCol.appendChild(studyHeading);
+
+        const studyItems = Array.isArray(feedback.study_next) ? feedback.study_next : [];
+        const studyStatus = feedback.study_next_status || (studyItems.length ? "available" : "unavailable");
+        if (studyItems.length > 0) {
+            const kindLabels = {
+                demonstrated_gap: ["Demonstrated gap", "bg-danger-subtle text-danger border border-danger"],
+                not_demonstrated: ["Not demonstrated in this answer", "bg-warning-subtle text-warning border border-warning"],
+                additional_practice: ["Additional practice", "bg-info-subtle text-info border border-info"],
+            };
+            const list = document.createElement("ul");
+            list.className = "list-unstyled mb-0 d-flex flex-column gap-2";
+            studyItems.slice(0, 3).forEach(item => {
+                if (!item || typeof item !== "object" || !item.topic) return;
+                const li = document.createElement("li");
+                li.className = "study-next-item p-2 rounded border border-secondary bg-dark-slate";
+                const top = document.createElement("div");
+                top.className = "d-flex flex-wrap align-items-center gap-2";
+                const topicEl = document.createElement("span");
+                topicEl.className = "fw-semibold text-light small";
+                topicEl.textContent = String(item.topic);
+                top.appendChild(topicEl);
+
+                const kSpec = kindLabels[item.kind] || kindLabels.additional_practice;
+                const kindBadge = document.createElement("span");
+                kindBadge.className = `badge ${kSpec[1]}`;
+                kindBadge.textContent = kSpec[0];
+                top.appendChild(kindBadge);
+
+                if (item.source === "deterministic_fallback") {
+                    const srcBadge = document.createElement("span");
+                    srcBadge.className = "badge bg-dark-slate border border-secondary text-secondary";
+                    srcBadge.textContent = "Local fallback mapping";
+                    top.appendChild(srcBadge);
+                }
+                li.appendChild(top);
+                if (item.reason) {
+                    const reasonEl = document.createElement("p");
+                    reasonEl.className = "small text-secondary mb-0 mt-1";
+                    reasonEl.textContent = String(item.reason);
+                    li.appendChild(reasonEl);
+                }
+                list.appendChild(li);
+            });
+            studyCol.appendChild(list);
+        } else {
+            const msg = document.createElement("p");
+            msg.className = "small text-secondary mb-0";
+            if (studyStatus === "not_needed") {
+                msg.textContent = "No specific study gaps identified from this answer.";
+            } else if (studyStatus === "ai_not_configured") {
+                msg.textContent = "Study recommendations are unavailable because AI is not configured (ai_not_configured).";
+            } else {
+                msg.textContent = "Study recommendations are unavailable for this response.";
+            }
+            studyCol.appendChild(msg);
+        }
+        row.appendChild(studyCol);
 
         div.appendChild(header);
         div.appendChild(row);
@@ -861,6 +995,7 @@ document.addEventListener("DOMContentLoaded", () => {
         chatHistory.replaceChildren();
         setupSection.classList.add("d-none");
         chatSection.classList.remove("d-none");
+        updatePresetBadge(stateData.interview_metadata);
         renderGenerationBanner(stateData);
 
         const unscoredSet = new Set(Array.isArray(stateData.unscored_indices) ? stateData.unscored_indices : []);
@@ -932,11 +1067,19 @@ document.addEventListener("DOMContentLoaded", () => {
     setupForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const isRoleOnly = setupForm.dataset.roleOnly === "1";
+        const selectedPresetRadio = getSelectedPresetRadio();
         const payload = {
             type: document.getElementById("int-type").value,
             difficulty: document.getElementById("int-diff").value,
-            num_questions: document.getElementById("int-count").value,
         };
+        if (useCustomCount && intCountInput) {
+            payload.preset = "custom";
+            payload.num_questions = intCountInput.value;
+        } else if (selectedPresetRadio) {
+            payload.preset = selectedPresetRadio.value;
+        } else if (intCountInput) {
+            payload.num_questions = intCountInput.value;
+        }
         if (isRoleOnly && intRoleSelect) {
             const selectedRole = (intRoleSelect.value || "").trim();
             if (!selectedRole) {
@@ -988,6 +1131,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
                 setupSection.classList.add("d-none");
                 chatSection.classList.remove("d-none");
+                updatePresetBadge(data.interview_metadata);
                 renderGenerationBanner(data);
                 appendQuestionBubble(0, data.first_question);
                 updateProgress(1);
@@ -998,7 +1142,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 window.location.href = data.redirect;
                 return;
             } else {
-                window.showToast("Error: " + (data.message || "Unable to start interview."));
+                window.showToast(formatAiErrorMessage(data, "Unable to start interview."));
                 startBtn.textContent = "Start Interview";
                 startBtn.disabled = false;
             }
@@ -1069,7 +1213,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     scrollToBottom();
                 }
             } else {
-                window.showToast(data.message || "Evaluation failed. Please retry submitting your answer.");
+                window.showToast(formatAiErrorMessage(data, "Evaluation failed. Please retry submitting your answer."));
             }
         } catch (err) {
             removeTypingIndicator(typingId);

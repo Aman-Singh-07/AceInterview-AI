@@ -27,7 +27,7 @@ from typing import Optional
 from agents.clients.granite_client import clear_ai_log_context, set_ai_log_context
 from agents.clients.granite_helper import call_granite_with_fallback
 from schemas.fallback_defaults import FALLBACK_EVALUATION
-from schemas.interview import InterviewEvaluationData
+from schemas.interview import InterviewEvaluationData, InterviewStudyTopic, WEAK_DIMENSION_RATING_THRESHOLD
 from schemas.types import InterviewEvaluationResult
 from services.interview_scorer import (
     INTERVIEW_RUBRIC_VERSION,
@@ -36,6 +36,146 @@ from services.interview_scorer import (
     serialize_rubric_for_prompt,
 )
 from utils.pii_redactor import redact_contact_pii
+
+_VALID_STUDY_KINDS = frozenset({"demonstrated_gap", "not_demonstrated", "additional_practice"})
+_CONTROL_CHAR_RE = __import__("re").compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+# Conservative local fallback mapping keyed strictly by canonical rubric dimension.
+# Used ONLY when a weak applicable dimension (rating <= 2) exists and AI study_next
+# guidance is absent or invalid — always labeled source="deterministic_fallback".
+_DETERMINISTIC_STUDY_MAP = {
+    "technical_correctness": (
+        "Core technical fundamentals for this question",
+        "Technical correctness was rated low in the rubric breakdown.",
+        "demonstrated_gap",
+    ),
+    "reasoning_problem_solving": (
+        "Structured problem-solving and edge-case reasoning",
+        "The answer showed limited step-by-step reasoning or edge-case analysis.",
+        "not_demonstrated",
+    ),
+    "completeness_relevance": (
+        "Answering all parts of the prompt directly",
+        "Parts of the question were not fully addressed in this answer.",
+        "not_demonstrated",
+    ),
+    "practical_application": (
+        "Real-world trade-offs and applied examples",
+        "Practical application or trade-offs were not demonstrated in this answer.",
+        "additional_practice",
+    ),
+    "clarity_precision": (
+        "Concise, precise technical terminology",
+        "Explanation clarity could be tightened around key definitions.",
+        "additional_practice",
+    ),
+    "relevance": (
+        "Tailoring behavioral examples to the prompt",
+        "The response did not stay fully focused on what the question asked.",
+        "not_demonstrated",
+    ),
+    "specificity_examples": (
+        "Concrete supporting details and examples",
+        "The answer lacked specific supporting examples.",
+        "not_demonstrated",
+    ),
+    "ownership_actions": (
+        "Articulating your personal role and decisions",
+        "Individual ownership and concrete actions were not clearly stated.",
+        "not_demonstrated",
+    ),
+    "outcome_reflection": (
+        "Summarizing outcomes and lessons learned",
+        "Results or reflection were limited in this answer.",
+        "additional_practice",
+    ),
+    "communication_clarity": (
+        "Structuring concise, easy-to-follow answers",
+        "Answer structure could be clearer and more concise.",
+        "additional_practice",
+    ),
+}
+
+
+def _build_study_next(raw_study_next, rubric_result, evaluation_status):
+    """
+    Validates AI-supplied `study_next` recommendations or falls back strictly
+    to canonical weak-dimension mapping when reliable ratings exist.
+    Never fabricates study gaps for strong answers or non-evaluable responses.
+    """
+    if isinstance(raw_study_next, list) and evaluation_status in ("valid", "partial"):
+        validated_topics = []
+        seen_topics = set()
+        for item in raw_study_next[:3]:
+            if not isinstance(item, dict):
+                continue
+            raw_topic = item.get("topic")
+            raw_reason = item.get("reason")
+            raw_kind = item.get("kind")
+            if not isinstance(raw_topic, str) or not isinstance(raw_reason, str):
+                continue
+            if _CONTROL_CHAR_RE.search(raw_topic) or _CONTROL_CHAR_RE.search(raw_reason):
+                continue
+            topic_clean, _ = redact_contact_pii(raw_topic.strip())
+            reason_clean, _ = redact_contact_pii(raw_reason.strip())
+            if not topic_clean or not reason_clean:
+                continue
+            kind = raw_kind.strip() if isinstance(raw_kind, str) and raw_kind.strip() in _VALID_STUDY_KINDS else "additional_practice"
+            key = topic_clean.lower()
+            if key in seen_topics:
+                continue
+            seen_topics.add(key)
+            validated_topics.append(InterviewStudyTopic(
+                topic=topic_clean[:120],
+                reason=reason_clean[:240],
+                kind=kind,
+                # Always assign provenance server-side; never trust model-emitted source.
+                source="ai_evaluation",
+            ))
+        if validated_topics:
+            return validated_topics, "available"
+        # Explicit empty list on a valid strong answer with no weak dimensions -> not_needed.
+        dims = rubric_result.get("dimensions") or []
+        has_weak = any(
+            d.get("applicable") is True
+            and isinstance(d.get("rating"), int)
+            and not isinstance(d.get("rating"), bool)
+            and d["rating"] <= WEAK_DIMENSION_RATING_THRESHOLD
+            for d in dims
+        )
+        if not raw_study_next and not has_weak:
+            return [], "not_needed"
+
+    if not rubric_result.get("ok") or evaluation_status not in ("valid", "partial"):
+        return [], "unavailable"
+
+    weak_dims = [
+        d for d in (rubric_result.get("dimensions") or [])
+        if isinstance(d, dict)
+        and d.get("applicable") is True
+        and isinstance(d.get("rating"), int)
+        and not isinstance(d.get("rating"), bool)
+        and d["rating"] <= WEAK_DIMENSION_RATING_THRESHOLD
+    ]
+    weak_dims.sort(key=lambda d: (d["rating"], -int(d.get("weight") or 0)))
+    if not weak_dims:
+        return [], "not_needed"
+
+    mapped = []
+    for d in weak_dims[:3]:
+        spec = _DETERMINISTIC_STUDY_MAP.get(d.get("key"))
+        if not spec:
+            continue
+        topic, reason, default_kind = spec
+        mapped.append(InterviewStudyTopic(
+            topic=topic,
+            reason=reason,
+            kind=default_kind,
+            source="deterministic_fallback",
+        ))
+    if mapped:
+        return mapped, "deterministic_fallback"
+    return [], "unavailable"
 
 # Exact schema keys expected from the LLM (notice: NO overall `score` key).
 EXPECTED_KEYS = [
@@ -305,6 +445,12 @@ def evaluate_answer(
             quality = "partial"
             evaluation_status = "not_evaluable"
 
+    study_next_items, study_next_status = _build_study_next(
+        raw_data.get("study_next"),
+        rubric_result,
+        evaluation_status,
+    )
+
     validated = InterviewEvaluationData(
         score=final_score,
         strengths=cleaned_lists["strengths"],
@@ -327,6 +473,8 @@ def evaluate_answer(
         model_score_ignored=model_score_ignored,
         rejected_excerpts_count=rubric_result["rejected_excerpts_count"],
         uncertainty_note=uncertainty_note,
+        study_next=study_next_items,
+        study_next_status=study_next_status,
     )
 
     result["data"] = validated.model_dump()

@@ -714,6 +714,49 @@
         </div>
         {% endif %}
 
+        {% if fact_review is defined and fact_review and fact_review.has_any_facts and workflow and workflow.resume_completed %}
+        <div class="col-12 animate-slide-up" style="animation-delay: 0.198s;">
+            <section id="resume-fact-review" class="card p-4 border-secondary shadow" aria-labelledby="fact-review-heading">
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                    <div>
+                        <h2 id="fact-review-heading" class="h5 font-poppins text-ibm-blue mb-1">
+                            <i class="bi bi-pencil-square me-1" aria-hidden="true"></i> Review &amp; Correct Extracted Facts
+                        </h2>
+                        <p class="small text-secondary mb-0">
+                            Confirm or adjust the facts extracted from your uploaded document before using them for interview and roadmap preparation. Contact details are intentionally excluded.
+                        </p>
+                    </div>
+                    <span id="fact-review-state-badge" class="badge {{ 'bg-success-subtle text-success border border-success' if fact_review.confirmed else 'bg-dark-slate border border-secondary text-light' }} px-3 py-2">
+                        {{ 'Reviewed & Confirmed' if fact_review.confirmed else ('Edits Saved' if fact_review.has_corrections else 'Pending Review') }}
+                    </span>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2 mb-3" role="note" aria-label="Fact provenance legend">
+                    <span class="badge bg-dark-slate border border-info text-info"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Extracted from resume</span>
+                    <span class="badge bg-warning-subtle text-warning border border-warning"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edited by you</span>
+                    <span class="badge bg-secondary-subtle text-light border border-secondary"><i class="bi bi-stars me-1" aria-hidden="true"></i>AI assessment</span>
+                    <span class="badge bg-dark-slate border border-secondary text-secondary"><i class="bi bi-shield-exclamation me-1" aria-hidden="true"></i>Not independently verified</span>
+                </div>
+
+                <div class="alert alert-secondary py-2 px-3 small mb-3" role="note">
+                    <i class="bi bi-info-circle me-1" aria-hidden="true"></i>{{ fact_review.score_notice }}
+                </div>
+
+                <div id="fact-review-status" class="alert d-none py-2 px-3 small mb-3" role="status" aria-live="polite"></div>
+                <div id="fact-review-root"></div>
+
+                {% if fact_review.has_profile %}
+                <noscript>
+                    <p class="small text-secondary mb-0">Enable JavaScript to edit extracted resume facts inline. Current session counts: {{ fact_review.counts.total_active }} active items ({{ fact_review.counts.edited }} edited, {{ fact_review.counts.added }} added).</p>
+                </noscript>
+                {% elif not fact_review.has_any_facts %}
+                <p class="small text-secondary mb-0">Structured extracted facts are unavailable for this legacy assessment. You can still add session-scoped skills, projects, or experience above.</p>
+                {% endif %}
+                <script type="application/json" id="resume-fact-review-data">{{ fact_review | tojson }}</script>
+            </section>
+        </div>
+        {% endif %}
+
         <div class="col-md-6 animate-slide-up" style="animation-delay: 0.2s;">
             <div class="card h-100 p-4 border-secondary shadow">
                 <h2 class="h5 font-poppins text-success mb-3"><i class="bi bi-check-circle me-1" aria-hidden="true"></i> Detected Skills</h2>

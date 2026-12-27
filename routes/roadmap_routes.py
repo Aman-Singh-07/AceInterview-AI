@@ -1,9 +1,19 @@
 from flask import Blueprint, render_template, request, jsonify, session
-from agents.clients.granite_client import get_last_ai_error_meta, is_watsonx_configured
+import re
+from agents.clients.granite_client import (
+    classify_availability_state,
+    get_ai_provider_status,
+    get_last_ai_error_meta,
+)
 from agents.roadmap.roadmap_agent import generate_personalized_roadmap, chat_with_coach_result
+from schemas.resume_review import (
+    compute_corrections_digest,
+    format_reviewed_facts_for_prompt,
+)
 from utils.session_manager import (
     get_assessment_summary,
     get_overall_readiness,
+    get_resume_fact_corrections,
     get_stage_access,
     get_workflow_state,
     save_roadmap_result,
@@ -14,6 +24,8 @@ from utils.session_manager import (
 
 roadmap_bp = Blueprint('roadmap', __name__)
 from extensions import limiter
+
+_DISALLOWED_CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
 def _roadmap_locked_json(redirect_url, reason):
@@ -26,9 +38,10 @@ def _roadmap_locked_json(redirect_url, reason):
 
 
 def _build_cache_key(summary):
+    edits_digest = compute_corrections_digest(summary.get('resume_fact_corrections'))
     return (
         f"{summary['target_role']}|{summary['ats_score']}|"
-        f"{summary['interview_score']}|{summary['coding_score']}"
+        f"{summary['interview_score']}|{summary['coding_score']}|{edits_digest}"
     )
 
 
@@ -48,6 +61,7 @@ def _ai_error_response(message, result=None):
     payload = {"status": "error", "message": message}
     if cat:
         payload["error_category"] = cat
+        payload["availability_state"] = classify_availability_state(cat)
     return jsonify(payload), 503
 
 
@@ -94,6 +108,7 @@ def roadmap_page():
             "coach_unlocked": wf['coach_unlocked'],
         }
 
+    ai_status = get_ai_provider_status()
     return render_template(
         'roadmap.html',
         has_current_roadmap=has_current_roadmap,
@@ -101,7 +116,8 @@ def roadmap_page():
         roadmap_summary=summary,
         missing_stages=missing_stages,
         has_any_evidence=has_any_evidence,
-        ai_configured=is_watsonx_configured(),
+        ai_configured=ai_status['configured'],
+        ai_status=ai_status,
     )
 
 
@@ -174,6 +190,10 @@ def api_generate_roadmap():
         missing = ", ".join(missing_items) if missing_items else empty_label
         strengths = ", ".join(strength_items) if strength_items else empty_label
 
+        extracted_facts, corrected_facts = format_reviewed_facts_for_prompt(
+            summary.get('candidate_profile'),
+            get_resume_fact_corrections(),
+        )
         result = generate_personalized_roadmap(
             summary['target_role'],
             summary['ats_score'],
@@ -181,6 +201,8 @@ def api_generate_roadmap():
             summary['coding_score'],
             missing,
             strengths,
+            extracted_facts=extracted_facts,
+            corrected_facts=corrected_facts,
         )
 
         if result.get('status') == 'error':
@@ -222,13 +244,34 @@ def api_coach_chat():
     user_message = data.get('message')
     if not isinstance(user_message, str) or not user_message.strip():
         return jsonify({"status": "error", "message": "Message must be a non-empty string."}), 400
+    if _DISALLOWED_CONTROL_CHAR_RE.search(user_message):
+        return jsonify({"status": "error", "message": "Message contains unsupported control characters."}), 400
     if len(user_message) > 2000:
         return jsonify({"status": "error", "message": "Message exceeds 2000 characters."}), 400
 
     summary = get_assessment_summary()
     readiness = get_overall_readiness()
+    extracted_facts, corrected_facts = format_reviewed_facts_for_prompt(
+        summary.get('candidate_profile'),
+        get_resume_fact_corrections(),
+    )
+    missing_items = _clean_candidate_items(summary['missing_skills'])
+    strength_items = _clean_candidate_items(summary['strengths'])
+    ai_assessments_parts = []
+    if missing_items:
+        ai_assessments_parts.append("Missing/unverified skills (assessment): " + ", ".join(missing_items[:12]))
+    if strength_items:
+        ai_assessments_parts.append("Strengths (assessment): " + ", ".join(strength_items[:12]))
+    ai_assessments = "\n".join(ai_assessments_parts) if ai_assessments_parts else None
 
-    reply, error = chat_with_coach_result(summary['target_role'], readiness, user_message.strip())
+    reply, error = chat_with_coach_result(
+        summary['target_role'],
+        readiness,
+        user_message.strip(),
+        extracted_facts=extracted_facts,
+        corrected_facts=corrected_facts,
+        ai_assessments=ai_assessments,
+    )
     if error:
         return _ai_error_response(error)
     return jsonify({"status": "success", "reply": reply})

@@ -249,7 +249,7 @@ def test_roadmap_and_report_non_blocking_honest_partial_states(app, client):
     # Partial-context AI roadmap generation works once >=1 stage exists (labels skipped stages honestly)
     seen = {}
 
-    def _fake_rm(role, ats, interview, coding, missing, strengths):
+    def _fake_rm(role, ats, interview, coding, missing, strengths, **_kwargs):
         seen["args"] = (role, ats, interview, coding, missing, strengths)
         return {"status": "error", "message": "AI service is not configured.", "error_category": "ai_not_configured"}
 

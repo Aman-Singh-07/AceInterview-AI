@@ -18,6 +18,53 @@ VALID_DIFFICULTIES = ("Easy", "Medium", "Hard")
 CANONICAL_QUESTION_CATEGORIES = ("HR", "Technical")
 MIN_QUESTIONS = 1
 MAX_QUESTIONS = 10
+DEFAULT_INTERVIEW_PRESET = "standard"
+
+# Centralized interview duration presets (Phase 9C-C Workstream B).
+# Durations are explicitly advisory estimates, never hard time limits.
+INTERVIEW_PRESETS: Dict[str, Dict[str, Any]] = {
+    "quick": {
+        "key": "quick",
+        "label": "Quick",
+        "num_questions": 4,
+        "estimated_minutes": 10,
+        "duration_label": "Approximately 10 minutes",
+        "description": "Focused warm-up covering core concepts for a quick check-in.",
+    },
+    "standard": {
+        "key": "standard",
+        "label": "Standard",
+        "num_questions": 7,
+        "estimated_minutes": 20,
+        "duration_label": "Approximately 20 minutes",
+        "description": "Balanced practice with room for targeted follow-ups.",
+    },
+    "comprehensive": {
+        "key": "comprehensive",
+        "label": "Comprehensive",
+        "num_questions": 10,
+        "estimated_minutes": 35,
+        "duration_label": "Approximately 35 minutes",
+        "description": "Thorough mock session exploring breadth, depth, and trade-offs.",
+    },
+}
+
+InterviewPresetKey = Literal["quick", "standard", "comprehensive"]
+
+
+def resolve_interview_preset(raw_preset: Any) -> Dict[str, Any]:
+    """Validates and returns a copy of a centralized interview preset spec."""
+    if not isinstance(raw_preset, str):
+        raise ValueError("Preset must be one of: quick, standard, comprehensive.")
+    key = raw_preset.strip().lower()
+    if key not in INTERVIEW_PRESETS:
+        raise ValueError("Invalid interview preset. Choose quick, standard, or comprehensive.")
+    return dict(INTERVIEW_PRESETS[key])
+
+
+def get_interview_preset_choices() -> List[Dict[str, Any]]:
+    """Returns ordered preset specs for templates and API clients."""
+    return [dict(INTERVIEW_PRESETS[k]) for k in ("quick", "standard", "comprehensive")]
 MAX_FOLLOWUPS_PER_QUESTION = 1
 MAX_FOLLOWUPS_PER_INTERVIEW = 3
 WEAK_DIMENSION_RATING_THRESHOLD = 2
@@ -61,6 +108,16 @@ InterviewQualityStatus = Literal["valid", "partial", "fallback", "failed"]
 InterviewEvaluationStatus = Literal["valid", "partial", "fallback", "not_evaluable"]
 InterviewRubricType = Literal["Technical", "HR"]
 InterviewContextMode = Literal["role_only", "profile_grounded", "profile_and_jd"]
+InterviewFactProvenance = Literal["resume_extracted", "user_corrected"]
+InterviewStudyKind = Literal["demonstrated_gap", "not_demonstrated", "additional_practice"]
+InterviewStudySource = Literal["ai_evaluation", "deterministic_fallback"]
+InterviewStudyStatus = Literal[
+    "available",
+    "deterministic_fallback",
+    "not_needed",
+    "unavailable",
+    "ai_not_configured",
+]
 
 
 def validate_no_disallowed_control_chars(value: str, field_name: str = "input") -> str:
@@ -255,6 +312,17 @@ class InterviewRubricEvaluation(BaseModel):
     computed_score: Optional[float] = Field(default=None, ge=0.0, le=10.0)
 
 
+class InterviewStudyTopic(BaseModel):
+    """Evidence-grounded per-question study recommendation (Phase 9C-C Workstream C)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    topic: str = Field(..., min_length=1, max_length=120)
+    reason: str = Field(..., min_length=1, max_length=240)
+    kind: InterviewStudyKind
+    source: InterviewStudySource = "ai_evaluation"
+
+
 class InterviewEvaluationData(BaseModel):
     """Validated evaluation feedback contract preserving genuine 0.0 scores and rubric breakdown."""
 
@@ -281,6 +349,8 @@ class InterviewEvaluationData(BaseModel):
     model_score_ignored: bool = False
     rejected_excerpts_count: int = Field(default=0, ge=0)
     uncertainty_note: Optional[str] = None
+    study_next: List[InterviewStudyTopic] = Field(default_factory=list, max_length=3)
+    study_next_status: InterviewStudyStatus = "unavailable"
 
     @field_validator("score", mode="before")
     @classmethod
@@ -355,6 +425,7 @@ class InterviewContextSkill(BaseModel):
     name: str = Field(..., min_length=1, max_length=80)
     usage: Literal["demonstrated", "listed"]
     source_ref: str = Field(..., min_length=2, max_length=24)
+    provenance: InterviewFactProvenance = "resume_extracted"
 
 
 class InterviewContextProject(BaseModel):
@@ -364,6 +435,7 @@ class InterviewContextProject(BaseModel):
     summary: str = Field(default="", max_length=180)
     technologies: List[str] = Field(default_factory=list, max_length=12)
     evidence_refs: List[str] = Field(default_factory=list, max_length=6)
+    provenance: InterviewFactProvenance = "resume_extracted"
 
 
 class InterviewContextExperience(BaseModel):
@@ -376,6 +448,7 @@ class InterviewContextExperience(BaseModel):
     summary: str = Field(default="", max_length=180)
     technologies: List[str] = Field(default_factory=list, max_length=12)
     evidence_refs: List[str] = Field(default_factory=list, max_length=6)
+    provenance: InterviewFactProvenance = "resume_extracted"
 
 
 class InterviewContextCompetency(BaseModel):
@@ -431,6 +504,7 @@ class InterviewContextSnapshot(BaseModel):
     experience_count: int = Field(default=0, ge=0)
     competency_count: int = Field(default=0, ge=0)
     jd_gap_count: int = Field(default=0, ge=0)
+    user_corrected_count: int = Field(default=0, ge=0)
 
 
 class InterviewContext(BaseModel):
@@ -458,6 +532,9 @@ class InterviewContext(BaseModel):
     projects: List[InterviewContextProject] = Field(default_factory=list)
     experiences: List[InterviewContextExperience] = Field(default_factory=list)
     competencies: List[InterviewContextCompetency] = Field(default_factory=list)
+    user_corrected_education: List[str] = Field(default_factory=list, max_length=6)
+    user_corrected_achievements: List[str] = Field(default_factory=list, max_length=6)
+    resume_facts_edited: bool = False
     jd_alignment: InterviewContextJDAlignment = Field(default_factory=InterviewContextJDAlignment)
     allowed_evidence_refs: List[str] = Field(default_factory=list)
     context_truncated: bool = False
@@ -497,6 +574,8 @@ class InterviewSessionMetadata(BaseModel):
     interview_role: Optional[str] = Field(default=None, max_length=MAX_ROLE_LENGTH)
     configured_num_questions: int = Field(default=0, ge=0, le=MAX_QUESTIONS)
     requested_num_questions: Optional[int] = Field(default=None, ge=0, le=MAX_QUESTIONS)
+    preset: Optional[InterviewPresetKey] = None
+    estimated_minutes: Optional[int] = Field(default=None, ge=1, le=180)
     valid_ai_question_count: Optional[int] = Field(default=None, ge=0, le=MAX_QUESTIONS)
     fallback_question_count: Optional[int] = Field(default=None, ge=0, le=MAX_QUESTIONS)
     rejected_question_count: int = Field(default=0, ge=0)

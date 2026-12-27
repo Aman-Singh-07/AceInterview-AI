@@ -6,6 +6,7 @@ import os
 import re
 import threading
 import time
+from urllib.parse import urlsplit
 import httpx
 from ibm_watsonx_ai.foundation_models import ModelInference
 from ibm_watsonx_ai.credentials import Credentials
@@ -100,6 +101,72 @@ class PermanentIBMError(IBMServiceError):
 def is_watsonx_configured():
     """True when both Watsonx API key and project ID are present (never exposes values)."""
     return bool((os.getenv("WATSONX_API_KEY") or "").strip() and (os.getenv("WATSONX_PROJECT_ID") or "").strip())
+
+
+def classify_availability_state(category):
+    """Maps internal error categories to stable user-facing availability states."""
+    mapping = {
+        "ok": "available",
+        "ai_not_configured": "ai_not_configured",
+        "auth_error": "auth_failure",
+        "authorization_error": "auth_failure",
+        "rate_limit": "rate_limit",
+        "concurrency_limit": "rate_limit",
+        "rate_or_usage_limit_unknown": "rate_limit",
+        "monthly_quota_exhausted": "rate_limit",
+        "timeout": "timeout",
+        "provider_unavailable": "provider_unavailable",
+        "network_error": "provider_unavailable",
+        "model_unavailable": "provider_unavailable",
+        "local_concurrency_limit": "provider_unavailable",
+        "invalid_ai_response": "invalid_response",
+    }
+    return mapping.get(str(category or "").strip(), "provider_unavailable")
+
+
+def get_ai_provider_status():
+    """
+    Returns privacy-safe runtime AI availability and provider metadata without
+    exposing credentials, project IDs, raw URLs, or model-specific branding terms.
+    """
+    configured = is_watsonx_configured()
+    raw_url = (os.getenv("WATSONX_URL") or "").strip()
+    is_custom_endpoint = False
+    if raw_url:
+        try:
+            host = (urlsplit(raw_url).hostname or "").lower()
+            if host and not host.endswith(".ml.cloud.ibm.com"):
+                is_custom_endpoint = True
+        except Exception:
+            is_custom_endpoint = False
+
+    if not configured:
+        return {
+            "configured": False,
+            "availability_state": "ai_not_configured",
+            "provider_label": "Not configured",
+            "is_custom_endpoint": is_custom_endpoint,
+            "message": (
+                "AI service is not configured (ai_not_configured). "
+                "Required provider credentials are missing."
+            ),
+        }
+
+    provider_label = (
+        "configured custom AI endpoint"
+        if is_custom_endpoint
+        else "configured external AI provider"
+    )
+    return {
+        "configured": True,
+        "availability_state": "available",
+        "provider_label": provider_label,
+        "is_custom_endpoint": is_custom_endpoint,
+        "message": (
+            f"AI-powered features send submitted text to the {provider_label} for processing. "
+            "Review generated suggestions carefully; availability depends on provider status."
+        ),
+    }
 
 
 def reset_watsonx_model():

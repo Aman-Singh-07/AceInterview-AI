@@ -135,6 +135,14 @@
     padding: 0.35rem 0.55rem;
 }
 
+.fact-review-row {
+    background-color: rgba(15, 23, 42, 0.5);
+}
+
+.fact-edit-form .form-label {
+    color: var(--text-secondary);
+}
+
 @media (prefers-reduced-motion: reduce) {
     .dashboard-container .card {
         transition: none;

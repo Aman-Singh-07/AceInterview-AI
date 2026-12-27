@@ -168,6 +168,11 @@ def save_resume_analysis(formatted_data, target_role, filename=None):
     session['rejected_claims_count'] = int(formatted_data.get('rejected_claims_count') or 0)
     session['profile_warnings'] = list(formatted_data.get('profile_warnings') or [])
 
+    # Fresh resume analysis replaces any prior review overlay for this session.
+    session.pop('resume_fact_corrections', None)
+    session.pop('resume_facts_reviewed_at', None)
+    session.pop('resume_facts_confirmed', None)
+
     assessment = formatted_data.get('resume_assessment')
     assessment_status = formatted_data.get('assessment_status')
     if isinstance(assessment, dict) and not assessment_status:
@@ -783,6 +788,9 @@ def get_assessment_summary():
         'jd_provided': bool(session.get('jd_provided', False)),
         'rejected_claims_count': int(session.get('rejected_claims_count') or 0),
         'profile_warnings': list(session.get('profile_warnings') or []),
+        'resume_fact_corrections': session.get('resume_fact_corrections'),
+        'resume_facts_reviewed_at': session.get('resume_facts_reviewed_at'),
+        'resume_facts_confirmed': bool(session.get('resume_facts_confirmed', False)),
     }
 
 
@@ -801,13 +809,46 @@ def _clean_skill_items(items):
     return cleaned
 
 
+def save_resume_fact_corrections(corrections_dict, confirmed=False):
+    """
+    Persists validated user review/correction overlay inside the current
+    temporary session only. Never mutates `candidate_profile`, deterministic
+    `ats_score`, or `resume_assessment`, and invalidates stale cached roadmaps.
+    """
+    session['resume_fact_corrections'] = dict(corrections_dict) if isinstance(corrections_dict, dict) else None
+    updated_at = (corrections_dict or {}).get('updated_at') if isinstance(corrections_dict, dict) else None
+    session['resume_facts_reviewed_at'] = updated_at
+    session['resume_facts_confirmed'] = bool(confirmed)
+    invalidate_downstream_roadmap()
+    session.modified = True
+
+
+def get_resume_fact_corrections():
+    """Returns current session's resume fact correction overlay (or empty dict)."""
+    raw = session.get('resume_fact_corrections')
+    return dict(raw) if isinstance(raw, dict) else {}
+
+
 def get_skills_summary():
     """
     Returns (skills, missing_skills) as comma-separated strings derived solely
-    from the candidate's analyzed resume without fabricating placeholder skills.
+    from the candidate's analyzed resume (and any active session-scoped user
+    skill edits labeled separately by downstream context builders) without
+    fabricating placeholder skills.
     """
+    from schemas.resume_review import get_effective_skill_names
+
     profile = get_assessment_summary()
-    detected = _clean_skill_items(profile['technical_skills'])
+    corrections = profile.get('resume_fact_corrections')
+    if isinstance(corrections, dict) and corrections.get('edits'):
+        ext_skills, cor_skills = get_effective_skill_names(
+            profile.get('candidate_profile'),
+            corrections,
+            fallback_skills=profile.get('technical_skills'),
+        )
+        detected = ext_skills + [s for s in cor_skills if s.lower() not in {e.lower() for e in ext_skills}]
+    else:
+        detected = _clean_skill_items(profile['technical_skills'])
     gaps = _clean_skill_items(profile['missing_skills'])
 
     skills = ", ".join(detected) if detected else "Not identified from resume analysis"
@@ -1252,6 +1293,7 @@ def clear_pipeline_state(include_planner=True):
         'resume_assessment', 'assessment_status', 'assessment_confidence', 'withheld_reason',
         'target_seniority', 'jd_provided', 'uploaded_jd',
         'rejected_claims_count', 'profile_warnings',
+        'resume_fact_corrections', 'resume_facts_reviewed_at', 'resume_facts_confirmed',
         'uploaded_seniority',
         'interview_score', 'interview_status', 'interview_is_partial',
         'interview_is_provisional', 'interview_practice_score',

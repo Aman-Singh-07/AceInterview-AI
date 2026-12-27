@@ -1,10 +1,41 @@
 
+import math
+import secrets
+from typing import Optional
+
+from agents.clients.granite_client import clear_ai_log_context, set_ai_log_context
 from agents.clients.granite_helper import call_granite_with_fallback
 from schemas.fallback_defaults import FALLBACK_ROADMAP
 from schemas.types import RoadmapResult
+from utils.pii_redactor import escape_xml_data, redact_coach_pii
 
-def generate_personalized_roadmap(role: str, ats, interview, coding, missing: str, strengths: str) -> RoadmapResult:
-    """Generates the 90-day roadmap and safely parses the JSON."""
+
+def _safe_prompt_field(value: Optional[str], fallback: str = "None provided", max_len: int = 2400) -> str:
+    """PII-minimizes and XML-escapes untrusted text before inserting into XML prompt delimiters."""
+    raw = value if isinstance(value, str) else ""
+    raw = raw.strip()
+    if not raw:
+        return escape_xml_data(fallback)
+    redacted, _ = redact_coach_pii(raw)
+    redacted = redacted.strip()
+    if len(redacted) > max_len:
+        redacted = redacted[: max_len - 3].rstrip() + "..."
+    return escape_xml_data(redacted or fallback)
+
+
+def generate_personalized_roadmap(
+    role: str,
+    ats,
+    interview,
+    coding,
+    missing: str,
+    strengths: str,
+    *,
+    extracted_facts: Optional[str] = None,
+    corrected_facts: Optional[str] = None,
+    job_description: Optional[str] = None,
+) -> RoadmapResult:
+    """Generates the 90-day roadmap safely with provenance separation and PII/XML hardening."""
 
     from prompts.roadmap_prompt import ROADMAP_GENERATION_SYSTEM_PROMPT, ROADMAP_GENERATION_USER_PROMPT
 
@@ -14,12 +45,15 @@ def generate_personalized_roadmap(role: str, ats, interview, coding, missing: st
 
     system_prompt = ROADMAP_GENERATION_SYSTEM_PROMPT.safe_substitute()
     user_prompt = ROADMAP_GENERATION_USER_PROMPT.safe_substitute(
-        role=role,
-        ats_score=ats_label,
-        interview_score=interview_label,
-        coding_score=coding_label,
-        missing_skills=missing,
-        strengths=strengths,
+        role=_safe_prompt_field(role, "Software Engineer", max_len=120),
+        ats_score=escape_xml_data(ats_label),
+        interview_score=escape_xml_data(interview_label),
+        coding_score=escape_xml_data(coding_label),
+        extracted_facts=_safe_prompt_field(extracted_facts, "None extracted", max_len=2400),
+        corrected_facts=_safe_prompt_field(corrected_facts, "None provided", max_len=2400),
+        missing_skills=_safe_prompt_field(missing, "Not yet assessed", max_len=1000),
+        strengths=_safe_prompt_field(strengths, "Not yet assessed", max_len=1000),
+        job_description=_safe_prompt_field(job_description, "None provided", max_len=2000),
     )
 
     # Adjust fallback overall_readiness dynamically over assessed numeric scores only
@@ -33,9 +67,13 @@ def generate_personalized_roadmap(role: str, ats, interview, coding, missing: st
     else:
         fallback_data["overall_readiness"] = 0
 
-    result = call_granite_with_fallback(system_prompt, user_prompt, fallback_data, list(fallback_data.keys()))
+    set_ai_log_context(operation="roadmap_generate", correlation_id=secrets.token_hex(8))
+    try:
+        result = call_granite_with_fallback(system_prompt, user_prompt, fallback_data, list(fallback_data.keys()))
+    finally:
+        clear_ai_log_context()
+
     if result.get("status") == "success":
-        import math
         data = dict(result["data"])
         missing_fields = set(result.get("missing_fields") or [])
         raw_r = data.get("overall_readiness")
@@ -60,17 +98,42 @@ def generate_personalized_roadmap(role: str, ats, interview, coding, missing: st
         result["data"] = data
     return result
 
-def chat_with_coach_result(role: str, readiness, user_message: str):
-    """Handles conversational Q&A with the Career Coach, returning (reply, error)."""
+
+def chat_with_coach_result(
+    role: str,
+    readiness,
+    user_message: str,
+    *,
+    extracted_facts: Optional[str] = None,
+    corrected_facts: Optional[str] = None,
+    ai_assessments: Optional[str] = None,
+    job_description: Optional[str] = None,
+):
+    """
+    Handles conversational Q&A with the Career Coach, returning (reply, error).
+    Minimizes PII, escapes XML delimiters, sets opaque diagnostic log context,
+    and never logs raw conversations, resumes, or personal identifiers.
+    """
     from agents.clients.granite_client import generate_ai_response
     from prompts.roadmap_prompt import CAREER_COACH_CHAT_SYSTEM_PROMPT, CAREER_COACH_CHAT_USER_PROMPT
 
-    readiness_label = readiness if readiness is not None else "Not yet assessed"
+    readiness_label = str(readiness) if readiness is not None else "Not yet assessed"
     system_prompt = CAREER_COACH_CHAT_SYSTEM_PROMPT.safe_substitute()
     user_prompt = CAREER_COACH_CHAT_USER_PROMPT.safe_substitute(
-        role=role, readiness=readiness_label, user_message=user_message
+        role=_safe_prompt_field(role, "Software Engineer", max_len=120),
+        readiness=escape_xml_data(readiness_label),
+        extracted_facts=_safe_prompt_field(extracted_facts, "None extracted", max_len=2000),
+        corrected_facts=_safe_prompt_field(corrected_facts, "None provided", max_len=2000),
+        ai_assessments=_safe_prompt_field(ai_assessments, "None provided", max_len=1000),
+        job_description=_safe_prompt_field(job_description, "None provided", max_len=2000),
+        user_message=_safe_prompt_field(user_message, "", max_len=2000),
     )
-    response_text, error = generate_ai_response(system_prompt, user_prompt)
+
+    set_ai_log_context(operation="career_coach", correlation_id=secrets.token_hex(8))
+    try:
+        response_text, error = generate_ai_response(system_prompt, user_prompt)
+    finally:
+        clear_ai_log_context()
 
     if error:
         return None, error

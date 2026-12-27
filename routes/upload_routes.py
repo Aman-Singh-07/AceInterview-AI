@@ -11,12 +11,18 @@ from utils.file_validator import (
     MAX_UPLOAD_PAGES,
 )
 from schemas.role_catalog import UPLOAD_ROLE_CHOICES
+from schemas.resume_review import (
+    apply_resume_fact_review_submission,
+    build_reviewed_facts_snapshot,
+)
 from services.dashboard_presenter import build_dashboard_evidence_view
 from services.resume_service import run_dashboard_analysis
 from services.role_matcher import MAX_JD_CHARS, normalize_job_description
 from utils.job_manager import JobCapacityError, JobManager
 from utils.session_manager import (
     save_resume_analysis,
+    save_resume_fact_corrections,
+    get_resume_fact_corrections,
     is_resume_already_analyzed,
     get_full_resume_profile,
     get_workflow_state,
@@ -244,7 +250,23 @@ def render_dashboard():
     if not force_refresh and is_resume_already_analyzed(filename, role):
         cached_data = get_full_resume_profile()
         evidence_view = build_dashboard_evidence_view(cached_data)
-        return render_template('dashboard.html', data=cached_data, evidence_view=evidence_view)
+        fact_review = build_reviewed_facts_snapshot(
+            cached_data.get('candidate_profile'),
+            get_resume_fact_corrections(),
+            ai_inferred={
+                'missing_skills': cached_data.get('missing_skills') or [],
+                'strengths': cached_data.get('strengths') or [],
+                'recommended_topics': cached_data.get('recommended_topics') or [],
+            },
+            reviewed_at=session.get('resume_facts_reviewed_at'),
+            confirmed=bool(session.get('resume_facts_confirmed', False)),
+        )
+        return render_template(
+            'dashboard.html',
+            data=cached_data,
+            evidence_view=evidence_view,
+            fact_review=fact_review,
+        )
 
     # Check existing job state so refresh/back never silently restarts a failed job
     existing_job_id = session.get('active_job_id')
@@ -490,3 +512,73 @@ def api_dashboard_status(job_id):
         public_job['resume_available'] = file_ok
         public_job['retryable'] = bool(job_data.get('retryable', False)) and file_ok
     return jsonify(public_job)
+
+
+@upload_bp.route('/api/dashboard/facts/review', methods=['POST'])
+@limiter.limit("20 per minute")
+def api_review_resume_facts():
+    """
+    Saves, confirms, or resets user corrections to extracted resume facts inside
+    the caller's temporary anonymous session only (Phase 9C-C Workstream A).
+
+    Security & integrity invariants:
+    - CSRF-protected and rate-limited.
+    - Strictly scoped to the caller's session; ignores no-owner requests (403).
+    - Server assigns `provenance="user_corrected"` and never marks edits
+      independently verified or mutates `ats_score`/`candidate_profile`.
+    - Invalidates downstream cached roadmap whenever corrections change.
+    """
+    check_session_expiration()
+    wf = get_workflow_state()
+    if not wf.get('resume_completed'):
+        return jsonify({
+            'status': 'error',
+            'code': 'resume_required',
+            'message': 'Complete resume analysis before reviewing extracted facts.',
+        }), 400
+
+    filename = session.get('analyzed_filename') or session.get('uploaded_filename')
+    if not filename or (not owns_resume_file(filename) and session.get('analyzed_filename') != filename):
+        return jsonify({'status': 'error', 'message': 'Unauthorized access to session facts.'}), 403
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({'status': 'error', 'message': 'Invalid or missing JSON object.'}), 400
+
+    with try_session_submission_lock('resume_fact_review') as acquired:
+        if not acquired:
+            return jsonify({
+                'status': 'error',
+                'message': 'A fact review update is already in progress. Please wait.',
+            }), 409
+
+        profile = session.get('candidate_profile')
+        existing = get_resume_fact_corrections()
+        updated, confirmed, err = apply_resume_fact_review_submission(profile, existing, payload)
+        if err:
+            return jsonify({'status': 'error', 'message': err}), 400
+
+        save_resume_fact_corrections(updated, confirmed=confirmed)
+        cached_data = get_full_resume_profile()
+        snapshot = build_reviewed_facts_snapshot(
+            cached_data.get('candidate_profile'),
+            updated,
+            ai_inferred={
+                'missing_skills': cached_data.get('missing_skills') or [],
+                'strengths': cached_data.get('strengths') or [],
+                'recommended_topics': cached_data.get('recommended_topics') or [],
+            },
+            reviewed_at=session.get('resume_facts_reviewed_at'),
+            confirmed=confirmed,
+        )
+        return jsonify({
+            'status': 'success',
+            'fact_review': snapshot,
+            'score_recalculated': False,
+            'message': (
+                'Reviewed facts confirmed for downstream interview and roadmap context.'
+                if confirmed
+                else 'Corrections saved for this session. ATS score was not recalculated.'
+            ),
+            'workflow': get_workflow_state(),
+        }), 200

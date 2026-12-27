@@ -29,7 +29,13 @@
                 {% if not ai_configured %}
                 <div class="alert alert-secondary border-info py-2 px-3 small mb-4 text-start" role="status" id="roadmap-ai-unconfigured-notice">
                     <i class="bi bi-plug me-1 text-info" aria-hidden="true"></i>
-                    AI service is not configured (<code>ai_not_configured</code>). The deterministic <a href="/planner" class="alert-link">Study Planner</a> works fully without AI credentials.
+                    {{ ai_status.message if ai_status else 'AI service is not configured (ai_not_configured). Provider credentials are missing.' }}
+                    The deterministic <a href="/planner" class="alert-link">Study Planner</a> and <a href="/coding" class="alert-link">Coding Practice</a> work fully without AI credentials.
+                </div>
+                {% else %}
+                <div class="alert alert-secondary border-secondary py-2 px-3 small mb-4 text-start" role="note" id="roadmap-ai-notice">
+                    <i class="bi bi-info-circle me-1 text-info" aria-hidden="true"></i>
+                    {{ ai_status.message }}
                 </div>
                 {% endif %}
 
@@ -169,9 +175,16 @@
                     <div class="card-footer border-secondary bg-surface p-3">
                         <form id="coach-form" class="d-flex gap-2">
                             <label for="coach-input" class="visually-hidden">Ask your AI Career Coach</label>
-                            <input type="text" id="coach-input" class="form-control border-secondary form-dark" placeholder="Ask about your roadmap, interview prep, or project ideas..." autocomplete="off" required{% if not (workflow and workflow.coach_unlocked) %} disabled{% endif %}>
+                            <input type="text" id="coach-input" class="form-control border-secondary form-dark" placeholder="Ask about your roadmap, interview prep, or project ideas..." autocomplete="off" maxlength="2000" required{% if not (workflow and workflow.coach_unlocked) %} disabled{% endif %}>
                             <button type="submit" id="coach-send-btn" class="btn btn-ibm-blue px-4" aria-label="Send Message"{% if not (workflow and workflow.coach_unlocked) %} disabled{% endif %}><i class="bi bi-send" aria-hidden="true"></i></button>
                         </form>
+                        <p id="coach-ai-notice" class="small text-muted mt-2 mb-0">
+                            {% if ai_configured %}
+                            Messages and reviewed context are sent to the {{ ai_status.provider_label }} with basic contact-info redaction (not guaranteed complete). Review suggestions carefully.
+                            {% else %}
+                            AI Career Coach is unavailable because AI is not configured (<code>ai_not_configured</code>).
+                            {% endif %}
+                        </p>
                     </div>
                 </div>
             </div>

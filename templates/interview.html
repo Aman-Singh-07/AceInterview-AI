@@ -30,7 +30,13 @@
                 {% if not ai_configured %}
                 <div class="alert alert-secondary border-info py-2 px-3 small mb-3" role="status" id="interview-ai-unconfigured-notice">
                     <i class="bi bi-plug me-1 text-info" aria-hidden="true"></i>
-                    AI service is not configured (<code>ai_not_configured</code>). Starting an interview or evaluating answers requires configured provider credentials.
+                    {{ ai_status.message if ai_status else 'AI service is not configured (ai_not_configured). Provider credentials are missing.' }}
+                    You can still practice DSA problems offline in <a href="/coding" class="alert-link">Coding Practice</a>.
+                </div>
+                {% else %}
+                <div class="alert alert-secondary border-secondary py-2 px-3 small mb-3" role="note" id="interview-ai-notice">
+                    <i class="bi bi-info-circle me-1 text-info" aria-hidden="true"></i>
+                    {{ ai_status.message }}
                 </div>
                 {% endif %}
                 <form id="setup-form" data-role-only="{{ '0' if has_resume_analysis else '1' }}">
@@ -76,10 +82,31 @@
                             <option value="Hard">Hard</option>
                         </select>
                     </div>
-                    <div class="mb-4">
-                        <label for="int-count" class="form-label text-secondary">Number of Questions</label>
-                        <input type="number" class="form-control border-secondary form-dark" id="int-count" value="3" min="1" max="10">
-                    </div>
+                    <fieldset class="mb-3">
+                        <legend class="form-label text-secondary small mb-2">Interview Length <span class="text-muted">(Estimated durations)</span></legend>
+                        <div class="d-flex flex-column gap-2" id="interview-preset-group">
+                            {% for p in interview_presets %}
+                            <label class="preset-option-card d-flex align-items-start gap-2 p-3 rounded border border-secondary bg-dark-slate" for="preset-{{ p.key }}">
+                                <input class="form-check-input mt-1 flex-shrink-0" type="radio" name="interview-preset" id="preset-{{ p.key }}" value="{{ p.key }}" data-num-questions="{{ p.num_questions }}" data-estimated-minutes="{{ p.estimated_minutes }}" data-label="{{ p.label }}"{% if p.key == default_preset %} checked{% endif %}>
+                                <span class="flex-grow-1">
+                                    <span class="d-flex flex-wrap justify-content-between align-items-baseline gap-1">
+                                        <span class="fw-semibold text-light">{{ p.label }}</span>
+                                        <span class="small text-ibm-blue">{{ p.num_questions }} questions &middot; {{ p.duration_label }} (estimate)</span>
+                                    </span>
+                                    <span class="d-block small text-secondary">{{ p.description }}</span>
+                                </span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                    </fieldset>
+                    <details class="mb-4 small" id="advanced-count-details">
+                        <summary class="text-secondary preset-advanced-summary">Advanced: custom question count (1&ndash;10)</summary>
+                        <div class="mt-2 p-3 rounded border border-secondary bg-dark-slate">
+                            <label for="int-count" class="form-label text-secondary">Number of Questions</label>
+                            <input type="number" class="form-control border-secondary form-dark" id="int-count" value="7" min="1" max="10" aria-describedby="int-count-help">
+                            <div id="int-count-help" class="form-text text-muted">Changing this overrides the preset with a custom count.</div>
+                        </div>
+                    </details>
                     <button type="submit" id="start-btn" class="btn btn-ibm-blue w-100 rounded-pill py-2">Start Interview</button>
                 </form>
             </div>
@@ -88,7 +115,7 @@
 
     <div id="chat-section" class="d-none">
         <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
-            <h2 class="h3 font-poppins fw-bold mb-0">Live Interview Session</h2>
+            <h2 class="h3 font-poppins fw-bold mb-0">Live Interview Session <span id="session-preset-badge" class="badge bg-dark-slate border border-secondary text-secondary fs-6 fw-normal align-middle ms-1 d-none"></span></h2>
             <div class="text-start text-sm-end">
                 <p class="text-secondary small mb-1">Question <span id="current-q-num">1</span> of <span id="total-q-num">5</span></p>
                 <div class="progress interview-progress-track">
@@ -109,7 +136,10 @@
                     <textarea id="user-answer" class="form-control border-secondary form-dark" rows="2" maxlength="10000" aria-describedby="answer-char-counter" placeholder="Type your answer here... Use the STAR method if applicable." required></textarea>
                     <button type="submit" id="send-btn" class="btn btn-ibm-blue rounded-3 px-3 px-sm-4" aria-label="Submit Answer"><i class="bi bi-send-fill" aria-hidden="true"></i></button>
                 </form>
-                <div class="d-flex justify-content-end mt-1">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-1">
+                    <span class="small text-muted" id="composer-ai-notice">
+                        {% if ai_configured %}Answers are sent to the {{ ai_status.provider_label }} for evaluation. Review AI feedback carefully.{% else %}AI evaluation is not configured (<code>ai_not_configured</code>).{% endif %}
+                    </span>
                     <span id="answer-char-counter" class="char-counter small text-secondary" aria-live="polite">0 / 10,000 characters</span>
                 </div>
             </div>

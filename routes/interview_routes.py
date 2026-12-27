@@ -2,7 +2,11 @@ import time
 from flask import Blueprint, render_template, request, jsonify, session, redirect, flash, make_response
 from pydantic import ValidationError
 
-from agents.clients.granite_client import get_last_ai_error_meta, is_watsonx_configured
+from agents.clients.granite_client import (
+    classify_availability_state,
+    get_ai_provider_status,
+    get_last_ai_error_meta,
+)
 from agents.interview.interview_agent import (
     generate_followup_question,
     generate_interview_questions,
@@ -10,7 +14,9 @@ from agents.interview.interview_agent import (
 from agents.interview.interview_evaluator import evaluate_answer
 from schemas.role_catalog import UPLOAD_ROLE_CHOICES
 from schemas.interview import (
+    DEFAULT_INTERVIEW_PRESET,
     INTERVIEW_CONTEXT_VERSION,
+    INTERVIEW_PRESETS,
     MAX_FOLLOWUPS_PER_INTERVIEW,
     MAX_FOLLOWUPS_PER_QUESTION,
     WEAK_DIMENSION_RATING_THRESHOLD,
@@ -21,6 +27,8 @@ from schemas.interview import (
     check_interview_completion_invariant,
     extract_entry_question_index,
     find_result_position_for_index,
+    get_interview_preset_choices,
+    resolve_interview_preset,
 )
 from services.interview_context import (
     build_context_snapshot,
@@ -54,6 +62,7 @@ def _ai_error_response(message, result=None):
     payload = {"status": "error", "message": message}
     if cat:
         payload["error_category"] = cat
+        payload["availability_state"] = classify_availability_state(cat)
     return jsonify(payload), 503
 
 
@@ -183,6 +192,8 @@ def _safe_public_metadata(meta):
         "interview_role": meta.get('interview_role'),
         "configured_num_questions": meta.get('configured_num_questions', 0),
         "requested_num_questions": meta.get('requested_num_questions'),
+        "preset": meta.get('preset'),
+        "estimated_minutes": meta.get('estimated_minutes'),
         "valid_ai_question_count": meta.get('valid_ai_question_count'),
         "fallback_question_count": meta.get('fallback_question_count'),
         "generation_status": meta.get('generation_status', 'valid'),
@@ -217,12 +228,16 @@ def render_interview_page():
     wf = get_workflow_state()
     has_resume_analysis = bool(wf.get('resume_completed'))
     target_role = session.get('target_role', '') if has_resume_analysis else ''
+    ai_status = get_ai_provider_status()
     return render_template(
         'interview.html',
         target_role=target_role,
         has_resume_analysis=has_resume_analysis,
         role_choices=UPLOAD_ROLE_CHOICES,
-        ai_configured=is_watsonx_configured(),
+        interview_presets=get_interview_preset_choices(),
+        default_preset=DEFAULT_INTERVIEW_PRESET,
+        ai_configured=ai_status['configured'],
+        ai_status=ai_status,
     )
 
 
@@ -445,7 +460,56 @@ def start_interview():
 
     interview_type = data.get('type', 'Technical')
     difficulty = data.get('difficulty', 'Medium')
-    raw_count = data.get('num_questions', 5)
+    raw_preset = data.get('preset')
+    has_manual_count = 'num_questions' in data and data.get('num_questions') is not None and str(data.get('num_questions')).strip() != ''
+    selected_preset = None
+    estimated_minutes = None
+
+    if raw_preset is not None and str(raw_preset).strip() != '':
+        preset_str = str(raw_preset).strip().lower()
+        if preset_str == 'custom':
+            if not has_manual_count:
+                return jsonify({
+                    "status": "error",
+                    "message": "Custom preset requires a question count between 1 and 10.",
+                }), 400
+            raw_count = data.get('num_questions')
+        else:
+            try:
+                preset_spec = resolve_interview_preset(preset_str)
+            except ValueError as exc:
+                return jsonify({"status": "error", "message": str(exc)}), 400
+            selected_preset = preset_spec['key']
+            estimated_minutes = preset_spec['estimated_minutes']
+            if has_manual_count:
+                # Reject conflicting preset + manual question counts rather than silently overriding.
+                try:
+                    parsed_manual = int(data.get('num_questions')) if not isinstance(data.get('num_questions'), bool) else -1
+                except (TypeError, ValueError):
+                    return jsonify({"status": "error", "message": "Invalid num_questions value."}), 400
+                if parsed_manual != preset_spec['num_questions']:
+                    return jsonify({
+                        "status": "error",
+                        "message": f"Selected preset '{preset_spec['label']}' uses {preset_spec['num_questions']} questions. Use preset 'custom' to specify another count.",
+                    }), 400
+            raw_count = preset_spec['num_questions']
+    elif has_manual_count:
+        raw_count = data.get('num_questions')
+        # Match preset metadata if manual count matches none -> leave preset None cleanly.
+        try:
+            parsed_manual = int(raw_count) if not isinstance(raw_count, bool) else -1
+        except (TypeError, ValueError):
+            parsed_manual = -1
+        for p_key, p_spec in INTERVIEW_PRESETS.items():
+            if parsed_manual == p_spec['num_questions']:
+                selected_preset = p_key
+                estimated_minutes = p_spec['estimated_minutes']
+                break
+    else:
+        default_spec = INTERVIEW_PRESETS[DEFAULT_INTERVIEW_PRESET]
+        selected_preset = default_spec['key']
+        estimated_minutes = default_spec['estimated_minutes']
+        raw_count = default_spec['num_questions']
 
     try:
         config = InterviewConfig(
@@ -525,6 +589,8 @@ def start_interview():
             interview_role=config.interview_role,
             configured_num_questions=len(result['data']),
             requested_num_questions=int(result.get('requested_count', config.num_questions)),
+            preset=selected_preset,
+            estimated_minutes=estimated_minutes,
             valid_ai_question_count=valid_ai_count,
             fallback_question_count=fallback_count,
             rejected_question_count=rejected_count,

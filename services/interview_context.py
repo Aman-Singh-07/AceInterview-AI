@@ -28,11 +28,17 @@ from schemas.interview import (
     InterviewType,
 )
 from utils.pii_redactor import redact_contact_pii
+from schemas.resume_review import (
+    PROVENANCE_RESUME_EXTRACTED,
+    PROVENANCE_USER_CORRECTED,
+    SKILL_BUCKETS,
+)
 
 MAX_SKILLS_PER_GROUP = 8
 MAX_PROJECTS = 4
 MAX_EXPERIENCES = 4
 MAX_COMPETENCIES = 6
+MAX_USER_NOTES = 6
 MAX_REQUIREMENTS_PER_BUCKET = 6
 MAX_UNSUPPORTED_DIMENSIONS = 6
 MAX_TECHS_PER_ENTRY = 8
@@ -90,10 +96,25 @@ def _is_testing_tool(skill_name: str) -> bool:
     return low in _TESTING_TOOL_TERMS
 
 
+def _extract_edits_map(resume_fact_corrections: Optional[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    if not isinstance(resume_fact_corrections, dict):
+        return {}
+    raw_edits = resume_fact_corrections.get("edits")
+    if not isinstance(raw_edits, dict):
+        return {}
+    return {
+        str(k): dict(v)
+        for k, v in raw_edits.items()
+        if isinstance(k, str) and isinstance(v, dict)
+    }
+
+
 def _collect_verified_skills(
     raw_profile: Dict[str, Any],
     allowed_refs: Set[str],
+    edits_map: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> Dict[str, List[InterviewContextSkill]]:
+    edits = edits_map or {}
     buckets: Dict[str, List[InterviewContextSkill]] = {
         "programming_languages": [],
         "frameworks": [],
@@ -104,38 +125,76 @@ def _collect_verified_skills(
     }
     seen_names: Set[str] = set()
 
-    for source_key in (
-        "programming_languages",
-        "frameworks",
-        "databases",
-        "cloud_devops_tools",
-        "other_tools",
-    ):
-        raw_items = raw_profile.get(source_key)
-        if not isinstance(raw_items, list):
-            continue
-        # Prioritize demonstrated skills before listed ones within each group.
+    for source_key in SKILL_BUCKETS:
+        raw_items = raw_profile.get(source_key) if isinstance(raw_profile, dict) else None
         verified_rows: List[Tuple[int, InterviewContextSkill]] = []
-        for item in raw_items:
-            if not isinstance(item, dict):
+        if isinstance(raw_items, list):
+            for idx, item in enumerate(raw_items):
+                if not isinstance(item, dict):
+                    continue
+                fid = f"skill:{source_key}:{idx}"
+                ov = edits.get(fid)
+                if ov and ov.get("action") == "remove":
+                    continue
+                if ov and ov.get("action") == "edit" and isinstance(ov.get("value"), dict):
+                    name = _clean_text(ov["value"].get("name"), max_len=80)
+                    if not name or name.lower() in seen_names:
+                        continue
+                    seen_names.add(name.lower())
+                    # User-corrected facts never spoof verified resume line refs.
+                    skill_obj = InterviewContextSkill(
+                        name=name,
+                        usage="listed",
+                        source_ref="USER_EDIT",
+                        provenance=PROVENANCE_USER_CORRECTED,
+                    )
+                    verified_rows.append((1, skill_obj))
+                    continue
+
+                ok, ref = _is_verified_resume_evidence(item.get("evidence"))
+                if not ok or not ref:
+                    continue
+                name = _clean_text(item.get("name"), max_len=80)
+                if not name:
+                    continue
+                name_key = name.lower()
+                if name_key in seen_names:
+                    continue
+                usage = item.get("usage")
+                if usage not in ("demonstrated", "listed"):
+                    usage = "listed"
+                seen_names.add(name_key)
+                allowed_refs.add(ref)
+                priority = 0 if usage == "demonstrated" else 1
+                skill_obj = InterviewContextSkill(
+                    name=name,
+                    usage=usage,
+                    source_ref=ref,
+                    provenance=PROVENANCE_RESUME_EXTRACTED,
+                )
+                verified_rows.append((priority, skill_obj))
+
+        # Include user-added skills strictly tagged `user_corrected` and `listed`.
+        for fid in sorted(edits.keys()):
+            ov = edits[fid]
+            if ov.get("section") != source_key or ov.get("action") != "add":
                 continue
-            ok, ref = _is_verified_resume_evidence(item.get("evidence"))
-            if not ok or not ref:
+            val = ov.get("value")
+            if not isinstance(val, dict):
                 continue
-            name = _clean_text(item.get("name"), max_len=80)
-            if not name:
+            name = _clean_text(val.get("name"), max_len=80)
+            if not name or name.lower() in seen_names:
                 continue
-            name_key = name.lower()
-            if name_key in seen_names:
-                continue
-            usage = item.get("usage")
-            if usage not in ("demonstrated", "listed"):
-                usage = "listed"
-            seen_names.add(name_key)
-            allowed_refs.add(ref)
-            priority = 0 if usage == "demonstrated" else 1
-            skill_obj = InterviewContextSkill(name=name, usage=usage, source_ref=ref)
-            verified_rows.append((priority, skill_obj))
+            seen_names.add(name.lower())
+            verified_rows.append((
+                2,
+                InterviewContextSkill(
+                    name=name,
+                    usage="listed",
+                    source_ref="USER_EDIT",
+                    provenance=PROVENANCE_USER_CORRECTED,
+                ),
+            ))
 
         verified_rows.sort(key=lambda pair: (pair[0], pair[1].name.lower()))
         for _, skill_obj in verified_rows:
@@ -164,46 +223,32 @@ def _clean_tech_list(raw_techs: Any) -> List[str]:
 def _collect_verified_projects(
     raw_profile: Dict[str, Any],
     allowed_refs: Set[str],
+    edits_map: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> List[InterviewContextProject]:
-    raw_projects = raw_profile.get("projects")
-    if not isinstance(raw_projects, list):
-        return []
+    edits = edits_map or {}
     out: List[InterviewContextProject] = []
-    for item in raw_projects:
-        if not isinstance(item, dict):
-            continue
-        ok, ref = _is_verified_resume_evidence(item.get("evidence"))
-        if not ok or not ref:
-            continue
-        title = _clean_text(item.get("title"), max_len=140)
-        if not title:
-            continue
-        summary = ""
-        if item.get("summary_verified") is True:
-            summary = _clean_text(item.get("summary"), max_len=MAX_EXCERPT_LEN)
-        allowed_refs.add(ref)
-        out.append(InterviewContextProject(
-            title=title,
-            summary=summary,
-            technologies=_clean_tech_list(item.get("technologies")),
-            evidence_refs=[ref],
-        ))
-        if len(out) >= MAX_PROJECTS:
-            break
-    return out
-
-
-def _collect_verified_experiences(
-    raw_profile: Dict[str, Any],
-    allowed_refs: Set[str],
-) -> List[InterviewContextExperience]:
-    out: List[InterviewContextExperience] = []
-    for kind in ("professional_experience", "internships"):
-        raw_items = raw_profile.get(kind)
-        if not isinstance(raw_items, list):
-            continue
-        for item in raw_items:
+    raw_projects = raw_profile.get("projects") if isinstance(raw_profile, dict) else None
+    if isinstance(raw_projects, list):
+        for idx, item in enumerate(raw_projects):
+            if len(out) >= MAX_PROJECTS:
+                break
             if not isinstance(item, dict):
+                continue
+            ov = edits.get(f"proj:{idx}")
+            if ov and ov.get("action") == "remove":
+                continue
+            if ov and ov.get("action") == "edit" and isinstance(ov.get("value"), dict):
+                val = ov["value"]
+                title = _clean_text(val.get("title"), max_len=140)
+                if not title:
+                    continue
+                out.append(InterviewContextProject(
+                    title=title,
+                    summary=_clean_text(val.get("summary"), max_len=MAX_EXCERPT_LEN),
+                    technologies=_clean_tech_list(val.get("technologies")),
+                    evidence_refs=[],
+                    provenance=PROVENANCE_USER_CORRECTED,
+                ))
                 continue
             ok, ref = _is_verified_resume_evidence(item.get("evidence"))
             if not ok or not ref:
@@ -215,18 +260,140 @@ def _collect_verified_experiences(
             if item.get("summary_verified") is True:
                 summary = _clean_text(item.get("summary"), max_len=MAX_EXCERPT_LEN)
             allowed_refs.add(ref)
-            out.append(InterviewContextExperience(
-                kind="internship" if kind == "internships" else "professional_experience",
+            out.append(InterviewContextProject(
                 title=title,
-                organization=_clean_text(item.get("organization"), max_len=140),
-                duration_hint=_clean_text(item.get("duration_hint"), max_len=80),
                 summary=summary,
                 technologies=_clean_tech_list(item.get("technologies")),
                 evidence_refs=[ref],
+                provenance=PROVENANCE_RESUME_EXTRACTED,
             ))
+
+    for fid in sorted(edits.keys()):
+        if len(out) >= MAX_PROJECTS:
+            break
+        ov = edits[fid]
+        if ov.get("section") != "projects" or ov.get("action") != "add":
+            continue
+        val = ov.get("value")
+        if not isinstance(val, dict):
+            continue
+        title = _clean_text(val.get("title"), max_len=140)
+        if not title:
+            continue
+        out.append(InterviewContextProject(
+            title=title,
+            summary=_clean_text(val.get("summary"), max_len=MAX_EXCERPT_LEN),
+            technologies=_clean_tech_list(val.get("technologies")),
+            evidence_refs=[],
+            provenance=PROVENANCE_USER_CORRECTED,
+        ))
+    return out
+
+
+def _collect_verified_experiences(
+    raw_profile: Dict[str, Any],
+    allowed_refs: Set[str],
+    edits_map: Optional[Dict[str, Dict[str, Any]]] = None,
+) -> List[InterviewContextExperience]:
+    edits = edits_map or {}
+    out: List[InterviewContextExperience] = []
+    kind_prefixes = (("professional_experience", "exp", "professional_experience"), ("internships", "intern", "internship"))
+    for kind, prefix, label_kind in kind_prefixes:
+        raw_items = raw_profile.get(kind) if isinstance(raw_profile, dict) else None
+        if isinstance(raw_items, list):
+            for idx, item in enumerate(raw_items):
+                if len(out) >= MAX_EXPERIENCES:
+                    return out
+                if not isinstance(item, dict):
+                    continue
+                ov = edits.get(f"{prefix}:{idx}")
+                if ov and ov.get("action") == "remove":
+                    continue
+                if ov and ov.get("action") == "edit" and isinstance(ov.get("value"), dict):
+                    val = ov["value"]
+                    title = _clean_text(val.get("title"), max_len=140)
+                    if not title:
+                        continue
+                    out.append(InterviewContextExperience(
+                        kind=label_kind,
+                        title=title,
+                        organization=_clean_text(val.get("organization"), max_len=140),
+                        duration_hint=_clean_text(val.get("duration_hint"), max_len=80),
+                        summary=_clean_text(val.get("summary"), max_len=MAX_EXCERPT_LEN),
+                        technologies=_clean_tech_list(val.get("technologies")),
+                        evidence_refs=[],
+                        provenance=PROVENANCE_USER_CORRECTED,
+                    ))
+                    continue
+                ok, ref = _is_verified_resume_evidence(item.get("evidence"))
+                if not ok or not ref:
+                    continue
+                title = _clean_text(item.get("title"), max_len=140)
+                if not title:
+                    continue
+                summary = ""
+                if item.get("summary_verified") is True:
+                    summary = _clean_text(item.get("summary"), max_len=MAX_EXCERPT_LEN)
+                allowed_refs.add(ref)
+                out.append(InterviewContextExperience(
+                    kind=label_kind,
+                    title=title,
+                    organization=_clean_text(item.get("organization"), max_len=140),
+                    duration_hint=_clean_text(item.get("duration_hint"), max_len=80),
+                    summary=summary,
+                    technologies=_clean_tech_list(item.get("technologies")),
+                    evidence_refs=[ref],
+                    provenance=PROVENANCE_RESUME_EXTRACTED,
+                ))
+
+        for fid in sorted(edits.keys()):
             if len(out) >= MAX_EXPERIENCES:
                 return out
+            ov = edits[fid]
+            if ov.get("section") != kind or ov.get("action") != "add":
+                continue
+            val = ov.get("value")
+            if not isinstance(val, dict):
+                continue
+            title = _clean_text(val.get("title"), max_len=140)
+            if not title:
+                continue
+            out.append(InterviewContextExperience(
+                kind=label_kind,
+                title=title,
+                organization=_clean_text(val.get("organization"), max_len=140),
+                duration_hint=_clean_text(val.get("duration_hint"), max_len=80),
+                summary=_clean_text(val.get("summary"), max_len=MAX_EXCERPT_LEN),
+                technologies=_clean_tech_list(val.get("technologies")),
+                evidence_refs=[],
+                provenance=PROVENANCE_USER_CORRECTED,
+            ))
     return out
+
+
+def _collect_user_corrected_notes(edits_map: Dict[str, Dict[str, Any]]) -> Tuple[List[str], List[str]]:
+    edu_notes: List[str] = []
+    ach_notes: List[str] = []
+    for fid in sorted(edits_map.keys()):
+        ov = edits_map[fid]
+        sec = ov.get("section")
+        action = ov.get("action")
+        val = ov.get("value")
+        if action not in ("edit", "add") or not isinstance(val, dict):
+            continue
+        if sec == "education" and len(edu_notes) < MAX_USER_NOTES:
+            deg = _clean_text(val.get("degree"), max_len=80)
+            fld = _clean_text(val.get("field"), max_len=80)
+            if deg:
+                label = f"{deg} in {fld}" if fld else deg
+                if val.get("graduation_year"):
+                    label += f" ({val['graduation_year']})"
+                edu_notes.append(label)
+        elif sec in ("certifications", "achievements", "competitive_programming", "leadership") and len(ach_notes) < MAX_USER_NOTES:
+            desc = _clean_text(val.get("description"), max_len=140)
+            if desc:
+                ach_notes.append(desc)
+    return edu_notes, ach_notes
 
 
 def _collect_verified_competencies(
@@ -372,6 +539,8 @@ def _trim_context_to_byte_budget(context: InterviewContext, max_bytes: int = MAX
         ("other_tools", None),
         ("jd_alignment", "listed_not_demonstrated_requirements"),
         ("jd_alignment", "partially_demonstrated_requirements"),
+        ("user_corrected_achievements", None),
+        ("user_corrected_education", None),
         ("experiences", None),
         ("projects", None),
         ("competencies", None),
@@ -406,19 +575,23 @@ def build_interview_context(
     candidate_profile: Optional[Dict[str, Any]] = None,
     resume_assessment: Optional[Dict[str, Any]] = None,
     target_seniority: Optional[str] = None,
+    resume_fact_corrections: Optional[Dict[str, Any]] = None,
 ) -> InterviewContext:
     """
-    Builds a compact, redacted, verified-only `InterviewContext`.
-    Never calls AI, never invents candidate claims, and degrades cleanly to
-    `role_only` when no structured Phase 3 profile exists.
+    Builds a compact, redacted, provenance-preserving `InterviewContext`.
+    Never calls AI, never invents candidate claims, never converts user-edited
+    facts into verified resume line references, and degrades cleanly to
+    `role_only` when no structured Phase 3 profile or user edits exist.
     """
     clean_target = _clean_text(target_role, max_len=MAX_ROLE_LENGTH) or "Software Engineer"
     clean_interview_role = _clean_text(interview_role or clean_target, max_len=MAX_ROLE_LENGTH) or clean_target
 
     raw_seniority = (target_seniority or "").strip().lower() if isinstance(target_seniority, str) else ""
     seniority = raw_seniority if raw_seniority in _VALID_SENIORITIES else "unspecified"
+    edits_map = _extract_edits_map(resume_fact_corrections)
+    has_profile = isinstance(candidate_profile, dict) and bool(candidate_profile)
 
-    if not isinstance(candidate_profile, dict) or not candidate_profile:
+    if not has_profile and not edits_map:
         ctx = InterviewContext(
             context_version=INTERVIEW_CONTEXT_VERSION,
             context_mode="role_only",
@@ -432,19 +605,21 @@ def build_interview_context(
         )
         return ctx
 
-    raw_exp_level = str(candidate_profile.get("experience_level") or "unknown").strip().lower()
+    safe_profile = candidate_profile if has_profile else {}
+    raw_exp_level = str(safe_profile.get("experience_level") or "unknown").strip().lower()
     experience_level = raw_exp_level if raw_exp_level in _VALID_EXPERIENCE_LEVELS else "unknown"
 
     if seniority == "unspecified":
-        prof_sen = str(candidate_profile.get("target_seniority") or "unspecified").strip().lower()
+        prof_sen = str(safe_profile.get("target_seniority") or "unspecified").strip().lower()
         if prof_sen in _VALID_SENIORITIES:
             seniority = prof_sen
 
     allowed_refs: Set[str] = set()
-    skills = _collect_verified_skills(candidate_profile, allowed_refs)
-    projects = _collect_verified_projects(candidate_profile, allowed_refs)
-    experiences = _collect_verified_experiences(candidate_profile, allowed_refs)
-    competencies = _collect_verified_competencies(candidate_profile, allowed_refs)
+    skills = _collect_verified_skills(safe_profile, allowed_refs, edits_map)
+    projects = _collect_verified_projects(safe_profile, allowed_refs, edits_map)
+    experiences = _collect_verified_experiences(safe_profile, allowed_refs, edits_map)
+    competencies = _collect_verified_competencies(safe_profile, allowed_refs) if has_profile else []
+    user_edu, user_ach = _collect_user_corrected_notes(edits_map)
     jd_alignment = _collect_jd_alignment(resume_assessment, allowed_refs)
 
     has_any_jd = jd_alignment.jd_provided or bool(
@@ -454,7 +629,7 @@ def build_interview_context(
         or jd_alignment.unsupported_jd_dimensions
     )
     has_profile_evidence = bool(
-        any(skills.values()) or projects or experiences or competencies
+        any(skills.values()) or projects or experiences or competencies or user_edu or user_ach
     )
     if has_profile_evidence and has_any_jd:
         mode = "profile_and_jd"
@@ -482,6 +657,9 @@ def build_interview_context(
         projects=projects,
         experiences=experiences,
         competencies=competencies,
+        user_corrected_education=user_edu,
+        user_corrected_achievements=user_ach,
+        resume_facts_edited=bool(edits_map),
         jd_alignment=jd_alignment,
         allowed_evidence_refs=sorted(allowed_refs),
     )
@@ -500,6 +678,13 @@ def build_context_snapshot(context: InterviewContext) -> Dict[str, Any]:
     )
     demo_count = sum(1 for s in all_skills if s.usage == "demonstrated")
     listed_count = sum(1 for s in all_skills if s.usage == "listed")
+    user_corrected_count = (
+        sum(1 for s in all_skills if s.provenance == PROVENANCE_USER_CORRECTED)
+        + sum(1 for p in context.projects if p.provenance == PROVENANCE_USER_CORRECTED)
+        + sum(1 for e in context.experiences if e.provenance == PROVENANCE_USER_CORRECTED)
+        + len(context.user_corrected_education)
+        + len(context.user_corrected_achievements)
+    )
     snap = InterviewContextSnapshot(
         context_version=context.context_version,
         context_mode=context.context_mode,
@@ -517,6 +702,7 @@ def build_context_snapshot(context: InterviewContext) -> Dict[str, Any]:
         experience_count=len(context.experiences),
         competency_count=len(context.competencies),
         jd_gap_count=len(context.jd_alignment.not_demonstrated_requirements),
+        user_corrected_count=user_corrected_count,
     )
     return snap.model_dump()
 
@@ -528,7 +714,7 @@ def build_interview_context_from_session(
     interview_type: InterviewType,
     difficulty: InterviewDifficulty,
 ) -> InterviewContext:
-    """Adapter helper reading accepted Phase 3 session keys safely (legacy-compatible)."""
+    """Adapter helper reading accepted Phase 3 + Phase 9C-C review session keys safely."""
     target_role = session_data.get("target_role") or interview_role
     return build_interview_context(
         target_role=str(target_role),
@@ -538,4 +724,5 @@ def build_interview_context_from_session(
         candidate_profile=session_data.get("candidate_profile"),
         resume_assessment=session_data.get("resume_assessment"),
         target_seniority=session_data.get("target_seniority"),
+        resume_fact_corrections=session_data.get("resume_fact_corrections"),
     )

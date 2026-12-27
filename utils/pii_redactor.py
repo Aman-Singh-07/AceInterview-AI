@@ -27,7 +27,7 @@ _INTL_PHONE_RE = re.compile(
     r"|\(\d{3}\)[\s.\-]?\d{3}[\s.\-]?\d{4}"                        # (415) 555-0199
     r"|\b\d{3}[\s.\-]\d{3}[\s.\-]\d{4}\b"                          # 415-555-0199
     r")"
-    r"(?![A-Za-z0-9/.%])"
+    r"(?![A-Za-z0-9/%]|\.\d)"
 )
 _LABELED_PHONE_RE = re.compile(
     r"(?i)\b(?:phone|tel|telephone|mob|mobile|contact|cell|whatsapp)\s*[:\-]?\s*([+\d][\d\s().\-]{6,18}\d)"
@@ -244,6 +244,101 @@ def redact_contact_pii(text: str) -> Tuple[str, Dict[str, int]]:
         totals["urls"] += n_url
         out = _LABELED_PHONE_RE.sub(_sub_labeled, out)
         out = _INTL_PHONE_RE.sub(_sub_phone, out)
+        out_lines.append(out)
+
+    return "".join(out_lines), totals
+
+
+_DISALLOWED_CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+_COACH_LABELED_ADDRESS_RE = re.compile(
+    r"(?i)(?<!ip\s)(?<!mac\s)(?<!memory\s)(?<!base\s)(?<!return\s)(?<!server\s)(?<!host\s)(?<!email\s)(?<!wallet\s)"
+    r"\b((?:(?:home|mailing|permanent|current|residential|street)\s+)?address|residence)\s*([:\-])\s*"
+    r"(?!0x[0-9a-fA-F]+\b|\d{1,3}(?:\.\d{1,3}){3}\b)([^\r\n;]{4,140}?)(?=\.\s+(?:(?-i:[A-Z])|student|roll|ssn|pan|aadhaar|my\b|i\b|email|phone)|[;\r\n]|$)"
+)
+_COACH_STREET_RE = re.compile(
+    r"(?i)\b\d{1,5}\s+[A-Za-z0-9.\s]{2,35}\s"
+    r"(?:street|st\.?|avenue|ave\.?|road|rd\.?|lane|ln\.?|boulevard|blvd\.?|drive|dr\.?|"
+    r"sector|block|colony|nagar|marg|apartment|apt\.?)\b"
+)
+_COACH_POSTAL_RE = re.compile(r"(?i)\b(?:pin|pincode|zip|postal)\s*(?:code)?\s*[:\-]?\s*\d{5,6}\b")
+
+_COACH_LABELED_ID_RE = re.compile(
+    r"(?i)\b((?:student|college|university|employee|national|gov(?:ernment)?|govt\.?|tax|voter|"
+    r"citizenship|roll|enrollment|enrolment|registration|passport|driver'?s?\s*licen[cs]e|"
+    r"licen[cs]e|aadhaar|aadhar|ssn|pan)\s*(?:id|no\.?|num(?:ber)?|#)?)\s*([:\-])\s*"
+    r"([A-Za-z0-9][A-Za-z0-9\-/ ]{2,22}[A-Za-z0-9])"
+)
+_SSN_RE = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
+_PAN_RE = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b")
+_GROUPED_12_DIGIT_ID_RE = re.compile(r"(?<![\d.\-/])\d{4}\s\d{4}\s\d{4}(?![\d.\-/])")
+
+
+def escape_xml_data(text: str) -> str:
+    """
+    Escapes XML delimiter characters (`&`, `<`, `>`) and removes disallowed
+    ASCII control characters so untrusted user/document text cannot break out
+    of XML-style prompt boundaries.
+    """
+    if not isinstance(text, str):
+        text = "" if text is None else str(text)
+    cleaned = _DISALLOWED_CONTROL_CHAR_RE.sub("", text)
+    return cleaned.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def redact_coach_pii(text: str) -> Tuple[str, Dict[str, int]]:
+    """
+    Conservative heuristic PII minimization for Career Coach and roadmap prompts.
+
+    Extends `redact_contact_pii()` with:
+    - Labeled personal street addresses and postal/PIN codes (guarding technical
+      terms such as `IP address`, `memory address`, and `address: 0x7fff`).
+    - Common labeled student/government IDs (requiring at least one digit so
+      ordinary prose like `license: MIT` is preserved), SSN, PAN, and grouped
+      12-digit numeric identifiers.
+
+    Limitations:
+    Pattern-based redaction is NOT complete anonymization. Free-form names,
+    unusual identifier formats, obfuscated contact info, or non-standard address
+    phrasings may remain unredacted, and rare numeric literals matching a 10- or
+    12-digit pattern may be masked conservatively.
+    """
+    totals = {"emails": 0, "phones": 0, "urls": 0, "addresses": 0, "names": 0, "ids": 0}
+    if not text:
+        return text, totals
+
+    base_text, base_stats = redact_contact_pii(text)
+    for k, v in base_stats.items():
+        totals[k] += v
+
+    def _sub_labeled_id(match):
+        label, sep, val = match.group(1), match.group(2), match.group(3)
+        if not re.search(r"\d", val):
+            return match.group(0)
+        totals["ids"] += 1
+        return f"{label}{sep} [REDACTED_ID]"
+
+    def _sub_labeled_addr(match):
+        label, sep, _ = match.group(1), match.group(2), match.group(3)
+        totals["addresses"] += 1
+        return f"{label}{sep} [REDACTED_ADDRESS]"
+
+    out_lines: List[str] = []
+    for line in base_text.splitlines(keepends=True):
+        out = _COACH_LABELED_ID_RE.sub(_sub_labeled_id, line)
+        out, n_ssn = _SSN_RE.subn("[REDACTED_ID]", out)
+        totals["ids"] += n_ssn
+        out, n_pan = _PAN_RE.subn("[REDACTED_ID]", out)
+        totals["ids"] += n_pan
+        out, n_12 = _GROUPED_12_DIGIT_ID_RE.subn("[REDACTED_ID]", out)
+        totals["ids"] += n_12
+
+        out = _COACH_LABELED_ADDRESS_RE.sub(_sub_labeled_addr, out)
+        out, n_post = _COACH_POSTAL_RE.subn("[REDACTED_ADDRESS]", out)
+        totals["addresses"] += n_post
+        if not re.search(r"(?i)\b(?:ip|mac|memory|0x[0-9a-f]+)\b", out):
+            out, n_street = _COACH_STREET_RE.subn("[REDACTED_ADDRESS]", out)
+            totals["addresses"] += n_street
         out_lines.append(out)
 
     return "".join(out_lines), totals

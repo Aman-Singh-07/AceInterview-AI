@@ -86,6 +86,28 @@
     font-size: 0.72rem;
 }
 
+.preset-option-card {
+    cursor: pointer;
+    transition: border-color 0.15s ease-in-out;
+}
+
+.preset-option-card:has(input:checked) {
+    border-color: var(--ibm-blue) !important;
+}
+
+.preset-option-card:focus-within {
+    outline: 2px solid var(--focus-ring, #78A9FF);
+    outline-offset: 2px;
+}
+
+.preset-advanced-summary {
+    cursor: pointer;
+}
+
+.study-next-item {
+    border-color: #334155 !important;
+}
+
 .char-counter {
     font-variant-numeric: tabular-nums;
 }

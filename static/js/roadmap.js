@@ -167,6 +167,23 @@ document.addEventListener("DOMContentLoaded", () => {
         if (roadmapDashboard) roadmapDashboard.classList.remove('d-none');
     }
 
+    function formatAiErrorMessage(data, fallbackMsg) {
+        const state = data && data.availability_state ? String(data.availability_state) : "";
+        const rawMsg = (data && data.message) ? String(data.message) : fallbackMsg;
+        const labels = {
+            ai_not_configured: "AI not configured",
+            auth_failure: "AI configuration error",
+            rate_limit: "Rate limit reached",
+            timeout: "AI request timed out",
+            provider_unavailable: "AI provider unavailable",
+            invalid_response: "Invalid AI response",
+        };
+        if (state && labels[state]) {
+            return `${labels[state]}: ${rawMsg}`;
+        }
+        return rawMsg;
+    }
+
     function showGenerationError(message) {
         if (loadingOverlay) loadingOverlay.classList.add('d-none');
         if (roadmapDashboard) roadmapDashboard.classList.add('d-none');
@@ -214,7 +231,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 window.location.href = result.redirect;
                 return;
             } else {
-                showGenerationError(result.message || 'Failed to generate roadmap data. Please retry.');
+                showGenerationError(formatAiErrorMessage(result, 'Failed to generate roadmap data. Please retry.'));
             }
         } catch (err) {
             console.error('Failed to load roadmap:', err);
@@ -306,7 +323,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 } else if (res.status === 403) {
                     appendMessage('ai', data.message || 'Generate a current roadmap first to use the AI Career Coach.');
                 } else {
-                    appendMessage('ai', data.message || 'Unable to reach the Career Coach right now. Please try again.');
+                    appendMessage('ai', formatAiErrorMessage(data, 'Unable to reach the Career Coach right now. Please try again.'));
                 }
             } catch (err) {
                 const typingEl = document.getElementById(typingId);
