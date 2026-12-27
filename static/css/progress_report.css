@@ -2,17 +2,71 @@
 
 body.pr-body {
     background-color: #F8FAFC;
-    color: #0F172A;
+}
+
+.pr-body {
+    background-color: transparent;
+    color: #0F172A !important;
     font-family: 'Inter', system-ui, -apple-system, Arial, sans-serif;
     line-height: 1.5;
+    color-scheme: light;
+    --bs-body-bg: #FFFFFF;
+    --bs-body-color: #0F172A;
+    --bs-secondary-color: #475569;
+    --bs-border-color: #CBD5E1;
 }
 
 .pr-sheet {
     max-width: 980px;
     background-color: #FFFFFF;
+    color: #0F172A;
     border: 1px solid #CBD5E1;
     border-radius: 12px;
     box-shadow: 0 8px 28px rgba(15, 23, 42, 0.08);
+    --bs-body-bg: #FFFFFF;
+    --bs-body-color: #0F172A;
+    --bs-heading-color: #0F172A;
+    --bs-secondary-color: #475569;
+    --bs-border-color: #CBD5E1;
+}
+
+.pr-sheet .btn-outline-secondary {
+    color: #334155 !important;
+    border-color: #64748B !important;
+    background-color: #FFFFFF;
+}
+
+.pr-sheet .btn-outline-secondary:hover,
+.pr-sheet .btn-outline-secondary:focus-visible {
+    color: #0F172A !important;
+    background-color: #F1F5F9 !important;
+}
+
+.pr-sheet .btn-outline-primary {
+    color: #0043CE !important;
+    border-color: #0043CE !important;
+    background-color: #FFFFFF;
+}
+
+.pr-sheet .btn-outline-primary:hover,
+.pr-sheet .btn-outline-primary:focus-visible {
+    color: #FFFFFF !important;
+    background-color: #0043CE !important;
+}
+
+.pr-sheet .text-primary {
+    color: #0043CE !important;
+}
+
+.pr-sheet .border-primary {
+    border-color: #0043CE !important;
+}
+
+.pr-sheet code {
+    color: #9D174D;
+    background-color: #F1F5F9;
+    padding: 0.08rem 0.3rem;
+    border-radius: 4px;
 }
 
 .pr-header {
@@ -129,12 +183,21 @@ body.pr-body {
 }
 
 @media print {
+    html,
+    body,
+    main#main-content,
+    .pr-body,
     body.pr-body {
         background: #FFFFFF !important;
         color: #000000 !important;
         padding: 0 !important;
+        margin: 0 !important;
     }
 
+    .app-navbar,
+    body > footer,
+    .skip-link,
+    #flash-container,
     .no-print {
         display: none !important;
     }
@@ -144,6 +207,7 @@ body.pr-body {
         border: none !important;
         box-shadow: none !important;
         padding: 0 !important;
+        margin: 0 !important;
     }
 
     .pr-section,

@@ -190,13 +190,20 @@ class TestPhase2DUIAccessibility:
         assert res_rep.status_code == 200
         rep_html = res_rep.get_data(as_text=True)
         assert '<meta name="viewport"' in rep_html
-        assert "<header class=\"report-header\">" in rep_html
-        assert "<main class=\"container report-container mx-auto\">" in rep_html
-        assert "@page" in rep_html
-        assert "@media print" in rep_html
-        assert "#0043CE" in rep_html
+        assert '<header class="report-header pr-header">' in rep_html
+        assert rep_html.count("<main ") == 1  # Single landmark (from base.html)
+        assert 'class="container report-container pr-sheet p-3 p-md-5 mx-auto"' in rep_html
+        assert 'data-bs-theme="light"' in rep_html
         assert 'id="print-report-btn"' in rep_html
+        assert 'id="download-report-btn"' in rep_html
         assert "onclick=" not in rep_html.lower()
+        # Print rules moved into shared progress_report.css and self-contained download template
+        pr_css = _read_static("static/css/progress_report.css")
+        dl_tpl = _read_static("templates/report_download.html")
+        for src in (pr_css, dl_tpl):
+            assert "@page" in src
+            assert "@media print" in src
+            assert "#0043CE" in src
 
     def test_design_tokens_reduced_motion_and_safe_dom_scripts(self):
         main_css = _read_static("static/css/main.css")

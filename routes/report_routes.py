@@ -1,65 +1,76 @@
-from flask import Blueprint, render_template, session
-from utils.session_manager import (
-    STATUS_COMPLETED,
-    get_assessment_summary,
-)
+from flask import Blueprint, make_response, render_template, session
+
+from extensions import limiter
+from schemas.planner import PLANNER_SESSION_KEY
+from services.progress_report import build_progress_report
+from utils.session_manager import get_assessment_summary, get_resume_fact_corrections
 
 report_bp = Blueprint('report', __name__)
 
 
-@report_bp.route('/report', methods=['GET'])
-def generate_report():
+def assemble_consolidated_report() -> dict:
     """
-    Renders a printable report summarizing real candidate assessment states and
-    scores at any preparation stage. Never fabricates scores or readiness
-    percentages for skipped, stale, failed, fallback, or unassessed sections.
+    Single server-side read-only assembly of the consolidated Evaluation &
+    Progress Review report (Phase 9D). Never calls external AI, never mutates
+    session state, and omits raw transcripts, source code, filenames, PII, and
+    internal session identifiers.
     """
     summary = get_assessment_summary()
-    has_resume = bool(session.get('uploaded_filename') or session.get('analyzed_filename') or summary['resume_status'] != 'not_attempted')
-
-    unassessed_stages = []
-    if summary['ats_score'] is None:
-        unassessed_stages.append("Resume Analysis")
-    if summary['interview_score'] is None:
-        unassessed_stages.append("Mock Interview")
-    if summary['coding_score'] is None:
-        unassessed_stages.append("Coding Assessment")
-
-    completed_stage_count = 3 - len(unassessed_stages)
-    valid_readiness = (
-        summary['overall_readiness']
-        if (
-            summary['roadmap_status'] == STATUS_COMPLETED
-            and not summary['roadmap_stale']
-            and not summary['roadmap_is_fallback']
-            and summary['overall_readiness'] is not None
-        )
-        else None
+    has_resume = bool(
+        session.get('uploaded_filename')
+        or session.get('analyzed_filename')
+        or summary['resume_status'] != 'not_attempted'
     )
-    is_partial_report = bool(unassessed_stages or valid_readiness is None)
+    return build_progress_report(
+        summary,
+        session.get(PLANNER_SESSION_KEY),
+        interview_results=session.get('interview_results'),
+        interview_questions=session.get('interview_questions'),
+        active_problem=session.get('active_problem'),
+        last_review=session.get('last_review'),
+        last_language=session.get('last_language'),
+        resume_fact_corrections=get_resume_fact_corrections(),
+        resume_facts_confirmed=bool(session.get('resume_facts_confirmed', False)),
+        roadmap_data=session.get('roadmap_data') if isinstance(session.get('roadmap_data'), dict) else None,
+        has_resume=has_resume,
+    )
 
-    report_data = {
-        "role": summary['target_role'] if has_resume else (
-            (summary.get('interview_metadata') or {}).get('interview_role') or "Not specified yet"
-        ),
-        "has_any_assessment": completed_stage_count > 0,
-        "completed_stage_count": completed_stage_count,
-        "unassessed_stages": unassessed_stages,
-        "is_partial_report": is_partial_report,
-        "ats_score": summary['ats_score'],
-        "resume_status": summary['resume_status'],
-        "resume_is_partial": summary['resume_is_partial'],
-        "resume_predicted_interview_score": summary['resume_predicted_interview_score'],
-        "interview_score": summary['interview_score'],
-        "interview_status": summary['interview_status'],
-        "interview_is_partial": summary['interview_is_partial'],
-        "coding_score": summary['coding_score'],
-        "coding_status": summary['coding_status'],
-        "coding_is_partial": summary['coding_is_partial'],
-        "deterministic_aggregate_score": summary['deterministic_aggregate_score'],
-        "readiness": valid_readiness,
-        "roadmap_status": summary['roadmap_status'],
-        "roadmap_stale": summary['roadmap_stale'],
-        "roadmap_is_fallback": summary['roadmap_is_fallback'],
-    }
-    return render_template('report.html', data=report_data)
+
+@report_bp.route('/report', methods=['GET'])
+def generate_report():
+    """Renders the unified consolidated evaluation & preparation progress report."""
+    report = assemble_consolidated_report()
+    resp = make_response(
+        render_template('report.html', data=report['official_stages'], report=report),
+        200,
+    )
+    resp.headers['Cache-Control'] = 'no-store'
+    resp.headers['Pragma'] = 'no-cache'
+    return resp
+
+
+@report_bp.route('/report/download', methods=['GET'])
+@limiter.limit("30 per minute")
+def download_report():
+    """
+    Direct downloadable self-contained HTML report (Phase 9D Workstream C).
+
+    - Built strictly from server-side session data in memory (zero temp files,
+      zero client-supplied report content, zero path parameters).
+    - Self-contained HTML with inline print-ready CSS, zero <script> tags, and
+      zero external CDN links so it opens offline and prints cleanly to PDF.
+    - Explicit Content-Type, safe fixed filename, nosniff, and no-store caching.
+    """
+    report = assemble_consolidated_report()
+    html_bytes = render_template(
+        'report_download.html',
+        data=report['official_stages'],
+        report=report,
+    ).encode('utf-8')
+    resp = make_response(html_bytes, 200)
+    resp.headers['Content-Type'] = 'text/html; charset=utf-8'
+    resp.headers['Content-Disposition'] = 'attachment; filename="aceinterview-report.html"'
+    resp.headers['Cache-Control'] = 'no-store'
+    resp.headers['Pragma'] = 'no-cache'
+    resp.headers['X-Content-Type-Options'] = 'nosniff'
+    return resp

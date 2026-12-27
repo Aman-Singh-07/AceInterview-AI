@@ -103,13 +103,17 @@ def _seed_full_session(client):
 
 
 def test_fresh_session_no_zero_fill_no_composite_no_ai(client, mock_granite_ai):
-    page = client.get("/progress-report")
+    redir = client.get("/progress-report", follow_redirects=False)
+    assert redir.status_code == 302
+    assert redir.headers.get("Location", "").endswith("/report")
+    page = client.get("/progress-report", follow_redirects=True)
     assert page.status_code == 200
     html = page.get_data(as_text=True)
     assert "Evidence-Based Preparation Progress Review" in html
     assert "Server-verified DSA assessment: Not available" in html
-    assert "Browser-local practice — untrusted" in html
-    assert "pr-print-btn" in html
+    assert "Browser-local practice" in html
+    assert "print-report-btn" in html
+    assert "download-report-btn" in html
     assert "Not calculated" in html
 
     data = client.get("/api/progress-report").get_json()["data"]
@@ -214,7 +218,7 @@ def test_session_isolation_expiration_and_xss_escaping(app, client):
             },
             "progress": {},
         }
-    html = client.get("/progress-report").get_data(as_text=True)
+    html = client.get("/progress-report", follow_redirects=True).get_data(as_text=True)
     assert "<script>alert('xss')</script>" not in html
     assert "&lt;script&gt;" in html
 
@@ -231,17 +235,19 @@ def test_session_isolation_expiration_and_xss_escaping(app, client):
 
 
 def test_existing_report_and_navbar_locks_preserved(client):
-    # Phase 9C-B2: Fresh /upload navbar exposes non-blocking navigation links (zero lock spans)
+    # Phase 9D: Fresh /upload navbar exposes consolidated non-blocking navigation links (zero lock spans)
     upload_html = client.get("/upload").get_data(as_text=True)
+    nav_html = upload_html.split("</nav>")[0]
     assert upload_html.count('aria-disabled="true"') == 0
-    assert 'href="/progress-report"' in upload_html
+    assert 'href="/report"' in nav_html
+    assert 'href="/progress-report"' not in nav_html
 
-    # Existing /report is accessible on fresh session with honest unassessed states
+    # Consolidated /report is accessible on fresh session with honest unassessed states
     fresh_rep = client.get("/report", follow_redirects=False)
     assert fresh_rep.status_code == 200
     assert "Skipped / Unassessed" in fresh_rep.get_data(as_text=True)
 
-    # Existing /report still renders cleanly with print button and link to /progress-report
+    # Consolidated /report renders cleanly with print button and direct HTML download link
     with client.session_transaction() as sess:
         sess["target_role"] = "Software Engineer"
         sess["ats_score"] = 85
@@ -252,7 +258,8 @@ def test_existing_report_and_navbar_locks_preserved(client):
     assert rep.status_code == 200
     rep_html = rep.get_data(as_text=True)
     assert 'id="print-report-btn"' in rep_html
-    assert 'href="/progress-report"' in rep_html
+    assert 'id="download-report-btn"' in rep_html
+    assert 'href="/report/download"' in rep_html
     assert "AI-Estimated Readiness" in rep_html
 
 

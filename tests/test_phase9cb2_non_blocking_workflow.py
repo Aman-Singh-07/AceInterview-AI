@@ -66,9 +66,12 @@ def _complete_sample_resume(client):
 
 def test_navbar_exposes_free_navigation_and_start_fresh_button(client):
     html = client.get("/upload").get_data(as_text=True)
+    nav_html = html.split("</nav>")[0]
     assert 'aria-disabled="true"' not in html
-    for href in ('href="/upload"', 'href="/planner"', 'href="/progress-report"', 'href="/dashboard"', 'href="/interview"', 'href="/coding"', 'href="/roadmap"', 'href="/report"'):
-        assert href in html
+    for href in ('href="/upload"', 'href="/dashboard"', 'href="/interview"', 'href="/coding"', 'href="/roadmap"', 'href="/report"'):
+        assert href in nav_html
+    assert 'href="/planner"' not in nav_html
+    assert 'href="/progress-report"' not in nav_html
     assert 'data-action="start-fresh-opportunity"' in html
     assert "nav-section-divider" in html
 
@@ -196,8 +199,10 @@ def test_interview_role_only_and_resume_grounded_mocked_contexts(app, client):
 
 
 def test_roadmap_and_report_non_blocking_honest_partial_states(app, client):
-    # Fresh /planner still works deterministically without AI or resume
-    assert client.get("/planner").status_code == 200
+    # Legacy /planner redirects cleanly into the unified workspace without AI or resume
+    planner_redir = client.get("/planner", follow_redirects=False)
+    assert planner_redir.status_code == 302
+    assert planner_redir.headers.get("Location", "").endswith("/roadmap#study-planner")
     assert client.get("/api/planner/state").status_code == 200
 
     # Fresh /roadmap opens without forcing interview+coding
@@ -206,7 +211,7 @@ def test_roadmap_and_report_non_blocking_honest_partial_states(app, client):
     rm_html = rm_page.get_data(as_text=True)
     assert "Unassessed" in rm_html
     assert 'id="roadmap-ai-unconfigured-notice"' in rm_html
-    assert 'href="/planner"' in rm_html
+    assert 'id="study-planner"' in rm_html
     assert 'href="/report"' in rm_html
 
     # Cannot generate AI roadmap with zero assessment evidence

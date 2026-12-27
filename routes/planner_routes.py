@@ -15,7 +15,7 @@ Security & integrity guarantees:
 """
 
 from datetime import datetime, timezone
-from flask import Blueprint, jsonify, render_template, request, session
+from flask import Blueprint, jsonify, redirect, request, session
 from pydantic import ValidationError
 
 from extensions import limiter
@@ -80,11 +80,19 @@ def _current_payload() -> dict:
     return build_planner_state(stored, summary)
 
 
+_VALID_PLANNER_TABS = frozenset({"overview", "ai", "dsa", "track", "weekly", "profile"})
+
+
 @planner_bp.route("/planner", methods=["GET"])
 def planner_page():
-    """Renders the zero-cost personalized DSA roadmap & career planner."""
-    state = _current_payload()
-    return render_template("planner.html", initial_planner_state=state)
+    """
+    Legacy compatibility redirect into the unified Preparation Workspace (/roadmap).
+    Preserves optional ?tab=... query strings without blocking when AI is unavailable.
+    """
+    raw_tab = str(request.args.get("tab") or "").strip().lower()
+    if raw_tab in _VALID_PLANNER_TABS:
+        return redirect(f"/roadmap?tab={raw_tab}#study-planner", code=302)
+    return redirect("/roadmap#study-planner", code=302)
 
 
 @planner_bp.route("/api/planner/state", methods=["GET"])

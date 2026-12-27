@@ -1,218 +1,515 @@
 {% extends 'base.html' %}
-{% block title %}Career Roadmap | AceInterview AI{% endblock %}
+{% block title %}Preparation Workspace | AceInterview AI{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/roadmap.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/planner.css') }}">
 {% endblock %}
 
 {% block content %}
 <div class="container py-4 pb-5">
-    
-    <div id="roadmap-ready-state" class="row justify-content-center py-4{{ ' d-none' if has_current_roadmap else '' }}">
-        <div class="col-lg-8">
-            <div class="card bg-surface border-secondary rounded-4 p-4 p-md-5 text-center shadow-lg">
-                <i class="bi bi-map-fill text-ibm-blue display-4 mb-3" aria-hidden="true"></i>
-                <h1 class="h2 font-poppins fw-bold text-light mb-2">Your 90-Day Career Roadmap</h1>
-                <p class="text-secondary mb-4">
-                    {% if roadmap_summary and roadmap_summary.roadmap_stale %}
-                    Your assessment results changed. Re-generate your roadmap to refresh your plan and unlock the Career Coach.
-                    {% elif roadmap_summary and roadmap_summary.roadmap_status == 'failed' %}
-                    Previous roadmap generation failed. Your assessment scores are preserved — retry when ready.
-                    {% elif roadmap_summary and roadmap_summary.roadmap_status == 'fallback' %}
-                    The previous attempt returned fallback defaults without an official readiness score. Retry to generate your personalized roadmap.
-                    {% elif missing_stages %}
-                    Partial context available: {{ missing_stages | join(', ') }} {{ 'is' if missing_stages | length == 1 else 'are' }} not assessed yet. You can use the zero-cost Study Planner anytime without AI, or generate an AI roadmap once at least one assessment is complete.
-                    {% else %}
-                    All prerequisite assessments are complete. Click below to create your personalized 90-day career roadmap.
-                    {% endif %}
-                </p>
 
-                {% if not ai_configured %}
-                <div class="alert alert-secondary border-info py-2 px-3 small mb-4 text-start" role="status" id="roadmap-ai-unconfigured-notice">
-                    <i class="bi bi-plug me-1 text-info" aria-hidden="true"></i>
-                    {{ ai_status.message if ai_status else 'AI service is not configured (ai_not_configured). Provider credentials are missing.' }}
-                    The deterministic <a href="/planner" class="alert-link">Study Planner</a> and <a href="/coding" class="alert-link">Coding Practice</a> work fully without AI credentials.
-                </div>
-                {% else %}
-                <div class="alert alert-secondary border-secondary py-2 px-3 small mb-4 text-start" role="note" id="roadmap-ai-notice">
-                    <i class="bi bi-info-circle me-1 text-info" aria-hidden="true"></i>
-                    {{ ai_status.message }}
-                </div>
-                {% endif %}
-
-                {% if roadmap_summary %}
-                <div class="row g-3 mb-4 text-center">
-                    <div class="col-6 col-md-3">
-                        <div class="bg-dark-slate border border-secondary rounded-3 p-3 h-100">
-                            <span class="d-block small text-secondary">Resume Match</span>
-                            <strong class="fs-5 text-light">{{ (roadmap_summary.ats_score ~ '%') if roadmap_summary.ats_score is not none else 'Unassessed' }}</strong>
-                        </div>
-                    </div>
-                    <div class="col-6 col-md-3">
-                        <div class="bg-dark-slate border border-secondary rounded-3 p-3 h-100">
-                            <span class="d-block small text-secondary">Mock Interview</span>
-                            <strong class="fs-5 text-light">{{ (roadmap_summary.interview_score ~ '%') if roadmap_summary.interview_score is not none else 'Unassessed' }}</strong>
-                        </div>
-                    </div>
-                    <div class="col-6 col-md-3">
-                        <div class="bg-dark-slate border border-secondary rounded-3 p-3 h-100">
-                            <span class="d-block small text-secondary">Coding Assessment</span>
-                            <strong class="fs-5 text-light">{{ (roadmap_summary.coding_score ~ '%') if roadmap_summary.coding_score is not none else 'Unassessed' }}</strong>
-                        </div>
-                    </div>
-                    <div class="col-6 col-md-3">
-                        <div class="bg-dark-slate border border-ibm-blue rounded-3 p-3 h-100">
-                            <span class="d-block small text-secondary">Assessment Average</span>
-                            <strong class="fs-5 text-ibm-blue">{{ (roadmap_summary.deterministic_aggregate_score ~ '%') if roadmap_summary.deterministic_aggregate_score is not none else 'Unassessed' }}</strong>
-                        </div>
-                    </div>
-                </div>
-                {% endif %}
-
-                <div id="roadmap-error-alert" class="alert alert-danger d-none mb-4 text-start" role="alert"></div>
-
-                <div class="d-flex flex-wrap justify-content-center gap-3">
-                    <button type="button" id="generate-roadmap-btn" class="btn btn-ibm-blue btn-lg rounded-pill px-5 shadow"{% if not has_any_evidence %} disabled aria-disabled="true"{% endif %}>
-                        <i class="bi bi-stars me-2" aria-hidden="true"></i>{{ 'Re-generate My Roadmap' if (roadmap_summary and roadmap_summary.roadmap_stale) else ('Retry Roadmap Generation' if (roadmap_summary and roadmap_summary.roadmap_status in ('failed', 'fallback')) else 'Generate My Roadmap') }}
-                    </button>
-                    <a href="/planner" class="btn btn-outline-info btn-lg rounded-pill px-4">Open Study Plan</a>
-                    <a href="/report" class="btn btn-outline-light btn-lg rounded-pill px-4">View Partial Report</a>
-                </div>
-                <p class="text-secondary small mt-3 mb-0">
-                    <i class="bi bi-info-circle me-1" aria-hidden="true"></i>{% if not has_any_evidence %}Complete at least one assessment to enable optional AI roadmap generation.{% else %}AI Career Coach unlocks once a valid roadmap is generated.{% endif %} Unassessed skills are never treated as confirmed gaps.
-                </p>
-            </div>
-        </div>
-    </div>
-
-    <div id="loading-overlay" class="text-center py-5 d-none" aria-live="polite">
-        <div class="spinner-border text-ibm-blue mb-3" style="width: 3rem; height: 3rem;" role="status">
-            <span class="visually-hidden">Creating your personalized career roadmap...</span>
-        </div>
-        <h2 class="h3 font-poppins text-light">Creating your personalized career roadmap...</h2>
-        <p class="text-secondary">Reviewing your resume, interview performance and coding assessment.</p>
-    </div>
-
-    <div id="roadmap-dashboard" class="{{ '' if has_current_roadmap else 'd-none' }}">
-        <div id="roadmap-quality-alert" class="alert alert-warning d-none mb-4" role="alert"></div>
-        
-        <div class="row mb-4 mb-md-5 align-items-center">
-            <div class="col-md-8">
-                <h1 class="font-poppins fw-bold text-light mb-2"><i class="bi bi-map-fill text-ibm-blue me-2" aria-hidden="true"></i> Your 90-Day Career Roadmap</h1>
-                <p class="text-secondary fs-5 mb-0" id="rm-summary">Loading summary...</p>
-            </div>
-            <div class="col-md-4 text-start text-md-end mt-3 mt-md-0">
-                <div class="card bg-dark-slate border-secondary p-3 text-center shadow">
-                    <h2 class="h5 text-secondary mb-2">AI-Estimated Readiness</h2>
-                    <p class="display-6 fw-bold text-ibm-blue mb-1"><span id="rm-readiness">0%</span></p>
-                    <small class="text-secondary">Assessment Average: <span id="rm-deterministic" class="text-light">Not yet assessed</span></small>
-                </div>
-            </div>
-        </div>
-
-        <div class="row g-4">
-            <div class="col-12">
-                <div class="card bg-surface border-secondary p-4 shadow">
-                    <h2 class="h4 font-poppins text-warning mb-3"><i class="bi bi-lightning-charge-fill" aria-hidden="true"></i> Priority Skills</h2>
-                    <div class="d-flex flex-wrap gap-2" id="rm-skills">
-                        </div>
-                </div>
-            </div>
-
-            <div class="col-md-4">
-                <div class="card bg-dark-slate border-danger h-100 p-4 shadow timeline-card border-2">
-                    <h2 class="h4 font-poppins fw-bold mb-1 text-light">Days 1&ndash;30</h2>
-                    <p class="small text-danger fw-semibold mb-3"><i class="bi bi-1-circle me-1" aria-hidden="true"></i>Foundation and Skill Development</p>
-                    <ul class="list-unstyled text-secondary mb-0" id="rm-30-day"></ul>
-                </div>
-            </div>
-            
-            <div class="col-md-4">
-                <div class="card bg-dark-slate border-warning h-100 p-4 shadow timeline-card border-2">
-                    <h2 class="h4 font-poppins fw-bold mb-1 text-light">Days 31&ndash;60</h2>
-                    <p class="small text-warning fw-semibold mb-3"><i class="bi bi-2-circle me-1" aria-hidden="true"></i>Practical Projects and Applied Learning</p>
-                    <ul class="list-unstyled text-secondary mb-0" id="rm-60-day"></ul>
-                </div>
-            </div>
-
-            <div class="col-md-4">
-                <div class="card bg-dark-slate border-success h-100 p-4 shadow timeline-card border-2">
-                    <h2 class="h4 font-poppins fw-bold mb-1 text-light">Days 61&ndash;90</h2>
-                    <p class="small text-success fw-semibold mb-3"><i class="bi bi-3-circle me-1" aria-hidden="true"></i>Interview Preparation and Career Readiness</p>
-                    <ul class="list-unstyled text-secondary mb-0" id="rm-90-day"></ul>
-                </div>
-            </div>
-
-            <div class="col-md-6">
-                <div class="card bg-dark-slate border-secondary h-100 p-4 shadow">
-                    <h2 class="h5 font-poppins text-ibm-blue"><i class="bi bi-laptop" aria-hidden="true"></i> Recommended Projects</h2>
-                    <ul class="list-unstyled text-secondary mt-3 mb-0" id="rm-projects"></ul>
-                </div>
-            </div>
-
-            <div class="col-md-6">
-                <div class="card bg-dark-slate border-secondary h-100 p-4 shadow">
-                    <h2 class="h5 font-poppins text-ibm-blue"><i class="bi bi-award" aria-hidden="true"></i> Learning Resources</h2>
-                    <ul class="list-unstyled text-secondary mt-3 mb-0" id="rm-certs"></ul>
-                </div>
-            </div>
-            
-            <div class="col-12 mt-4 text-center">
-                <p class="fst-italic text-info fs-5 mb-0" id="rm-motivation"></p>
-            </div>
-        </div>
-
-        <div id="coach-section" class="row justify-content-center mt-5 pt-5 border-top border-secondary{{ '' if (workflow and workflow.coach_unlocked) else ' d-none' }}">
+    <!-- Section 1: Preparation Overview -->
+    <section id="workspace-overview" class="card planner-header-card rounded-4 p-4 p-md-5 mb-4 shadow-lg" aria-labelledby="ws-overview-heading">
+        <div class="row align-items-center g-4">
             <div class="col-lg-8">
-                <div class="card bg-dark-slate border-secondary shadow-lg">
-                    <div class="card-header border-secondary bg-surface p-3">
-                        <h2 class="h5 mb-0 font-poppins"><i class="bi bi-robot text-ibm-blue me-2" aria-hidden="true"></i> AI Career Coach</h2>
-                    </div>
-                    <div class="card-body custom-scrollbar coach-chat-box" id="coach-chat-history" aria-live="polite" aria-relevant="additions">
-                        <div class="chat-bubble ai-msg mb-3 p-3 rounded coach-welcome-msg">
-                            Hello! I'm your AI Career Coach. Do you have any questions about your roadmap, interview prep, or project ideas?
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <span class="badge bg-dark-slate border border-info text-info planner-provenance-chip">
+                        <i class="bi bi-cpu me-1" aria-hidden="true"></i>Deterministic Planning &middot; Zero AI Cost
+                    </span>
+                    <span class="badge bg-dark-slate border border-secondary text-secondary planner-provenance-chip">
+                        <i class="bi bi-stars me-1" aria-hidden="true"></i>Optional AI 90-Day Roadmap
+                    </span>
+                    <span class="badge bg-dark-slate border border-secondary text-secondary planner-provenance-chip">
+                        <i class="bi bi-shield-lock me-1" aria-hidden="true"></i>Session-Scoped Only
+                    </span>
+                </div>
+                <h1 id="ws-overview-heading" class="h2 font-poppins fw-bold text-light mb-2">
+                    Preparation Workspace
+                </h1>
+                <p class="text-secondary mb-3">
+                    One workspace combining your prioritized roadmap, local DSA curriculum, weekly study schedule, and preparation tasks. Planning and task tracking work fully without AI credentials.
+                </p>
+                {% if roadmap_summary %}
+                <div class="row g-2 text-center">
+                    <div class="col-6 col-sm-3">
+                        <div class="bg-dark-slate border border-secondary rounded-3 p-2 h-100">
+                            <span class="d-block small text-secondary">Resume Match</span>
+                            <strong class="fs-6 text-light text-nowrap">{{ (roadmap_summary.ats_score ~ '%') if roadmap_summary.ats_score is not none else 'Unassessed' }}</strong>
                         </div>
                     </div>
-                    <div class="card-footer border-secondary bg-surface p-3">
-                        <form id="coach-form" class="d-flex gap-2">
-                            <label for="coach-input" class="visually-hidden">Ask your AI Career Coach</label>
-                            <input type="text" id="coach-input" class="form-control border-secondary form-dark" placeholder="Ask about your roadmap, interview prep, or project ideas..." autocomplete="off" maxlength="2000" required{% if not (workflow and workflow.coach_unlocked) %} disabled{% endif %}>
-                            <button type="submit" id="coach-send-btn" class="btn btn-ibm-blue px-4" aria-label="Send Message"{% if not (workflow and workflow.coach_unlocked) %} disabled{% endif %}><i class="bi bi-send" aria-hidden="true"></i></button>
-                        </form>
-                        <p id="coach-ai-notice" class="small text-muted mt-2 mb-0">
-                            {% if ai_configured %}
-                            Messages and reviewed context are sent to the {{ ai_status.provider_label }} with basic contact-info redaction (not guaranteed complete). Review suggestions carefully.
+                    <div class="col-6 col-sm-3">
+                        <div class="bg-dark-slate border border-secondary rounded-3 p-2 h-100">
+                            <span class="d-block small text-secondary">Mock Interview</span>
+                            <strong class="fs-6 text-light text-nowrap">{{ (roadmap_summary.interview_score ~ '%') if roadmap_summary.interview_score is not none else 'Unassessed' }}</strong>
+                        </div>
+                    </div>
+                    <div class="col-6 col-sm-3">
+                        <div class="bg-dark-slate border border-secondary rounded-3 p-2 h-100">
+                            <span class="d-block small text-secondary">Coding Review</span>
+                            <strong class="fs-6 text-light text-nowrap">{{ (roadmap_summary.coding_score ~ '%') if roadmap_summary.coding_score is not none else 'Unassessed' }}</strong>
+                        </div>
+                    </div>
+                    <div class="col-6 col-sm-3">
+                        <div class="bg-dark-slate border border-ibm-blue rounded-3 p-2 h-100">
+                            <span class="d-block small text-secondary">Stage Avg</span>
+                            <strong class="fs-6 text-ibm-blue text-nowrap">{{ (roadmap_summary.deterministic_aggregate_score ~ '%') if roadmap_summary.deterministic_aggregate_score is not none else 'Unassessed' }}</strong>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            <div class="col-lg-4">
+                <div class="bg-dark-slate border border-secondary rounded-3 p-3">
+                    <div class="d-flex justify-content-between small text-secondary mb-1">
+                        <span>Active Track</span>
+                        <span id="pl-hdr-track-src" class="text-info"></span>
+                    </div>
+                    <div class="fw-bold text-light mb-2" id="pl-hdr-track">{{ initial_planner_state.profile.target_track_label if initial_planner_state else 'Software Engineer' }}</div>
+                    <div class="d-flex justify-content-between small text-secondary mb-1">
+                        <span>Self-Reported DSA</span>
+                        <span id="pl-hdr-dsa-progress" class="font-monospace text-light">0/0</span>
+                    </div>
+                    <div class="progress bg-surface planner-progress-bar mb-2">
+                        <div id="pl-hdr-dsa-bar" class="progress-bar bg-success" role="progressbar" aria-label="Self-reported DSA progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+                    </div>
+                    <div class="d-flex justify-content-between small text-secondary mb-2">
+                        <span>Weekly Budget</span>
+                        <span id="pl-hdr-budget" class="font-monospace text-light">&mdash;</span>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a href="#study-planner" class="btn btn-sm btn-outline-info flex-grow-1">Study Schedule</a>
+                        <a href="/report" class="btn btn-sm btn-outline-light flex-grow-1">Final Report</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="pl-missing-box" class="alert alert-secondary border-info small d-none mt-3 mb-0" role="note">
+            <strong class="text-info"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Optional inputs missing (you can still plan now):</strong>
+            <ul class="mb-0 mt-1 ps-3" id="pl-missing-list"></ul>
+        </div>
+    </section>
+
+    <div id="planner-alert" class="alert d-none mb-3" role="alert"></div>
+
+    <!-- Top Priority Next Actions -->
+    <section class="card bg-surface border-secondary rounded-4 p-4 mb-4 shadow" aria-labelledby="ws-next-heading">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h2 id="ws-next-heading" class="h5 font-poppins fw-bold text-light mb-0">
+                <i class="bi bi-arrow-right-circle text-ibm-blue me-2" aria-hidden="true"></i>What To Do Next
+            </h2>
+            <span class="small text-secondary" id="pl-rec-count"></span>
+        </div>
+        <div id="pl-top-recs" class="row g-3"></div>
+        <p class="small text-muted mt-3 mb-0" id="pl-rec-methodology"></p>
+    </section>
+
+    <!-- Section 2: Prioritized Learning Roadmap (AI 90-Day + Verified Local DSA + Career Track) -->
+    <section id="workspace-roadmap" class="mb-4" aria-labelledby="ws-roadmap-heading">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h2 id="ws-roadmap-heading" class="h4 font-poppins fw-bold text-light mb-0">
+                <i class="bi bi-map-fill text-ibm-blue me-2" aria-hidden="true"></i>Prioritized Learning Roadmap
+            </h2>
+            <span class="small text-secondary">AI recommendations are labeled separately from verified local curriculum.</span>
+        </div>
+
+        <ul class="nav nav-pills nav-pills-compact gap-2 mb-3 flex-wrap" role="tablist" aria-label="Roadmap views">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active px-3 py-2 small fw-semibold" id="tab-ai-btn" data-bs-toggle="pill" data-bs-target="#tab-ai" type="button" role="tab" aria-controls="tab-ai" aria-selected="true">
+                    <i class="bi bi-stars me-1" aria-hidden="true"></i>AI 90-Day Plan
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link px-3 py-2 small fw-semibold" id="tab-dsa-btn" data-bs-toggle="pill" data-bs-target="#tab-dsa" type="button" role="tab" aria-controls="tab-dsa" aria-selected="false">
+                    <i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>DSA Curriculum (Local)
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link px-3 py-2 small fw-semibold" id="tab-track-btn" data-bs-toggle="pill" data-bs-target="#tab-track" type="button" role="tab" aria-controls="tab-track" aria-selected="false">
+                    <i class="bi bi-briefcase me-1" aria-hidden="true"></i>Career Track (Local)
+                </button>
+            </li>
+        </ul>
+
+        <div class="tab-content">
+            <!-- AI 90-DAY ROADMAP TAB -->
+            <div class="tab-pane fade show active" id="tab-ai" role="tabpanel" aria-labelledby="tab-ai-btn">
+                <div id="roadmap-ready-state" class="{{ 'd-none' if has_current_roadmap else '' }}">
+                    <div class="card bg-surface border-secondary rounded-4 p-4 p-md-5 text-center shadow">
+                        <i class="bi bi-stars text-ibm-blue display-5 mb-2" aria-hidden="true"></i>
+                        <h3 class="h4 font-poppins fw-bold text-light mb-2">Your 90-Day Career Roadmap</h3>
+                        <p class="text-secondary mb-3 mx-auto" style="max-width: 680px;">
+                            {% if roadmap_summary and roadmap_summary.roadmap_stale %}
+                            Your assessment results or reviewed facts changed. Re-generate your AI roadmap to refresh this plan without resetting your study tasks.
+                            {% elif roadmap_summary and roadmap_summary.roadmap_status == 'failed' %}
+                            Previous AI roadmap generation failed. Your scores and planner tasks are preserved &mdash; retry when ready.
+                            {% elif roadmap_summary and roadmap_summary.roadmap_status == 'fallback' %}
+                            The previous attempt returned fallback defaults without an official readiness score. Retry to generate your personalized roadmap.
+                            {% elif missing_stages %}
+                            Partial context available: {{ missing_stages | join(', ') }} {{ 'is' if missing_stages | length == 1 else 'are' }} not assessed yet. Use the zero-cost Study Schedule and Tasks below anytime, or generate an AI roadmap once at least one assessment is complete.
                             {% else %}
-                            AI Career Coach is unavailable because AI is not configured (<code>ai_not_configured</code>).
+                            All prerequisite assessments are complete. Click below to create your personalized 90-day AI career roadmap. Your local planner tasks remain preserved.
                             {% endif %}
+                        </p>
+
+                        {% if not ai_configured %}
+                        <div class="alert alert-secondary border-info py-2 px-3 small mb-3 text-start mx-auto" style="max-width: 720px;" role="status" id="roadmap-ai-unconfigured-notice">
+                            <i class="bi bi-plug me-1 text-info" aria-hidden="true"></i>
+                            {{ ai_status.message if ai_status else 'AI service is not configured (ai_not_configured). Provider credentials are missing.' }}
+                            The deterministic <a href="#study-planner" class="alert-link">Study Schedule &amp; Tasks</a> and <a href="/coding" class="alert-link">Coding Practice</a> work fully without AI credentials.
+                        </div>
+                        {% else %}
+                        <div class="alert alert-secondary border-secondary py-2 px-3 small mb-3 text-start mx-auto" style="max-width: 720px;" role="note" id="roadmap-ai-notice">
+                            <i class="bi bi-info-circle me-1 text-info" aria-hidden="true"></i>
+                            {{ ai_status.message }}
+                        </div>
+                        {% endif %}
+
+                        <div id="roadmap-error-alert" class="alert alert-danger d-none mb-3 text-start mx-auto" style="max-width: 720px;" role="alert"></div>
+
+                        <div class="d-flex flex-wrap justify-content-center gap-3">
+                            <button type="button" id="generate-roadmap-btn" class="btn btn-ibm-blue rounded-pill px-4 py-2 shadow"{% if not has_any_evidence %} disabled aria-disabled="true"{% endif %}>
+                                <i class="bi bi-stars me-2" aria-hidden="true"></i>{{ 'Re-generate My Roadmap' if (roadmap_summary and roadmap_summary.roadmap_stale) else ('Retry Roadmap Generation' if (roadmap_summary and roadmap_summary.roadmap_status in ('failed', 'fallback')) else 'Generate My Roadmap') }}
+                            </button>
+                            <a href="#study-planner" class="btn btn-outline-info rounded-pill px-4 py-2">Jump to Study Schedule</a>
+                            <a href="/report" class="btn btn-outline-light rounded-pill px-4 py-2">View Report</a>
+                        </div>
+                        <p class="text-secondary small mt-3 mb-0">
+                            <i class="bi bi-info-circle me-1" aria-hidden="true"></i>{% if not has_any_evidence %}Complete at least one assessment to enable optional AI roadmap generation.{% else %}AI Career Coach unlocks once a valid roadmap is generated.{% endif %} Unassessed skills are never treated as confirmed gaps.
                         </p>
                     </div>
                 </div>
+
+                <div id="loading-overlay" class="card bg-surface border-secondary rounded-4 text-center py-5 d-none" aria-live="polite">
+                    <div class="spinner-border text-ibm-blue mb-3 mx-auto" style="width: 3rem; height: 3rem;" role="status">
+                        <span class="visually-hidden">Creating your personalized career roadmap...</span>
+                    </div>
+                    <h3 class="h4 font-poppins text-light">Creating your personalized career roadmap...</h3>
+                    <p class="text-secondary mb-0">Reviewing your resume, interview performance and coding assessment.</p>
+                </div>
+
+                <div id="roadmap-dashboard" class="{{ '' if has_current_roadmap else 'd-none' }}">
+                    <div id="roadmap-quality-alert" class="alert alert-warning d-none mb-3" role="alert"></div>
+
+                    <div class="row mb-4 align-items-center g-3">
+                        <div class="col-md-8">
+                            <span class="badge bg-dark-slate border border-info text-info mb-2">AI-Generated Guidance</span>
+                            <h3 class="h4 font-poppins fw-bold text-light mb-2">Your 90-Day Career Roadmap</h3>
+                            <p class="text-secondary mb-0" id="rm-summary">Loading summary...</p>
+                        </div>
+                        <div class="col-md-4 text-start text-md-end">
+                            <div class="card bg-dark-slate border-secondary p-3 text-center shadow">
+                                <span class="small text-secondary mb-1 d-block">AI-Estimated Readiness</span>
+                                <p class="h2 fw-bold text-ibm-blue mb-1"><span id="rm-readiness">0%</span></p>
+                                <small class="text-secondary">Assessment Average: <span id="rm-deterministic" class="text-light">Not yet assessed</span></small>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <div class="card bg-surface border-secondary p-3 p-md-4 shadow">
+                                <h4 class="h6 font-poppins text-warning mb-2"><i class="bi bi-lightning-charge-fill me-1" aria-hidden="true"></i> Priority Skills</h4>
+                                <div class="d-flex flex-wrap gap-2" id="rm-skills"></div>
+                            </div>
+                        </div>
+
+                        <div class="col-md-4">
+                            <div class="card bg-dark-slate border-danger h-100 p-3 p-md-4 shadow timeline-card border-2">
+                                <h4 class="h5 font-poppins fw-bold mb-1 text-light">Days 1&ndash;30</h4>
+                                <p class="small text-danger fw-semibold mb-3"><i class="bi bi-1-circle me-1" aria-hidden="true"></i>Foundation and Skill Development</p>
+                                <ul class="list-unstyled text-secondary small mb-0" id="rm-30-day"></ul>
+                            </div>
+                        </div>
+
+                        <div class="col-md-4">
+                            <div class="card bg-dark-slate border-warning h-100 p-3 p-md-4 shadow timeline-card border-2">
+                                <h4 class="h5 font-poppins fw-bold mb-1 text-light">Days 31&ndash;60</h4>
+                                <p class="small text-warning fw-semibold mb-3"><i class="bi bi-2-circle me-1" aria-hidden="true"></i>Practical Projects and Applied Learning</p>
+                                <ul class="list-unstyled text-secondary small mb-0" id="rm-60-day"></ul>
+                            </div>
+                        </div>
+
+                        <div class="col-md-4">
+                            <div class="card bg-dark-slate border-success h-100 p-3 p-md-4 shadow timeline-card border-2">
+                                <h4 class="h5 font-poppins fw-bold mb-1 text-light">Days 61&ndash;90</h4>
+                                <p class="small text-success fw-semibold mb-3"><i class="bi bi-3-circle me-1" aria-hidden="true"></i>Interview Preparation and Career Readiness</p>
+                                <ul class="list-unstyled text-secondary small mb-0" id="rm-90-day"></ul>
+                            </div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <div class="card bg-dark-slate border-secondary h-100 p-3 p-md-4 shadow">
+                                <h4 class="h6 font-poppins text-ibm-blue"><i class="bi bi-laptop me-1" aria-hidden="true"></i> Recommended Projects</h4>
+                                <ul class="list-unstyled text-secondary small mt-2 mb-0" id="rm-projects"></ul>
+                            </div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <div class="card bg-dark-slate border-secondary h-100 p-3 p-md-4 shadow">
+                                <h4 class="h6 font-poppins text-ibm-blue"><i class="bi bi-award me-1" aria-hidden="true"></i> Learning Resources</h4>
+                                <ul class="list-unstyled text-secondary small mt-2 mb-0" id="rm-certs"></ul>
+                            </div>
+                        </div>
+
+                        <div class="col-12 text-center mt-2">
+                            <p class="fst-italic text-info mb-0" id="rm-motivation"></p>
+                        </div>
+                    </div>
+
+                    <div id="coach-section" class="row justify-content-center mt-4 pt-4 border-top border-secondary{{ '' if (workflow and workflow.coach_unlocked) else ' d-none' }}">
+                        <div class="col-lg-9">
+                            <div class="card bg-dark-slate border-secondary shadow">
+                                <div class="card-header border-secondary bg-surface p-3">
+                                    <h4 class="h6 mb-0 font-poppins"><i class="bi bi-robot text-ibm-blue me-2" aria-hidden="true"></i> AI Career Coach</h4>
+                                </div>
+                                <div class="card-body custom-scrollbar coach-chat-box" id="coach-chat-history" aria-live="polite" aria-relevant="additions">
+                                    <div class="chat-bubble ai-msg mb-3 p-3 rounded coach-welcome-msg">
+                                        Hello! I'm your AI Career Coach. Do you have any questions about your roadmap, interview prep, or project ideas?
+                                    </div>
+                                </div>
+                                <div class="card-footer border-secondary bg-surface p-3">
+                                    <form id="coach-form" class="d-flex gap-2">
+                                        <label for="coach-input" class="visually-hidden">Ask your AI Career Coach</label>
+                                        <input type="text" id="coach-input" class="form-control border-secondary form-dark" placeholder="Ask about your roadmap, interview prep, or project ideas..." autocomplete="off" maxlength="2000" required{% if not (workflow and workflow.coach_unlocked) %} disabled{% endif %}>
+                                        <button type="submit" id="coach-send-btn" class="btn btn-ibm-blue px-4" aria-label="Send Message"{% if not (workflow and workflow.coach_unlocked) %} disabled{% endif %}><i class="bi bi-send" aria-hidden="true"></i></button>
+                                    </form>
+                                    <p id="coach-ai-notice" class="small text-muted mt-2 mb-0">
+                                        {% if ai_configured %}
+                                        Messages and reviewed context are sent to the {{ ai_status.provider_label }} with basic contact-info redaction (not guaranteed complete). Review suggestions carefully.
+                                        {% else %}
+                                        AI Career Coach is unavailable because AI is not configured (<code>ai_not_configured</code>).
+                                        {% endif %}
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <p id="coach-locked-note" class="text-center text-secondary small mt-3 mb-0{{ ' d-none' if (workflow and workflow.coach_unlocked) else '' }}">
+                        <i class="bi bi-lock me-1" aria-hidden="true"></i>{{ workflow.lock_reasons.coach if (workflow and not workflow.coach_unlocked) else 'Generate a valid roadmap to unlock the AI Career Coach.' }}
+                    </p>
+
+                    <div class="text-center mt-4 d-flex justify-content-center gap-3 flex-wrap">
+                        <a id="view-report-btn" href="/report" class="btn btn-ibm-blue rounded-pill px-4 py-2">
+                            <i class="bi bi-file-earmark-check-fill me-2" aria-hidden="true"></i>View &amp; Download {{ 'Final Report' if (workflow and workflow.report_unlocked) else 'Partial Report' }}
+                        </a>
+                        <a href="/dashboard" class="btn btn-outline-light rounded-pill px-4 py-2">Back to Dashboard</a>
+                    </div>
+                    <p id="report-locked-note" class="text-center text-secondary small mt-2 mb-0 {{ 'd-none' if (workflow and workflow.report_unlocked) else '' }}">
+                        <i class="bi bi-info-circle me-1" aria-hidden="true"></i>{{ 'Partial report is available now; generate a valid roadmap after completing all assessments to include official readiness.' if not (workflow and workflow.report_unlocked) else '' }}
+                    </p>
+                </div>
+            </div>
+
+            <!-- DSA CURRICULUM TAB (Zero-Cost Local) -->
+            <div class="tab-pane fade" id="tab-dsa" role="tabpanel" aria-labelledby="tab-dsa-btn">
+                <div class="alert alert-info py-2 px-3 small mb-3" role="note" id="pl-bank-disclaimer"></div>
+                <div id="pl-local-corrupt-note" class="alert alert-warning py-2 px-3 small mb-3 d-none" role="alert"></div>
+                <div id="pl-dsa-stages" class="d-flex flex-column gap-3"></div>
+            </div>
+
+            <!-- CAREER TRACK TAB (Zero-Cost Local) -->
+            <div class="tab-pane fade" id="tab-track" role="tabpanel" aria-labelledby="tab-track-btn">
+                <div class="card bg-surface border-secondary rounded-4 p-4 shadow">
+                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+                        <div>
+                            <span class="badge bg-dark-slate border border-success text-success mb-1">Verified Local Track</span>
+                            <h3 class="h4 font-poppins fw-bold text-light mb-1" id="pl-track-title">Software Engineer</h3>
+                            <p class="text-secondary small mb-1" id="pl-track-summary"></p>
+                            <p class="text-muted small mb-0" id="pl-track-disclaimer"></p>
+                        </div>
+                        <button type="button" id="pl-track-reset-btn" class="btn btn-sm btn-outline-secondary">Reset Track to Defaults</button>
+                    </div>
+
+                    <div id="pl-track-skills" class="d-flex flex-column gap-3 mb-4"></div>
+
+                    <div id="pl-hidden-defaults-wrap" class="border-top border-secondary pt-3 mb-4 d-none">
+                        <div class="small text-secondary mb-2">Hidden default skills (click to restore):</div>
+                        <div id="pl-hidden-defaults" class="d-flex flex-wrap gap-2"></div>
+                    </div>
+
+                    <form id="pl-add-skill-form" class="border-top border-secondary pt-3">
+                        <h4 class="h6 font-poppins text-light mb-2">Add Custom Skill Objective</h4>
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-4">
+                                <label for="pl-custom-title" class="form-label small text-secondary mb-1">Skill Title</label>
+                                <input type="text" id="pl-custom-title" class="form-control form-control-sm form-dark" maxlength="80" placeholder="e.g., Message Queues (Kafka/RabbitMQ)" required>
+                            </div>
+                            <div class="col-md-5">
+                                <label for="pl-custom-why" class="form-label small text-secondary mb-1">Why It Matters</label>
+                                <input type="text" id="pl-custom-why" class="form-control form-control-sm form-dark" maxlength="240" placeholder="Optional reason for adding this skill">
+                            </div>
+                            <div class="col-md-1 col-4">
+                                <label for="pl-custom-hours" class="form-label small text-secondary mb-1">Hours</label>
+                                <input type="number" id="pl-custom-hours" class="form-control form-control-sm form-dark" min="1" max="40" value="3">
+                            </div>
+                            <div class="col-md-2 col-8 d-grid">
+                                <button type="submit" class="btn btn-sm btn-ibm-blue" id="pl-custom-add-btn">Add Skill</button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
             </div>
         </div>
-        <p id="coach-locked-note" class="text-center text-secondary small mt-4 mb-0{{ ' d-none' if (workflow and workflow.coach_unlocked) else '' }}">
-            <i class="bi bi-lock me-1" aria-hidden="true"></i>{{ workflow.lock_reasons.coach if (workflow and not workflow.coach_unlocked) else 'Generate a valid roadmap to unlock the AI Career Coach.' }}
-        </p>
+    </section>
 
-        <div class="text-center mt-5 d-flex justify-content-center gap-3 flex-wrap">
-            <a id="view-report-btn" href="/report" target="_blank" rel="noopener noreferrer" class="btn btn-ibm-blue rounded-pill px-4 py-3">
-                <i class="bi bi-file-earmark-check-fill me-2" aria-hidden="true"></i>View &amp; Print {{ 'Final Report' if (workflow and workflow.report_unlocked) else 'Partial Report' }}
-            </a>
-            <a href="/planner" class="btn btn-outline-info rounded-pill px-4 py-3">
-                <i class="bi bi-calendar2-check me-2" aria-hidden="true"></i>Open Study &amp; Career Planner
-            </a>
-            <a href="/dashboard" class="btn btn-outline-light rounded-pill px-4 py-3">Back to Dashboard</a>
+    <!-- Section 3: Study Schedule (Zero-Cost Local, Always Accessible) -->
+    <section id="study-planner" class="card bg-surface border-secondary rounded-4 p-4 mb-4 shadow" aria-labelledby="ws-schedule-heading">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <div>
+                <h2 id="ws-schedule-heading" class="h4 font-poppins fw-bold text-light mb-1">
+                    <i class="bi bi-calendar2-week text-info me-2" aria-hidden="true"></i>Study Schedule
+                </h2>
+                <p class="small text-secondary mb-0" id="pl-weekly-meta"></p>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-sm btn-outline-info pl-regen-btn" data-strategy="redistribute_next_week">Regenerate Plan</button>
+                <button type="button" class="btn btn-sm btn-outline-warning pl-regen-btn" data-strategy="keep_light">Lighten Week (75%)</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary pl-regen-btn" data-strategy="restore_postponed">Restore Postponed</button>
+            </div>
         </div>
-        <p id="report-locked-note" class="text-center text-secondary small mt-3 mb-0 {{ 'd-none' if (workflow and workflow.report_unlocked) else '' }}">
-            <i class="bi bi-info-circle me-1" aria-hidden="true"></i>{{ 'Partial report is available now; generate a valid roadmap after completing all assessments to include official readiness.' if not (workflow and workflow.report_unlocked) else '' }}
-        </p>
+        <p class="small text-muted mb-3" id="pl-calm-guidance"></p>
 
-    </div>
+        <div class="row g-3 mb-3">
+            <div class="col-12">
+                <h3 class="h6 font-poppins text-info mb-2">Today's Focus</h3>
+                <div id="pl-today-tasks" class="row g-2"></div>
+            </div>
+            <div class="col-12">
+                <h3 class="h6 font-poppins text-light mb-2">Weekly Schedule</h3>
+                <div id="pl-week-schedule" class="row g-2"></div>
+            </div>
+        </div>
+
+        <details id="pl-preferences-details" class="border-top border-secondary pt-3">
+            <summary class="small text-info fw-semibold" style="cursor: pointer;">
+                <i class="bi bi-sliders me-1" aria-hidden="true"></i>Schedule &amp; Track Preferences (Optional)
+            </summary>
+            <div class="mt-3">
+                <form id="pl-profile-form" class="row g-3">
+                    <div class="col-md-6">
+                        <label for="pl-pref-track" class="form-label small text-secondary mb-1">Target Career Track <span id="pl-src-track" class="text-info"></span></label>
+                        <select id="pl-pref-track" class="form-select form-dark">
+                            <option value="">Use analyzed resume role (or default SWE)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="pl-pref-lang" class="form-label small text-secondary mb-1">Primary Language</label>
+                        <select id="pl-pref-lang" class="form-select form-dark">
+                            <option value="unspecified">Unspecified</option>
+                            <option value="javascript">JavaScript</option>
+                            <option value="python">Python</option>
+                            <option value="cpp">C++</option>
+                            <option value="java">Java</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="pl-pref-level" class="form-label small text-secondary mb-1">Experience Level</label>
+                        <select id="pl-pref-level" class="form-select form-dark">
+                            <option value="unspecified">Unspecified (1.0&times;)</option>
+                            <option value="beginner">Beginner (1.25&times; time)</option>
+                            <option value="intermediate">Intermediate (1.0&times;)</option>
+                            <option value="advanced">Advanced (0.75&times; time)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="pl-pref-strengths" class="form-label small text-secondary mb-1">Declared Strengths (comma-separated)</label>
+                        <input type="text" id="pl-pref-strengths" class="form-control form-dark" placeholder="e.g., Arrays, SQL, Python">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="pl-pref-weak" class="form-label small text-secondary mb-1">Topics You Find Difficult (comma-separated)</label>
+                        <input type="text" id="pl-pref-weak" class="form-control form-dark" placeholder="e.g., Dynamic Programming, Sliding Window">
+                    </div>
+                    <div class="col-md-4">
+                        <label for="pl-pref-hours" class="form-label small text-secondary mb-1">Weekly Availability (hours, 1&ndash;40)</label>
+                        <input type="number" id="pl-pref-hours" class="form-control form-dark" min="1" max="40" placeholder="6 (default)">
+                    </div>
+                    <div class="col-md-4">
+                        <label for="pl-pref-intensity" class="form-label small text-secondary mb-1">Preparation Intensity</label>
+                        <select id="pl-pref-intensity" class="form-select form-dark">
+                            <option value="light">Light (4 sessions/week)</option>
+                            <option value="balanced" selected>Balanced (5 sessions/week)</option>
+                            <option value="focused">Focused (6 sessions/week)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="pl-pref-date" class="form-label small text-secondary mb-1">Optional Target Date</label>
+                        <input type="date" id="pl-pref-date" class="form-control form-dark">
+                    </div>
+                    <div class="col-12 d-flex flex-wrap gap-2 pt-2">
+                        <button type="submit" id="pl-save-profile-btn" class="btn btn-ibm-blue px-4">Save Preferences &amp; Recalculate</button>
+                        <button type="button" id="pl-reset-profile-btn" class="btn btn-outline-secondary">Reset Preferences</button>
+                        <button type="button" id="pl-reset-progress-btn" class="btn btn-outline-warning">Reset Progress Only</button>
+                        <button type="button" id="pl-reset-all-btn" class="btn btn-outline-danger ms-md-auto">Reset All Planner Data</button>
+                    </div>
+                </form>
+                <div class="border-top border-secondary mt-3 pt-2 small text-secondary">
+                    <strong class="text-light">Resume-extracted context (read-only):</strong>
+                    <span id="pl-session-context-note" class="ms-1"></span>
+                    <div class="mt-1 text-muted" id="pl-storage-disclosure"></div>
+                </div>
+            </div>
+        </details>
+    </section>
+
+    <!-- Section 4: Preparation Tasks -->
+    <section id="workspace-tasks" class="card bg-surface border-secondary rounded-4 p-4 mb-4 shadow" aria-labelledby="ws-tasks-heading">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h2 id="ws-tasks-heading" class="h4 font-poppins fw-bold text-light mb-0">
+                <i class="bi bi-check2-square text-success me-2" aria-hidden="true"></i>Preparation Tasks
+            </h2>
+            <span class="badge bg-dark-slate border border-secondary text-secondary">Self-reported &middot; Preserved when AI roadmap regenerates</span>
+        </div>
+
+        <div id="pl-unified-tasks" class="d-flex flex-column gap-2 mb-3"></div>
+
+        <div class="row g-3">
+            <div class="col-md-4">
+                <div class="bg-dark-slate border border-secondary rounded-3 p-3 h-100">
+                    <h3 class="h6 text-success mb-2">Completed (Self-Reported)</h3>
+                    <ul id="pl-completed-list" class="small text-secondary mb-0 ps-3"></ul>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="bg-dark-slate border border-secondary rounded-3 p-3 h-100">
+                    <h3 class="h6 text-warning mb-2">Postponed / Dismissed</h3>
+                    <div id="pl-deferred-list" class="d-flex flex-column gap-2 small"></div>
+                    <ul id="pl-postponed-list" class="small text-secondary mb-0 ps-3 d-none"></ul>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="bg-dark-slate border border-secondary rounded-3 p-3 h-100">
+                    <h3 class="h6 text-info mb-2">Upcoming Milestones</h3>
+                    <ul id="pl-milestones-list" class="small text-secondary mb-0 ps-3"></ul>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Compact Evidence Separation Note -->
+    <section class="card bg-surface border-secondary rounded-4 p-3 p-md-4 shadow planner-evidence-grid" aria-labelledby="ws-prov-heading">
+        <details>
+            <summary id="ws-prov-heading" class="h6 font-poppins text-light mb-0" style="cursor: pointer;">
+                <i class="bi bi-patch-check text-info me-2" aria-hidden="true"></i>Evidence Provenance &amp; Score Separation
+            </summary>
+            <p class="small text-secondary mt-2 mb-3">
+                Self-reported completions and browser-local practice runs never alter official resume, interview, coding, or report scores.
+            </p>
+            <div id="pl-evidence-cards" class="row g-3"></div>
+            <div id="pl-local-storage-note" class="small text-muted mt-3 mb-0"></div>
+        </details>
+    </section>
+
     {% if has_current_roadmap and cached_roadmap_payload %}
     <script type="application/json" id="cached-roadmap-data">{{ cached_roadmap_payload | tojson }}</script>
+    {% endif %}
+    {% if initial_planner_state %}
+    <script type="application/json" id="initial-planner-state">{{ initial_planner_state | tojson }}</script>
     {% endif %}
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/roadmap.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/planner.js') }}"></script>
 {% endblock %}

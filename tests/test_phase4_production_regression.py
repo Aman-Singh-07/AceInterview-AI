@@ -361,7 +361,8 @@ def test_report_states_fresh_incomplete_failed_and_completed(app, client):
         sess["roadmap_stale"] = False
         sess["overall_readiness"] = 81
     done = client.get("/report").get_data(as_text=True)
-    assert "Not Attempted" not in done
+    assert 'id="partial-report-notice"' not in done
+    assert "Skipped / Unassessed" not in done
     assert "78%" in done and "60%" in done and "90%" in done and "81%" in done
     assert "Assessment Average: 76%" in done
 

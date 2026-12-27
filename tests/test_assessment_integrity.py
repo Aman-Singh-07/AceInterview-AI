@@ -161,7 +161,7 @@ def test_zero_and_boundary_scores_preserved_across_pipeline(client, mock_granite
     assert rm.get_json()["data"]["overall_readiness"] == 0
 
     rep = client.get("/report").get_data(as_text=True)
-    assert rep.count('<div class="score-value">0%</div>') == 4
+    assert rep.count('<div class="pr-metric-val">0%</div>') == 4
     assert "Assessment Average: 0%" in rep
 
 

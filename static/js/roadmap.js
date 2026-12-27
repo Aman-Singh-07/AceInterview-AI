@@ -50,7 +50,7 @@ document.addEventListener("DOMContentLoaded", () => {
             reportBtn.href = '/report';
             reportBtn.removeAttribute('aria-disabled');
             reportBtn.classList.remove('d-none');
-            reportBtn.textContent = reportUnlocked ? 'View & Print Final Report' : 'View & Print Partial Report';
+            reportBtn.textContent = reportUnlocked ? 'View & Download Final Report' : 'View & Download Partial Report';
         }
         if (reportNote) {
             if (reportUnlocked) {

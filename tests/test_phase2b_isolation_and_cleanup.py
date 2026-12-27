@@ -141,8 +141,8 @@ def test_roadmap_and_coding_result_ui_polish_present(client):
         }
 
     rm_html = client.get("/roadmap").get_data(as_text=True)
-    assert 'class="list-unstyled text-secondary mt-3 mb-0" id="rm-projects"' in rm_html
-    assert 'class="list-unstyled text-secondary mt-3 mb-0" id="rm-certs"' in rm_html
+    assert 'class="list-unstyled text-secondary small mt-2 mb-0" id="rm-projects"' in rm_html
+    assert 'class="list-unstyled text-secondary small mt-2 mb-0" id="rm-certs"' in rm_html
 
     cr_html = client.get("/coding/result").get_data(as_text=True)
     assert "overflow-auto coding-result-detail" not in cr_html

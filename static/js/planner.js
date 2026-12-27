@@ -96,6 +96,99 @@ function buildStatusControls(item, onUpdate) {
   return wrap;
 }
 
+function renderUnifiedTasks(state, onStatus, onAction) {
+  const host = document.getElementById('pl-unified-tasks');
+  if (!host) return;
+  host.replaceChildren();
+
+  const items = [];
+  const seen = new Set();
+  const pushItem = (rec, topicGroup) => {
+    if (!rec || !rec.id || seen.has(rec.id)) return;
+    seen.add(rec.id);
+    items.push({ ...rec, topicGroup });
+  };
+
+  (state.dsa_roadmap || []).forEach((it) => {
+    if (it.status !== 'not_started') pushItem(it, 'DSA Curriculum');
+  });
+  (state.career_track?.skills || []).forEach((it) => {
+    if (it.status !== 'not_started') pushItem(it, state.career_track?.label || 'Career Track');
+  });
+  (state.weekly_plan?.today_tasks || []).forEach((it) => {
+    pushItem(it, 'Scheduled Today');
+  });
+  (state.weekly_plan?.this_week_goals || []).forEach((it) => {
+    pushItem(it, 'This Week');
+  });
+
+  if (!items.length) {
+    host.appendChild(el('p', 'small text-secondary mb-0', 'No tasks active yet. Pick a recommended next action above or update any DSA / Career Track topic.'));
+    return;
+  }
+
+  items.slice(0, 14).forEach((t) => {
+    const row = el('div', 'd-flex flex-wrap justify-content-between align-items-center gap-2 bg-dark-slate border border-secondary rounded-3 px-3 py-2');
+    const info = el('div', 'small');
+    info.appendChild(el('strong', 'text-light me-2', t.title));
+    info.appendChild(el('span', 'badge bg-surface border border-secondary text-secondary me-1', t.topicGroup));
+    const stLabel = STATUS_LABELS[t.status] || t.status || 'Not started';
+    info.appendChild(el(
+      'span',
+      `badge ${t.status === 'self_reported_complete' ? 'bg-success text-light' : 'bg-surface border border-info text-info'}`,
+      stLabel
+    ));
+    row.appendChild(info);
+
+    const actions = el('div', 'd-flex flex-wrap gap-1');
+    if (t.status === 'self_reported_complete') {
+      const reopenBtn = el('button', 'btn btn-sm btn-outline-warning py-0 px-2', 'Reopen');
+      reopenBtn.type = 'button';
+      reopenBtn.addEventListener('click', () => onStatus(t.id, 'not_started'));
+      actions.appendChild(reopenBtn);
+    } else {
+      const doneBtn = el('button', 'btn btn-sm btn-outline-success py-0 px-2', 'Mark Complete');
+      doneBtn.type = 'button';
+      doneBtn.addEventListener('click', () => onStatus(t.id, 'self_reported_complete'));
+      actions.appendChild(doneBtn);
+      if (t.status !== 'in_progress') {
+        const progBtn = el('button', 'btn btn-sm btn-outline-info py-0 px-2', 'In Progress');
+        progBtn.type = 'button';
+        progBtn.addEventListener('click', () => onStatus(t.id, 'in_progress'));
+        actions.appendChild(progBtn);
+      }
+      const postBtn = el('button', 'btn btn-sm btn-outline-secondary py-0 px-2', 'Postpone');
+      postBtn.type = 'button';
+      postBtn.addEventListener('click', () => onAction(t.id, 'postpone'));
+      actions.appendChild(postBtn);
+    }
+    row.appendChild(actions);
+    host.appendChild(row);
+  });
+}
+
+function activateRequestedTab() {
+  const params = new URLSearchParams(window.location.search);
+  const rawTab = (params.get('tab') || '').toLowerCase();
+  const tabMap = {
+    ai: 'tab-ai-btn',
+    dsa: 'tab-dsa-btn',
+    track: 'tab-track-btn',
+  };
+  if (tabMap[rawTab]) {
+    const btn = document.getElementById(tabMap[rawTab]);
+    if (btn && window.bootstrap && typeof window.bootstrap.Tab === 'function') {
+      window.bootstrap.Tab.getOrCreateInstance(btn).show();
+    }
+  } else if (rawTab === 'profile') {
+    const det = document.getElementById('pl-preferences-details');
+    if (det) det.open = true;
+    det?.scrollIntoView({ behavior: 'auto', block: 'start' });
+  } else if (rawTab === 'weekly' || window.location.hash === '#study-planner') {
+    document.getElementById('study-planner')?.scrollIntoView({ behavior: 'auto', block: 'start' });
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   const initEl = document.getElementById('initial-planner-state');
   let state = null;
@@ -200,18 +293,24 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const defCard = document.getElementById('pl-deferred-card');
     const defList = document.getElementById('pl-deferred-list');
-    defList.replaceChildren();
-    const deferred = state.recommendations.deferred || [];
-    defCard.classList.toggle('d-none', deferred.length === 0);
-    deferred.forEach((d) => {
-      const row = el('div', 'd-flex flex-wrap justify-content-between align-items-center gap-2 bg-dark-slate border border-secondary rounded-2 px-3 py-2 small');
-      row.appendChild(el('span', 'text-light', `${d.title} (${d.action})`));
-      const restore = el('button', 'btn btn-sm btn-outline-info py-0 px-2', 'Restore');
-      restore.type = 'button';
-      restore.addEventListener('click', () => recAction(d.id, 'restore'));
-      row.appendChild(restore);
-      defList.appendChild(row);
-    });
+    if (defList) {
+      defList.replaceChildren();
+      const deferred = state.recommendations.deferred || [];
+      if (defCard) defCard.classList.toggle('d-none', deferred.length === 0);
+      if (!deferred.length) {
+        defList.appendChild(el('span', 'text-muted', 'No postponed or dismissed items.'));
+      } else {
+        deferred.forEach((d) => {
+          const row = el('div', 'd-flex flex-wrap justify-content-between align-items-center gap-2 bg-surface border border-secondary rounded-2 px-2 py-1 small');
+          row.appendChild(el('span', 'text-light', `${d.title} (${d.action})`));
+          const restore = el('button', 'btn btn-sm btn-outline-info py-0 px-2', 'Restore');
+          restore.type = 'button';
+          restore.addEventListener('click', () => recAction(d.id, 'restore'));
+          row.appendChild(restore);
+          defList.appendChild(row);
+        });
+      }
+    }
 
     const evGrid = document.getElementById('pl-evidence-cards');
     evGrid.replaceChildren();
@@ -444,6 +543,7 @@ document.addEventListener('DOMContentLoaded', () => {
     renderDsaRoadmap();
     renderCareerTrack();
     renderWeekly();
+    renderUnifiedTasks(state, updateStatus, recAction);
     renderProfileForm();
   }
 
@@ -502,4 +602,5 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   renderAll();
+  activateRequestedTab();
 });

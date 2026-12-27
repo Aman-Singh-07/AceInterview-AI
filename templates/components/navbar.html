@@ -13,8 +13,8 @@
                 <li class="nav-item"><a class="nav-link" href="/#workflow">Workflow</a></li>
                 <li class="nav-item"><a class="nav-link" href="/#tech">Technology</a></li>
                 <li class="nav-item d-none d-lg-flex align-items-center" aria-hidden="true"><span class="nav-section-divider"></span></li>
-                <li class="nav-item"><a class="nav-link" href="/planner" title="Self-directed zero-cost DSA roadmap and weekly planner">Study Plan</a></li>
-                <li class="nav-item"><a class="nav-link" href="/progress-report" title="Read-only evidence-based preparation progress review">Progress Review</a></li>
+                <li class="nav-item"><a class="nav-link" href="/roadmap" title="Unified preparation workspace: roadmap, study schedule, and tasks">Roadmap</a></li>
+                <li class="nav-item"><a class="nav-link" href="/report" title="Consolidated evaluation and preparation report">Report</a></li>
             </ul>
             <div class="d-flex ms-lg-3 mt-2 mt-lg-0">
                 <a href="/upload" class="btn btn-ibm-blue rounded-pill px-4">Get Started</a>
@@ -24,12 +24,6 @@
             <ul class="navbar-nav ms-auto mb-2 mb-lg-0 font-inter align-items-lg-center gap-lg-1">
                 <li class="nav-item" data-nav-stage="upload">
                     <a class="nav-link {{ 'active' if request.path == '/upload' else '' }}" {% if request.path == '/upload' %}aria-current="page"{% endif %} href="/upload">Upload{% if wf and wf.resume_uploaded %} <i class="bi bi-check-circle-fill text-success small ms-1" aria-hidden="true"></i><span class="visually-hidden"> (Uploaded)</span>{% endif %}</a>
-                </li>
-                <li class="nav-item" data-nav-stage="planner">
-                    <a class="nav-link {{ 'active' if request.path == '/planner' else '' }}" {% if request.path == '/planner' %}aria-current="page"{% endif %} href="/planner" title="Self-directed zero-cost DSA roadmap and weekly planner">Study Plan</a>
-                </li>
-                <li class="nav-item" data-nav-stage="progress_report">
-                    <a class="nav-link {{ 'active' if request.path == '/progress-report' else '' }}" {% if request.path == '/progress-report' %}aria-current="page"{% endif %} href="/progress-report" title="Read-only evidence-based preparation progress review">Review</a>
                 </li>
                 <li class="nav-item d-none d-lg-flex align-items-center" aria-hidden="true"><span class="nav-section-divider"></span></li>
                 <li class="nav-item" data-nav-stage="dashboard">

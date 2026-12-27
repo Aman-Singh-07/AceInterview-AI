@@ -45,9 +45,12 @@ def test_unified_design_tokens_and_reduced_motion():
 
 def test_landing_page_and_error_pages_consistency(client):
     home = client.get("/").get_data(as_text=True)
+    nav_home = home.split("</nav>")[0]
     assert 'href="/upload"' in home
-    assert 'href="/planner"' in home
-    assert 'href="/progress-report"' in home
+    assert 'href="/roadmap"' in nav_home
+    assert 'href="/report"' in nav_home
+    assert 'href="/planner"' not in nav_home
+    assert 'href="/progress-report"' not in nav_home
     assert "12 verified DSA problems" in home
     assert "progress-bar-striped" not in home  # removed misleading decorative 75% bar
 
@@ -62,22 +65,27 @@ def test_landing_page_and_error_pages_consistency(client):
 
 
 def test_planner_tabs_and_progress_report_table_accessibility(client):
-    planner_html = client.get("/planner").get_data(as_text=True)
+    assert client.get("/planner", follow_redirects=False).status_code == 302
+    planner_html = client.get("/roadmap").get_data(as_text=True)
     assert "nav-pills-compact" in planner_html
     assert 'aria-selected="true"' in planner_html
 
-    pr_html = client.get("/progress-report").get_data(as_text=True)
+    assert client.get("/progress-report", follow_redirects=False).status_code == 302
+    pr_html = client.get("/report").get_data(as_text=True)
     assert pr_html.count('<th scope="col">') == 10  # 5 cols x 2 tables
 
 
 def test_navbar_divider_preserves_official_workflow_locks(client):
-    # Phase 9C-B2: Navigation barriers replaced with free links + Start Fresh action;
-    # section divider and Study Plan / Progress Review links remain intact.
+    # Phase 9D: Navigation barriers replaced with free links + Start Fresh action;
+    # section divider and consolidated Roadmap / Report links remain intact.
     upload_html = client.get("/upload").get_data(as_text=True)
+    nav_html = upload_html.split("</nav>")[0]
     assert upload_html.count('aria-disabled="true"') == 0
-    assert "nav-section-divider" in upload_html
-    assert 'href="/planner"' in upload_html
-    assert 'href="/progress-report"' in upload_html
+    assert "nav-section-divider" in nav_html
+    assert 'href="/roadmap"' in nav_html
+    assert 'href="/report"' in nav_html
+    assert 'href="/planner"' not in nav_html
+    assert 'href="/progress-report"' not in nav_html
     assert 'data-action="start-fresh-opportunity"' in upload_html
 
 

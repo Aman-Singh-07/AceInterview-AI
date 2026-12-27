@@ -45,9 +45,13 @@ def _seed_assessed_session(client, *, role="Backend Developer", ats=82, intervie
 
 
 def test_fresh_session_gets_useful_planner_without_resume_or_ai(client, mock_granite_ai):
-    page = client.get("/planner")
+    redir = client.get("/planner", follow_redirects=False)
+    assert redir.status_code == 302
+    assert redir.headers.get("Location", "").endswith("/roadmap#study-planner")
+    page = client.get("/planner", follow_redirects=True)
     assert page.status_code == 200
-    assert b"Personalized DSA Roadmap" in page.data
+    assert b"Preparation Workspace" in page.data
+    assert b"Study Schedule" in page.data
 
     res = client.get("/api/planner/state")
     assert res.status_code == 200
@@ -324,9 +328,11 @@ def test_invalid_inputs_and_existing_navbar_lock_count_preserved(client):
     assert client.post("/api/planner/profile", data="bad", content_type="application/json").status_code == 400
     assert client.post("/api/planner/recommendation/action", json={"item_id": "unknown_id", "action": "dismiss"}).status_code == 404
 
-    # Phase 9C-B2: Fresh /upload navbar exposes free non-blocking links (zero locked spans)
-    # and keeps /planner accessible alongside Start Fresh control.
+    # Phase 9D: Fresh /upload navbar exposes free non-blocking links (zero locked spans)
+    # and routes Study Planner into the unified Preparation Workspace (/roadmap).
     upload_html = client.get("/upload").get_data(as_text=True)
+    nav_html = upload_html.split("</nav>")[0]
     assert upload_html.count('aria-disabled="true"') == 0
-    assert 'href="/planner"' in upload_html
+    assert 'href="/roadmap"' in nav_html
+    assert 'href="/planner"' not in nav_html
     assert 'data-action="start-fresh-opportunity"' in upload_html

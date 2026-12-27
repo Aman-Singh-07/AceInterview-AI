@@ -6,10 +6,12 @@ from agents.clients.granite_client import (
     get_last_ai_error_meta,
 )
 from agents.roadmap.roadmap_agent import generate_personalized_roadmap, chat_with_coach_result
+from schemas.planner import PLANNER_SESSION_KEY
 from schemas.resume_review import (
     compute_corrections_digest,
     format_reviewed_facts_for_prompt,
 )
+from services.roadmap_planner import build_planner_state, normalize_stored_state
 from utils.session_manager import (
     get_assessment_summary,
     get_overall_readiness,
@@ -71,7 +73,7 @@ def roadmap_page():
     Renders the roadmap page without locking on upstream interview/coding
     completion. Missing upstream evidence is surfaced explicitly as unassessed
     (never fabricated as confirmed gaps or scores), and the zero-cost Study
-    Planner (/planner) remains linked alongside optional AI generation.
+    Schedule and Preparation Tasks remain embedded alongside optional AI generation.
     """
     summary = get_assessment_summary()
     missing_stages = []
@@ -109,6 +111,8 @@ def roadmap_page():
         }
 
     ai_status = get_ai_provider_status()
+    stored_planner = normalize_stored_state(session.get(PLANNER_SESSION_KEY))
+    initial_planner_state = build_planner_state(stored_planner, summary)
     return render_template(
         'roadmap.html',
         has_current_roadmap=has_current_roadmap,
@@ -118,6 +122,7 @@ def roadmap_page():
         has_any_evidence=has_any_evidence,
         ai_configured=ai_status['configured'],
         ai_status=ai_status,
+        initial_planner_state=initial_planner_state,
     )
 
 
@@ -139,8 +144,8 @@ def api_generate_roadmap():
         return jsonify({
             "status": "error",
             "code": "insufficient_context",
-            "message": "Complete at least one assessment (resume analysis, mock interview, or coding challenge) before generating an AI roadmap, or use the zero-cost Study Planner.",
-            "redirect": "/planner",
+            "message": "Complete at least one assessment (resume analysis, mock interview, or coding challenge) before generating an AI roadmap, or use the zero-cost Study Schedule and Tasks below.",
+            "redirect": "/roadmap#study-planner",
         }), 400
 
     raw_body = request.get_data()

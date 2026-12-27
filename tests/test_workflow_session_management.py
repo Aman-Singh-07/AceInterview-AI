@@ -342,7 +342,7 @@ def test_genuine_zero_scores_count_as_completed_while_unscored_fallback_does_not
     assert rm_zero["report_unlocked"] is True
     rep = client.get("/report")
     assert rep.status_code == 200
-    assert rep.get_data(as_text=True).count('<div class="score-value">0%</div>') == 4
+    assert rep.get_data(as_text=True).count('<div class="pr-metric-val">0%</div>') == 4
 
     # Fallback roadmap result keeps report_unlocked False and omits fake readiness on /report
     with client.session_transaction() as sess:
