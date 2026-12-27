@@ -1,8 +1,8 @@
 import { load } from '../assets/teavm/compiler.wasm-runtime.js';
 
-// Self-hosted TeaVM-Javac compiler worker (2025-06-15 prebuilt; exact upstream commit unverified).
-// Separate licenses apply: TeaVM (Apache-2.0), OpenJDK javac (GPLv2+CE),
-// ASM 9.8 (BSD-3-Clause), jzlib 1.1.3 (BSD-3-Clause).
+// Source-built TeaVM-Javac compiler worker (b414fa1f + teavm 0.13.0-dev-2 + openjdk/jdk21 890adb64).
+// Separate licenses apply: TeaVM/HPPC (Apache-2.0), OpenJDK javac (GPLv2+CE),
+// relocated Mozilla Rhino (MPL-2.0), ASM 9.8 & JZlib 1.1.3 (BSD-3-Clause), Unicode CLDR.
 let compilerPromise = null;
 let compiler = null;
 let startupMs = 0;
@@ -51,7 +51,7 @@ self.onmessage = async (event) => {
         jobId: msg.jobId || null,
         lang: 'java',
         startupMs: res.startupMs,
-        runtimeVersion: 'TeaVM-Javac (prebuilt 2025-06-15) + AceCompat',
+        runtimeVersion: 'TeaVM-Javac 0.13.0-dev-2 (source-built) + AceCompat',
         selfHosted: true,
       });
     } catch (err) {

@@ -35,7 +35,7 @@ def _make_mini_runner(tmp_path: Path) -> Path:
     worker_sha = vtm.sha256_file(worker_path)
 
     manifest = {
-        "manifest_version": "1.0",
+        "manifest_version": "2.0",
         "managed_subdirs": ["assets", "compat", "workers"],
         "required_license_markers": {
             "assets/sample_LICENSE.txt": ["Apache License", "Version 2.0, January 2004"],
@@ -49,7 +49,12 @@ def _make_mini_runner(tmp_path: Path) -> Path:
                 "license": "Apache-2.0",
                 "bytes": lic_bytes,
                 "sha256": lic_sha,
-                "provenance_status": "unmodified_official_release",
+                "integrity_status": "verified",
+                "source_revision_status": "unmodified_official_release",
+                "build_documented_status": "upstream_release_artifact",
+                "reproducibility_status": "not_applicable_project_code",
+                "corresponding_source_status": "included_in_repo",
+                "legal_review_status": "completed_approved",
                 "source": "https://example.invalid/sample",
                 "notice_required": True,
             },
@@ -60,7 +65,12 @@ def _make_mini_runner(tmp_path: Path) -> Path:
                 "license": "MIT",
                 "bytes": worker_bytes,
                 "sha256": worker_sha,
-                "provenance_status": "clean_room_project_code",
+                "integrity_status": "verified",
+                "source_revision_status": "project_source",
+                "build_documented_status": "not_applicable_project_code",
+                "reproducibility_status": "not_applicable_project_code",
+                "corresponding_source_status": "included_in_repo",
+                "legal_review_status": "not_required_project_code",
                 "source": "AceInterview-AI",
                 "notice_required": False,
             },
@@ -75,16 +85,156 @@ def _make_mini_runner(tmp_path: Path) -> Path:
 
 
 class TestThirdPartyManifestVerification:
-    def test_repo_manifest_passes_default_with_unresolved_teavm_warnings(self):
+    def test_repo_manifest_passes_default_with_open_source_and_legal_warnings(self):
+        manifest = json.loads(
+            (REPO_ROOT / "browser_runner" / "artifact_manifest.json").read_text(encoding="utf-8")
+        )
+        assert manifest["manifest_version"] == "2.0"
+        assert len(manifest["artifacts"]) == 36
+        for entry in manifest["artifacts"]:
+            assert "verified" not in entry
+
         errors, warnings = vtm.verify_manifest(REPO_ROOT / "browser_runner", strict_provenance=False)
         assert errors == []
-        assert any("assets/teavm/compiler.wasm" in w for w in warnings)
-        assert len(warnings) == 4
+        teavm_binaries = (
+            "assets/teavm/compiler.wasm",
+            "assets/teavm/compiler.wasm-runtime.js",
+            "assets/teavm/compile-classlib-teavm.bin",
+            "assets/teavm/runtime-classlib-teavm.bin",
+        )
+        for rel in teavm_binaries:
+            assert any(
+                "corresponding_source_status=prepared_external_archive_unpublished" in w and rel in w
+                for w in warnings
+            )
+            assert any(
+                "legal_review_status=pending_qualified_review" in w and rel in w
+                for w in warnings
+            )
+        assert len(warnings) == 23
 
-    def test_repo_manifest_fails_strict_provenance_until_teavm_rebuilt(self):
-        errors, _ = vtm.verify_manifest(REPO_ROOT / "browser_runner", strict_provenance=True)
-        assert any("assets/teavm/compiler.wasm" in e for e in errors)
-        assert len(errors) == 4
+    def test_repo_manifest_fails_strict_provenance_until_source_published_and_reviewed(self):
+        errors, warnings = vtm.verify_manifest(REPO_ROOT / "browser_runner", strict_provenance=True)
+        assert warnings == []
+        assert any(
+            "corresponding_source_status=prepared_external_archive_unpublished" in e
+            and "assets/teavm/compiler.wasm" in e
+            for e in errors
+        )
+        assert any(
+            "legal_review_status=pending_qualified_review" in e
+            and "assets/teavm/compiler.wasm" in e
+            for e in errors
+        )
+        assert len(errors) == 23
+
+    def test_verifier_rejects_overloaded_verified_boolean(self, tmp_path):
+        runner = _make_mini_runner(tmp_path)
+        manifest_path = runner / "artifact_manifest.json"
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        data["artifacts"][0]["verified"] = True
+        manifest_path.write_text(json.dumps(data), encoding="utf-8")
+        errors, _ = vtm.verify_manifest(runner, strict_provenance=True)
+        assert any("Overloaded 'verified' field is forbidden" in e for e in errors)
+
+    @pytest.mark.parametrize(
+        "missing_field",
+        [
+            "integrity_status",
+            "source_revision_status",
+            "build_documented_status",
+            "reproducibility_status",
+            "corresponding_source_status",
+            "legal_review_status",
+        ],
+    )
+    def test_verifier_rejects_missing_status_dimension(self, tmp_path, missing_field):
+        runner = _make_mini_runner(tmp_path)
+        manifest_path = runner / "artifact_manifest.json"
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        del data["artifacts"][0][missing_field]
+        manifest_path.write_text(json.dumps(data), encoding="utf-8")
+        errors, _ = vtm.verify_manifest(runner, strict_provenance=True)
+        assert any(f"Invalid or missing {missing_field}" in e for e in errors)
+
+    def test_verifier_blocks_unpublished_source_and_pending_legal_in_strict_mode(self, tmp_path):
+        runner = _make_mini_runner(tmp_path)
+        manifest_path = runner / "artifact_manifest.json"
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        data["artifacts"][0]["corresponding_source_status"] = "prepared_external_archive_unpublished"
+        data["artifacts"][0]["legal_review_status"] = "pending_qualified_review"
+        manifest_path.write_text(json.dumps(data), encoding="utf-8")
+
+        default_errors, default_warnings = vtm.verify_manifest(runner, strict_provenance=False)
+        assert default_errors == []
+        assert len(default_warnings) == 2
+
+        strict_errors, strict_warnings = vtm.verify_manifest(runner, strict_provenance=True)
+        assert strict_warnings == []
+        assert any("prepared_external_archive_unpublished" in e for e in strict_errors)
+        assert any("pending_qualified_review" in e for e in strict_errors)
+
+    def test_verifier_detects_missing_rhino_mpl2_marker(self, tmp_path):
+        runner = _make_mini_runner(tmp_path)
+        lic = runner / "assets" / "rhino_LICENSE.txt"
+        lic.write_text("Unrelated filler text\n" * 20, encoding="utf-8")
+        lic_sha = vtm.sha256_file(lic)
+        manifest_path = runner / "artifact_manifest.json"
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        data["required_license_markers"]["assets/rhino_LICENSE.txt"] = [
+            "Mozilla Public License Version 2.0",
+            "Rhino",
+        ]
+        data["artifacts"].append(
+            {
+                "path": "assets/rhino_LICENSE.txt",
+                "component": "rhino",
+                "version": "1.0",
+                "license": "MPL-2.0",
+                "bytes": lic.stat().st_size,
+                "sha256": lic_sha,
+                "integrity_status": "verified",
+                "source_revision_status": "unmodified_official_release",
+                "build_documented_status": "upstream_release_artifact",
+                "reproducibility_status": "not_applicable_project_code",
+                "corresponding_source_status": "included_in_repo",
+                "legal_review_status": "completed_approved",
+                "source": "org.teavm:teavm-relocated-libs-rhino",
+                "notice_required": False,
+            }
+        )
+        manifest_path.write_text(json.dumps(data), encoding="utf-8")
+        errors, _ = vtm.verify_manifest(runner, strict_provenance=True)
+        assert any("rhino_LICENSE.txt" in e and "Mozilla Public License Version 2.0" in e for e in errors)
+
+    def test_verifier_detects_stubbed_notice_file(self, tmp_path):
+        runner = _make_mini_runner(tmp_path)
+        notice = runner / "assets" / "sample_NOTICE.txt"
+        notice.write_text("short", encoding="utf-8")
+        manifest_path = runner / "artifact_manifest.json"
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        data["required_license_markers"]["assets/sample_NOTICE.txt"] = ["Apache"]
+        data["artifacts"].append(
+            {
+                "path": "assets/sample_NOTICE.txt",
+                "component": "sample",
+                "version": "1.0",
+                "license": "Apache-2.0 NOTICE",
+                "bytes": notice.stat().st_size,
+                "sha256": vtm.sha256_file(notice),
+                "integrity_status": "verified",
+                "source_revision_status": "unmodified_official_release",
+                "build_documented_status": "upstream_release_artifact",
+                "reproducibility_status": "not_applicable_project_code",
+                "corresponding_source_status": "included_in_repo",
+                "legal_review_status": "not_required_project_code",
+                "source": "https://example.invalid/sample",
+                "notice_required": False,
+            }
+        )
+        manifest_path.write_text(json.dumps(data), encoding="utf-8")
+        errors, _ = vtm.verify_manifest(runner, strict_provenance=True)
+        assert any("sample_NOTICE.txt" in e and "short/stubbed" in e for e in errors)
 
     def test_verifier_detects_tampered_hash_and_size(self, tmp_path):
         runner = _make_mini_runner(tmp_path)

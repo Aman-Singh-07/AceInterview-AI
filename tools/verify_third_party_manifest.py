@@ -1,17 +1,22 @@
 """
-Automated integrity and third-party license verification for browser_runner/.
+Automated integrity, provenance, and third-party license verification for browser_runner/.
 
-Validates:
-1. Every entry in browser_runner/artifact_manifest.json exists, matches exact
-   byte size and SHA-256 digest, and stays strictly inside browser_runner/.
-2. No unmanifested files appear under managed_subdirs (assets, compat, workers).
-3. Required license and attribution files exist and contain substantive expected
-   license text markers (preventing empty/stub replacements).
-4. browser_runner/THIRD_PARTY_NOTICES.md contains required component terms, full
-   64-character SHA-256 digests for all notice_required artifacts, and zero
-   truncated hex hash placeholders.
-5. With --strict-provenance, exits non-zero if any artifact carries
-   provenance_status == "unresolved_prebuilt_binary".
+Tracks SIX distinct compliance dimensions per artifact (never collapsed into a single
+overloaded `verified` boolean):
+  1. integrity_status            — exact byte size & SHA-256 match on disk
+  2. source_revision_status      — upstream source revision / commit traceability
+  3. build_documented_status     — build process & patches documented
+  4. reproducibility_status      — bit-for-bit vs functionally equivalent vs unverified
+  5. corresponding_source_status — corresponding-source availability
+  6. legal_review_status         — qualified legal review status
+
+Default mode validates file integrity, manifest schema completeness, unmanifested files,
+substantive license/notice markers, full-length SHA-256 digests in THIRD_PARTY_NOTICES.md,
+and zero truncated hex placeholders, while printing warnings for any unresolved
+provenance, source-delivery, or pending legal-review state.
+
+Strict mode (`--strict-provenance`) exits non-zero whenever ANY required compliance
+dimension remains unresolved, unverified, locally-only, or pending qualified legal review.
 """
 
 from __future__ import annotations
@@ -25,13 +30,51 @@ import sys
 
 TRUNCATED_HEX_RE = re.compile(r"`[0-9A-Fa-f]{12,63}\.\.\.`")
 SHA256_RE = re.compile(r"^[0-9A-Fa-f]{64}$")
-ALLOWED_PROVENANCE = {
-    "unmodified_official_release",
+
+ALLOWED_INTEGRITY = {"verified"}
+ALLOWED_SOURCE_REVISION = {
+    "verified_exact_commit",
+    "verified_source_built_with_patches",
     "verified_npm_receipt",
-    "verified_npm_receipt_with_caveat",
-    "clean_room_project_code",
-    "unresolved_prebuilt_binary",
+    "unmodified_official_release",
+    "project_source",
+    "candidate_commit_unverified",
+    "unresolved",
 }
+ALLOWED_BUILD_DOCUMENTED = {
+    "documented",
+    "upstream_release_artifact",
+    "not_applicable_project_code",
+    "undocumented",
+}
+ALLOWED_REPRODUCIBILITY = {
+    "bit_for_bit_reproducible",
+    "functionally_equivalent_not_bit_for_bit",
+    "upstream_binary_not_rebuilt",
+    "not_applicable_project_code",
+    "partial_reproduction",
+    "unable_to_reproduce",
+    "unverified",
+}
+ALLOWED_CORRESPONDING_SOURCE = {
+    "published_with_release",
+    "prepared_external_archive_unpublished",
+    "included_in_repo",
+    "upstream_available",
+    "not_required_permissive_or_project",
+    "unresolved",
+}
+ALLOWED_LEGAL_REVIEW = {
+    "completed_approved",
+    "not_required_project_code",
+    "pending_qualified_review",
+}
+
+STRICT_BLOCKING_SOURCE = {"candidate_commit_unverified", "unresolved"}
+STRICT_BLOCKING_BUILD = {"undocumented"}
+STRICT_BLOCKING_REPRO = {"partial_reproduction", "unable_to_reproduce", "unverified"}
+STRICT_BLOCKING_CSOURCE = {"prepared_external_archive_unpublished", "unresolved"}
+STRICT_BLOCKING_LEGAL = {"pending_qualified_review"}
 
 
 def sha256_file(path: Path) -> str:
@@ -83,6 +126,10 @@ def verify_manifest(
             continue
         manifested_paths.add(rel)
 
+        # Forbid collapsing compliance into a single overloaded boolean
+        if "verified" in entry:
+            errors.append(f"Overloaded 'verified' field is forbidden for {rel}; use explicit status fields.")
+
         full_path = (runner_dir / rel).resolve()
         try:
             full_path.relative_to(runner_root)
@@ -111,15 +158,30 @@ def verify_manifest(
                     f"SHA-256 mismatch for {rel}: expected {expected_sha}, got {actual_sha}"
                 )
 
-        provenance = entry.get("provenance_status")
-        if provenance not in ALLOWED_PROVENANCE:
-            errors.append(f"Unknown provenance_status for {rel}: {provenance!r}")
-        elif provenance == "unresolved_prebuilt_binary":
-            msg = f"Unresolved prebuilt binary provenance: {rel} ({entry.get('source', 'unknown')})"
-            if strict_provenance:
-                errors.append(msg)
-            else:
-                warnings.append(msg)
+        # Validate the 6 explicit compliance status dimensions
+        checks = [
+            ("integrity_status", ALLOWED_INTEGRITY, set()),
+            ("source_revision_status", ALLOWED_SOURCE_REVISION, STRICT_BLOCKING_SOURCE),
+            ("build_documented_status", ALLOWED_BUILD_DOCUMENTED, STRICT_BLOCKING_BUILD),
+            ("reproducibility_status", ALLOWED_REPRODUCIBILITY, STRICT_BLOCKING_REPRO),
+            ("corresponding_source_status", ALLOWED_CORRESPONDING_SOURCE, STRICT_BLOCKING_CSOURCE),
+            ("legal_review_status", ALLOWED_LEGAL_REVIEW, STRICT_BLOCKING_LEGAL),
+        ]
+        for field, allowed, strict_blockers in checks:
+            val = entry.get(field)
+            if val not in allowed:
+                errors.append(f"Invalid or missing {field} for {rel}: {val!r}")
+            elif val in strict_blockers:
+                msg = f"Unresolved gate {field}={val}: {rel}"
+                if strict_provenance:
+                    errors.append(msg)
+                else:
+                    warnings.append(msg)
+
+        if not entry.get("source"):
+            errors.append(f"Missing 'source' reference for {rel}")
+        if not entry.get("license"):
+            errors.append(f"Missing 'license' classification for {rel}")
 
         if entry.get("notice_required"):
             if rel not in notices_text:
@@ -144,15 +206,16 @@ def verify_manifest(
     for rel, markers in required_markers.items():
         license_path = runner_dir / rel
         if not license_path.is_file():
-            errors.append(f"Missing required license file: {rel}")
+            errors.append(f"Missing required license/notice file: {rel}")
             continue
         content = license_path.read_text(encoding="utf-8", errors="replace")
-        if len(content.strip()) < 200:
-            errors.append(f"License file appears unexpectedly short/stubbed: {rel}")
+        min_len = 60 if "NOTICE" in Path(rel).name.upper() else 200
+        if len(content.strip()) < min_len:
+            errors.append(f"License/notice file appears unexpectedly short/stubbed: {rel}")
             continue
         for marker in markers:
             if marker not in content:
-                errors.append(f"License file {rel} missing expected marker: {marker!r}")
+                errors.append(f"License/notice file {rel} missing expected marker: {marker!r}")
 
     # Verify required notice disclosures and no truncated SHA-256 digests
     for term in manifest.get("required_notice_terms", []):
@@ -171,7 +234,6 @@ def verify_manifest(
         receipts = json.loads(receipts_path.read_text(encoding="utf-8"))
         for key, meta in receipts.items():
             if key.startswith("objective-c/"):
-                # Intentionally omitted because AceInterview compiles C++ only
                 continue
             rel = f"assets/clang/{key}"
             file_path = runner_dir / rel
@@ -196,7 +258,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--strict-provenance",
         action="store_true",
-        help="Fail if any artifact has provenance_status == 'unresolved_prebuilt_binary'.",
+        help="Fail if any artifact has unresolved provenance, source delivery, or pending legal review.",
     )
     args = parser.parse_args(argv)
 
@@ -213,7 +275,7 @@ def main(argv: list[str] | None = None) -> int:
 
     print(
         f"PASSED: browser_runner manifest and THIRD_PARTY_NOTICES.md verified "
-        f"({len(warnings)} provenance warning(s), strict_provenance={args.strict_provenance})."
+        f"({len(warnings)} open provenance/source/legal warning(s), strict_provenance={args.strict_provenance})."
     )
     return 0
 

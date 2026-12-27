@@ -69,53 +69,57 @@ for exact obligations and source-availability disclosures.
 
 ---
 
-## 4. Java Runtime — TeaVM-Javac (Unverified `2025-06-15` Prebuilt) + OpenJDK `javac` + `AceCompat`
+## 4. Java Runtime — Source-Built TeaVM-Javac (`b414fa1f` + `0.13.0-dev-2` + `openjdk/jdk21`) + `AceCompat`
 
 **Separate licenses apply to each component below. Do NOT describe the Java bundle as solely Apache-2.0.**
 
-> **Phase 9F-E Provenance Correction:** Earlier revisions of this notice cited `konsoletyper/teavm-javac` HEAD `b89345ad7448692ca06fc5e77dfef96eccdbea88` (`2026-11-22`, TeaVM `0.17.0`, OpenJDK `jdk.revision=6c48f4ed707bf0b15f9b6098de30db8aae6fa40f`). Primary HTTP inspection of `https://teavm.org/playground/` on `2026-12-27` established that all four distributed binaries carry `Last-Modified: Sun, 15 Jun 2025 11:04:44–11:05:06 GMT` (~17 months earlier than `b89345ad`). The closest preceding `teavm-javac` commit is `b414fa1fa7601ac21c593893a0a3f45607061698` (`2025-06-15T10:54:27Z`), which pins `teavm = "0.13.0-dev-1"` and `jdk.revision = "890adb6410dab4606a4f26a942aed02fb2f55387"` (`asm = "9.8"`, `jzlib = "1.1.3"`). Neither commit has been reproduced bit-for-bit against the prebuilt binaries yet, so exact binary-to-source provenance remains **UNRESOLVED**.
+> **Reproducible Source-Build Update:** The four Java WebAssembly runtime files in `assets/teavm/` are now **source-built** from unmodified `konsoletyper/teavm-javac` commit `b414fa1fa7601ac21c593893a0a3f45607061698` plus two tracked build patches (`docs/licensing/teavm_patches/`), `openjdk/jdk21` commit `890adb6410dab4606a4f26a942aed02fb2f55387`, and `org.teavm:*:0.13.0-dev-2` (compiled with Eclipse Temurin JDK `21.0.13.1+2` / Gradle `8.14`). See `docs/licensing/TEAVM_BUILD_INSTRUCTIONS.md` and `docs/licensing/TEAVM_LEGAL_REVIEW_PACKAGE.md`. Earlier historical `teavm.org/playground/` `2025-06-15` binaries are replaced (`compiler.wasm` matches `4,126,432` B / all 12 WASM sections identically, `2,994` differing bytes — classified honestly as *functionally equivalent, not bit-for-bit identical*).
 
 | Component | Source / Version | License | Retained License Text |
 | --- | --- | --- | --- |
-| `teavm-javac` wrapper & build tooling | `konsoletyper/teavm-javac` (closest preceding commit `b414fa1fa7601ac21c593893a0a3f45607061698`, `2025-06-15`; later audited HEAD `b89345ad7448692ca06fc5e77dfef96eccdbea88`, `2026-11-22` — unverified against binary) | **Apache-2.0** (declared in `README.md` since `2025-06-15T12:35:01Z` and in `gradle.properties` header; GitHub API reports `license: null` — no top-level `LICENSE` file in repo) | `assets/teavm/licenses/teavm_LICENSE.txt` |
-| TeaVM (`org.teavm:*`) | `0.13.0-dev-1` pinned at `b414fa1f` (later HEAD `b89345ad` pins `0.17.0`; binary version unverified) (`https://github.com/konsoletyper/teavm`) | **Apache-2.0** | `assets/teavm/licenses/teavm_LICENSE.txt` |
-| OpenJDK `javac` (`jdk.compiler` / `langtools`) compiled into `compiler.wasm` | `openjdk/jdk25u` (`b414fa1f` pins `890adb6410dab4606a4f26a942aed02fb2f55387`; later HEAD `b89345ad` pins `6c48f4ed707bf0b15f9b6098de30db8aae6fa40f` — binary commit unverified) | **GPLv2 with the Classpath Exception** (`GPL-2.0-only WITH Classpath-exception-2.0`) | `assets/teavm/licenses/openjdk_jdk25u_LICENSE.txt`, `openjdk_jdk25u_ASSEMBLY_EXCEPTION.txt`, `openjdk_jdk25u_ADDITIONAL_LICENSE_INFO.txt` |
-| OW2 ASM (`org.ow2.asm:asm`) | `9.8` (`https://gitlab.ow2.org/asm/asm`) | **BSD-3-Clause** | `assets/teavm/licenses/asm_LICENSE.txt` |
-| JZlib (`com.jcraft:jzlib`) | `1.1.3` (`https://github.com/ymnk/jzlib`) | **BSD-3-Clause** | `assets/teavm/licenses/jzlib_LICENSE.txt` |
+| `teavm-javac` wrapper & build tooling | `konsoletyper/teavm-javac` (`b414fa1fa7601ac21c593893a0a3f45607061698`, `2025-06-15`) + `archivebuilder-posix-separators.patch` + `bump-teavm-dev2.patch` | **Apache-2.0** (per Java headers, Checkstyle rule, and `README.md`; GitHub API reports `license: null` — no top-level `LICENSE` file) | `assets/teavm/licenses/teavm_LICENSE.txt` |
+| TeaVM (`org.teavm:*`) | `0.13.0-dev-2` (`https://teavm.org/maven/repository`, upstream `https://github.com/konsoletyper/teavm`) | **Apache-2.0** | `assets/teavm/licenses/teavm_LICENSE.txt` |
+| OpenJDK `jdk21` `javac` (`jdk.compiler` / `langtools`) compiled into `compiler.wasm` | `openjdk/jdk21` (`890adb6410dab4606a4f26a942aed02fb2f55387`, `2023-08-09`; 148 refs in `compiler.wasm.map`) | **GPLv2 with the Classpath Exception** (`GPL-2.0-only WITH Classpath-exception-2.0`) | `assets/teavm/licenses/openjdk_jdk25u_LICENSE.txt`, `openjdk_jdk25u_ASSEMBLY_EXCEPTION.txt`, `openjdk_jdk25u_ADDITIONAL_LICENSE_INFO.txt` *(filenames retained for compatibility; verified byte-identical to `openjdk/jdk21@890adb64`)* |
+| Relocated **Mozilla Rhino** (`org/teavm/rhino/*`) | `org.teavm:teavm-relocated-libs-rhino:0.13.0-dev-2` (83 refs in `compiler.wasm.map`) | **MPL-2.0** (per embedded JAR `META-INF/LICENSE.txt` & `NOTICE.txt`, despite wrapper POM listing Apache-2.0) | `assets/teavm/licenses/rhino_LICENSE.txt`, `rhino_NOTICE.txt`, `rhino_NOTICE-tools.txt` |
+| Relocated **CarrotSearch HPPC** (`org/teavm/hppc/*`) | `org.teavm:teavm-relocated-libs-hppc:0.13.0-dev-2` (25 refs in `compiler.wasm.map`) | **Apache-2.0** (per wrapper POM; JAR omits embedded `LICENSE` file) | `assets/teavm/licenses/teavm_LICENSE.txt` (Apache-2.0 text) |
+| Apache Commons IO (build dep) | `org.teavm:teavm-relocated-libs-commons-io:0.13.0-dev-2` / `commons-io:2.18.0` (`0` refs in `compiler.wasm.map`) | **Apache-2.0** | `assets/teavm/licenses/commons_io_LICENSE.txt`, `commons_io_NOTICE.txt` |
+| OW2 ASM (`org.ow2.asm:asm`) | `9.8` (`https://gitlab.ow2.org/asm/asm`; 10 refs in `compiler.wasm.map`) | **BSD-3-Clause** | `assets/teavm/licenses/asm_LICENSE.txt` |
+| JZlib (`com.jcraft:jzlib`) | `1.1.3` (`https://github.com/ymnk/jzlib`; 13 refs in `compiler.wasm.map`) | **BSD-3-Clause** | `assets/teavm/licenses/jzlib_LICENSE.txt` |
+| **Unicode CLDR** data subset (`en/**`, `supplemental/**`) | Repacked from `teavm-classlib:0.13.0-dev-2` `cldr-json.zip` into `runtime-classlib-teavm.bin` (24 `unicode` refs in `compiler.wasm.map`) | **Unicode License / Data Files** *(raw Unicode license text not bundled inside upstream `teavm-classlib` JAR — flagged for legal review)* | Flagged in `docs/licensing/TEAVM_LEGAL_REVIEW_PACKAGE.md` |
 | `AceCompat` (`compat/ace_java_compat.js`) | Clean-room AceInterview implementation (zero third-party code copied) | **Apache-2.0** | `SPDX-License-Identifier: Apache-2.0` header in file |
 
-### OpenJDK GPLv2 + Classpath Exception Redistribution Notes
+### OpenJDK GPLv2+CE & Mozilla Rhino MPL-2.0 Redistribution Notes
 
-1. **Effect of the Classpath Exception:** Under the Classpath Exception and Assembly Exception, linking/compiling OpenJDK `javac` with independent modules (such as TeaVM and user programs compiled in the browser) does not require AceInterview's own application code to be licensed under GPLv2.
-2. **Notice retention:** All three upstream OpenJDK legal files (`LICENSE`, `ASSEMBLY_EXCEPTION`, `ADDITIONAL_LICENSE_INFO`) are retained intact under `assets/teavm/licenses/` and must remain alongside any redistribution of `assets/teavm/compiler.wasm`.
-3. **Corresponding-source obligation (GPLv2 §3):** Distributing the compiled binary `compiler.wasm` carries an obligation to make the complete corresponding source code available (or provide a written offer valid for at least 3 years):
-   - OpenJDK source: https://github.com/openjdk/jdk25u (`890adb6410dab4606a4f26a942aed02fb2f55387` at `b414fa1f`; `6c48f4ed707bf0b15f9b6098de30db8aae6fa40f` at later HEAD `b89345ad` — exact binary match **unverified**)
-   - `teavm-javac` build source: https://github.com/konsoletyper/teavm-javac (closest preceding commit `b414fa1fa7601ac21c593893a0a3f45607061698` on `2025-06-15`; later HEAD `b89345ad7448692ca06fc5e77dfef96eccdbea88` on `2026-11-22`)
-   - TeaVM source: https://github.com/konsoletyper/teavm (`0.13.0-dev-1` at `b414fa1f`; `0.17.0` at later HEAD `b89345ad`)
-4. **Prebuilt provenance caveat (UNRESOLVED RELEASE GATE):** The four TeaVM binaries below were downloaded from `https://teavm.org/playground/` (`Last-Modified: Sun, 15 Jun 2025 11:04:44–11:05:06 GMT`), which does not publish a signed commit-to-binary build manifest, checksum list, or corresponding-source archive. In addition, `konsoletyper/teavm-javac` has no top-level `LICENSE` file (`license: null` via GitHub API; Apache-2.0 appears in `README.md` and `gradle.properties`), and `assets/teavm/compiler.wasm-runtime.js` contains minified JavaScript with no embedded license or copyright header. **Status:** This notice is a preliminary technical attribution inventory, not a legal opinion. Before public, commercial, or production redistribution of `browser_runner/assets/teavm/`, rebuild `compiler.wasm`, `compile-classlib-teavm.bin`, `runtime-classlib-teavm.bin`, and `compiler.wasm-runtime.js` from pinned source commits (Java 21 per upstream `README.md`), publish or offer the exact corresponding source archive (GPLv2 §3), and obtain qualified legal review.
+1. **Corresponding-source archive prepared externally (UNPUBLISHED):** `teavm-javac-corresponding-source-b414fa1f-dev2.zip` (`170,034,043` bytes, SHA-256 `C2383E8DD6A55BABBB656935E6E3491A5309D14E3EEABF830BF3EA37CDD51BE1`). **Do NOT treat a local unpublished archive as satisfying public redistribution obligations.** Before public deployment of `browser_runner/`, publish the corresponding-source package (or legally reviewed written offer/URL) alongside the static runner release.
+2. **Release gate status — PENDING QUALIFIED LEGAL REVIEW:** This document is a technical attribution inventory, NOT a legal opinion. Note `assets/teavm/compiler.wasm-runtime.js` is minified with no embedded header, `konsoletyper/teavm-javac` lacks a top-level `LICENSE`, relocated `rhino` is `MPL-2.0`, relocated `hppc` lacks an embedded JAR license, and `cldr-json.zip` lacks an embedded Unicode license file. See `docs/licensing/TEAVM_LEGAL_REVIEW_PACKAGE.md`.
 
-- **Asset, license, and compat inventory & SHA-256:**
+- **Asset, license/notice, and compat inventory & SHA-256:**
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `assets/teavm/compiler.wasm` | 4,126,432 | `A79245353AC623DF4FDE5740BB2BEDACEDC9C98544253F01AA4B63268F9CB8BA` |
-| `assets/teavm/compiler.wasm-runtime.js` | 11,642 | `75B2B94394F162C384D42D540836375CDBB0207E6E5605B92A18CE56EB158741` |
-| `assets/teavm/compile-classlib-teavm.bin` | 199,668 | `4ED72DE9E6EA1B58ADFAA1B75C30379D7BCCDE71C529F795DF383D62045367D9` |
-| `assets/teavm/runtime-classlib-teavm.bin` | 2,377,497 | `E62AB99CE291A3379ABC0756A1E80F4796F00C60FEE655E488B82E37B469D5B7` |
+| `assets/teavm/compile-classlib-teavm.bin` | 198,967 | `D3157ED5E1EABB95377CD709046BBFC07A0499E1D0D0940DD089E4776DB43633` |
+| `assets/teavm/compiler.wasm` | 4,126,432 | `4844D75FAFF618B15FA4FB39F36029ED3366D889519438F90ACF7133426B2576` |
+| `assets/teavm/compiler.wasm-runtime.js` | 11,636 | `6A555A7F5DB6C3AF3EA064AA7FD68490A61C20F0716E403C98D1E74EE4FC3E7A` |
 | `assets/teavm/licenses/asm_LICENSE.txt` | 1,598 | `293B6AF371EEE28B0FF16F0334EA19E20A3D5522143FAA4B95B346855507879A` |
+| `assets/teavm/licenses/commons_io_LICENSE.txt` | 11,359 | `8C6DB340475136DF3C1201D458FA5755698EACE76E510471ECC9D857D6083DAC` |
+| `assets/teavm/licenses/commons_io_NOTICE.txt` | 172 | `67C72E54966F6545BD78B068B6F8AB1CABB5DD040D8A299E5CE00401EBDD030C` |
 | `assets/teavm/licenses/jzlib_LICENSE.txt` | 1,639 | `9AA93E9BC58AE423A9E6476F608EE8F46063F5679E3BAC0BC55F2F4B10D243EE` |
 | `assets/teavm/licenses/openjdk_jdk25u_ADDITIONAL_LICENSE_INFO.txt` | 2,114 | `A69BCE275BA7A3570AF6579CB0F55682CD75FEDFCD49E0E8E9022270C447C916` |
 | `assets/teavm/licenses/openjdk_jdk25u_ASSEMBLY_EXCEPTION.txt` | 1,514 | `75292F03BF23D3DB7C985AECC191029B93883200721ED23ED34A2E601463DF33` |
 | `assets/teavm/licenses/openjdk_jdk25u_LICENSE.txt` | 19,274 | `4B9ABEBC4338048A7C2DC184E9F800DEB349366BDF28EB23C2677A77B4C87726` |
+| `assets/teavm/licenses/rhino_LICENSE.txt` | 16,780 | `ADA0787F27B581E024972A18B51DB92C8E8508D0F05017D104A1C70A61B59951` |
+| `assets/teavm/licenses/rhino_NOTICE-tools.txt` | 1,825 | `9246F7F820E791B7328D46BA341BB5A2BB08C3E2E1B9D36803AB0C3899E0462F` |
+| `assets/teavm/licenses/rhino_NOTICE.txt` | 1,863 | `DD4BAA87ECB0F65AA0DF9240A8D61B45DC68B232E39A93024FA3D8CC119617C9` |
 | `assets/teavm/licenses/teavm_LICENSE.txt` | 11,358 | `CFC7749B96F63BD31C3C42B5C471BF756814053E847C10F3EB003417BC523D30` |
-| `compat/ace_java_compat.js` | 24,781 | `569DC6A3B1DEAAE96B66B045FD14E8AD19CB30C631E6AF821C09A60C5672F258` |
+| `assets/teavm/runtime-classlib-teavm.bin` | 2,342,618 | `D7B2C8D948E86217F0DB84B1235792CBC9C866CB1B7970605E9A20382CC7B0D8` |
+| `compat/ace_java_compat.js` | 24,817 | `EFBC4DB5678439E911A742A27AC151545EA8DA6ABE0B295A9CD729A448899A0F` |
 
 ---
 
 ## 5. Verification & Machine-Readable Manifest
 
-- Machine-readable inventory: `browser_runner/artifact_manifest.json`
-- Automated verifier: `python tools/verify_third_party_manifest.py` (verifies exact byte sizes, SHA-256 digests, unmanifested files under `assets/`, `compat/`, and `workers/`, substantive license text markers, and full-length hashes in this document).
-- Strict release-gate check: `python tools/verify_third_party_manifest.py --strict-provenance` (exits non-zero until `unresolved_prebuilt_binary` entries are rebuilt from verified source commits and reviewed).
+- Machine-readable v2.0 manifest: `browser_runner/artifact_manifest.json` (tracks six explicit independent status fields per file; no overloaded `verified` boolean).
+- Automated verifier: `python tools/verify_third_party_manifest.py`
+- Strict release-gate check: `python tools/verify_third_party_manifest.py --strict-provenance` (exits non-zero until corresponding-source publication and qualified legal review are completed).
 
 *(No CheerpJ or GyanPark code or assets are included anywhere in this repository.)*

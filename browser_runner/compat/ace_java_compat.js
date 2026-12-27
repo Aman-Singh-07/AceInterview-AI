@@ -5,7 +5,7 @@
  *
  * Independent clean-room implementation (zero code copied from any third-party
  * playground or proprietary website). Works around verified gaps in the prebuilt
- * `teavm.org/playground/` TeaVM 0.17 Wasm-GC classlib:
+ * `teavm.org/playground/` TeaVM `0.13.0-dev-2` Wasm-GC classlib (source-built in closure):
  *   1. `java.util.Scanner` is absent from `compile-classlib-teavm.bin`.
  *   2. `java.lang.System.setIn` is absent.
  *   3. `java.io.InputStreamReader` / `CharsetDecoder` triggers `TByteBuffer.@JSByRef`,
