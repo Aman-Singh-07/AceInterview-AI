@@ -136,18 +136,7 @@
     line-height: 1.45;
 }
 
-/* Practice Test-Case Manager (Phase 5D-C) */
-.nav-pills-compact .nav-link {
-    background-color: #1E293B;
-    border: 1px solid #334155;
-    color: #CBD5E1;
-}
-
-.nav-pills-compact .nav-link.active {
-    background-color: rgba(15, 98, 254, 0.28);
-    border-color: #78A9FF;
-    color: #F8FAFC;
-}
+/* Practice Test-Case Manager (Phase 5D-C; base .nav-pills-compact moved to main.css in Phase 8) */
 
 .tc-card {
     background-color: #0F172A;

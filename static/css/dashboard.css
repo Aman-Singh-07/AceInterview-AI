@@ -134,3 +134,15 @@
     border-radius: 0.375rem;
     padding: 0.35rem 0.55rem;
 }
+
+@media (prefers-reduced-motion: reduce) {
+    .dashboard-container .card {
+        transition: none;
+    }
+    .dashboard-container .card:hover {
+        transform: none;
+    }
+    .evidence-summary::before {
+        transition: none;
+    }
+}
