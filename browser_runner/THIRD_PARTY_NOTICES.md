@@ -60,10 +60,12 @@ for exact obligations and source-availability disclosures.
 | `assets/clang/bin/memfs.wasm.gz` | 38,702 | `CBCA9E27CEAFBCA840603A39FC71E4F83BFB085237C8EAB84FD0401AC76806C7` |
 | `assets/clang/bin/sysroot.tar.gz` | 5,401,380 | `195E8083BACE1BAF86014F134A210DB354CD77825988EAAC7D262161CF496C4F` |
 | `assets/clang/runtime-manifest.v1.json` | 876 | `1420808D0391FF2D8A2FDF2A9F6BBCE8F728E06B1ED1651029ED80B226101444` |
-| `assets/clang/asset-receipts.json` | 943 | `1F2DBFB27DCE8482...` (upstream receipt manifest) |
-| `assets/clang-js/clang-wasm-toolchain.global.js` | 297,894 | `DFC2459E4E99D2B3...` (IIFE bundle) |
-| `assets/clang/LICENSE` | 1,505 | `CCCF6B6FDB3DC9D5...` |
-| `assets/clang/THIRD-PARTY-NOTICES.md` | 6,443 | `3FCB0BB5521ED2A4...` |
+| `assets/clang/asset-receipts.json` | 943 | `1F2DBFB27DCE8482D33137758D0D6FB2D7C6AC97AFFE227104935AEB2D329900` |
+| `assets/clang-js/clang-wasm-toolchain.global.js` | 297,894 | `DFC2459E4E99D2B3E57485C68A129B4EBB1E7E24C0F8D15A070E114A029831F5` |
+| `assets/clang/LICENSE` | 1,505 | `CCCF6B6FDB3DC9D59BE406AD89F05B44AA54A233F75EBC302AEE6F6563F2F617` |
+| `assets/clang/THIRD-PARTY-NOTICES.md` | 6,443 | `3FCB0BB5521ED2A4E769794A2C27413B62F3F7A2DECB11E395A7E484EADB6AE2` |
+
+*Note on `memfs.wasm.gz`:* Per upstream `assets/clang/THIRD-PARTY-NOTICES.md`, `binji/memfs.c` carries no per-file license header of its own (containing repositories are Apache-2.0 and Apache-2.0 WITH LLVM-exception). Retain this caveat and confirm terms with the upstream author if relying on `memfs.wasm.gz` for commercial redistribution.
 
 ---
 
@@ -88,9 +90,9 @@ for exact obligations and source-availability disclosures.
    - OpenJDK source: https://github.com/openjdk/jdk25u (commit `6c48f4ed707bf0b15f9b6098de30db8aae6fa40f`)
    - `teavm-javac` build source: https://github.com/konsoletyper/teavm-javac (HEAD `b89345ad7448692ca06fc5e77dfef96eccdbea88` at audit time)
    - TeaVM `0.17.0` source: https://github.com/konsoletyper/teavm
-4. **Prebuilt provenance caveat:** The assets below were downloaded from `https://teavm.org/playground/`, which does not publish a signed build-commit manifest alongside the binaries. Before **public commercial or production redistribution** of `compiler.wasm`, rebuild `compiler.wasm`, `compile-classlib-teavm.bin`, `runtime-classlib-teavm.bin`, and `compiler.wasm-runtime.js` from pinned source commits using `./gradlew :compiler:build` and host the exact corresponding source archive/tags alongside the release so GPLv2 §3 corresponding-source correspondence is 100% verifiable.
+4. **Prebuilt provenance caveat (UNRESOLVED RELEASE GATE):** The four TeaVM binaries below were downloaded from `https://teavm.org/playground/`, which does not publish a signed commit-to-binary build manifest. In addition, the inspected `konsoletyper/teavm-javac` repository has no top-level `LICENSE` file (Apache-2.0 is stated only in its `README.md`), and `assets/teavm/compiler.wasm-runtime.js` contains minified JavaScript with no embedded license or copyright header. **Status:** This notice is a preliminary technical attribution inventory, not a legal opinion. Before public, commercial, or production redistribution of `browser_runner/assets/teavm/`, rebuild `compiler.wasm`, `compile-classlib-teavm.bin`, `runtime-classlib-teavm.bin`, and `compiler.wasm-runtime.js` from pinned source commits, publish or offer the exact corresponding source archive (GPLv2 §3), and obtain qualified legal review.
 
-- **Asset inventory & SHA-256:**
+- **Asset, license, and compat inventory & SHA-256:**
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
@@ -98,5 +100,20 @@ for exact obligations and source-availability disclosures.
 | `assets/teavm/compiler.wasm-runtime.js` | 11,642 | `75B2B94394F162C384D42D540836375CDBB0207E6E5605B92A18CE56EB158741` |
 | `assets/teavm/compile-classlib-teavm.bin` | 199,668 | `4ED72DE9E6EA1B58ADFAA1B75C30379D7BCCDE71C529F795DF383D62045367D9` |
 | `assets/teavm/runtime-classlib-teavm.bin` | 2,377,497 | `E62AB99CE291A3379ABC0756A1E80F4796F00C60FEE655E488B82E37B469D5B7` |
+| `assets/teavm/licenses/asm_LICENSE.txt` | 1,598 | `293B6AF371EEE28B0FF16F0334EA19E20A3D5522143FAA4B95B346855507879A` |
+| `assets/teavm/licenses/jzlib_LICENSE.txt` | 1,639 | `9AA93E9BC58AE423A9E6476F608EE8F46063F5679E3BAC0BC55F2F4B10D243EE` |
+| `assets/teavm/licenses/openjdk_jdk25u_ADDITIONAL_LICENSE_INFO.txt` | 2,114 | `A69BCE275BA7A3570AF6579CB0F55682CD75FEDFCD49E0E8E9022270C447C916` |
+| `assets/teavm/licenses/openjdk_jdk25u_ASSEMBLY_EXCEPTION.txt` | 1,514 | `75292F03BF23D3DB7C985AECC191029B93883200721ED23ED34A2E601463DF33` |
+| `assets/teavm/licenses/openjdk_jdk25u_LICENSE.txt` | 19,274 | `4B9ABEBC4338048A7C2DC184E9F800DEB349366BDF28EB23C2677A77B4C87726` |
+| `assets/teavm/licenses/teavm_LICENSE.txt` | 11,358 | `CFC7749B96F63BD31C3C42B5C471BF756814053E847C10F3EB003417BC523D30` |
+| `compat/ace_java_compat.js` | 24,781 | `569DC6A3B1DEAAE96B66B045FD14E8AD19CB30C631E6AF821C09A60C5672F258` |
+
+---
+
+## 5. Verification & Machine-Readable Manifest
+
+- Machine-readable inventory: `browser_runner/artifact_manifest.json`
+- Automated verifier: `python tools/verify_third_party_manifest.py` (verifies exact byte sizes, SHA-256 digests, unmanifested files under `assets/`, `compat/`, and `workers/`, substantive license text markers, and full-length hashes in this document).
+- Strict release-gate check: `python tools/verify_third_party_manifest.py --strict-provenance` (exits non-zero until `unresolved_prebuilt_binary` entries are rebuilt from verified source commits and reviewed).
 
 *(No CheerpJ or GyanPark code or assets are included anywhere in this repository.)*

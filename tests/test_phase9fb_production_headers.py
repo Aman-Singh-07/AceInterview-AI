@@ -345,9 +345,10 @@ class TestContainerAndDependencyHygiene:
 
         dev_text = (REPO_ROOT / "requirements-dev.txt").read_text(encoding="utf-8")
         assert "-r requirements.txt" in dev_text
-        assert "pytest==8.0.2" in dev_text
+        assert "pytest==9.0.3" in dev_text
         assert "pytest-flask==1.3.0" in dev_text
 
         ci_text = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-        assert "pip install -r requirements-dev.txt" in ci_text
+        assert "-r requirements-dev.txt" in ci_text
+        assert "python -m pip install --no-cache-dir -r requirements-dev.txt" in ci_text
         assert "pip install --upgrade pip" not in ci_text

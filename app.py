@@ -1,6 +1,7 @@
 from datetime import datetime
 import logging
 import os
+import tempfile
 import threading
 from flask import Flask, jsonify, render_template, request
 from flask_wtf.csrf import CSRFError
@@ -215,7 +216,7 @@ def create_app():
 
     @app.before_request
     def enforce_session_expiration():
-        if request.path == '/health' or request.path.startswith('/static/'):
+        if request.path in ('/health', '/ready') or request.path.startswith('/static/'):
             return None
         from utils.session_manager import check_session_expiration
         check_session_expiration()
@@ -289,11 +290,53 @@ def create_app():
             return jsonify({"status": "error", "message": "Internal server error. Please try again."}), 500
         return render_template('errors/500.html'), 500
 
+    def _check_writable_dir(path):
+        """Returns True iff path exists as a writable directory without leaking path details."""
+        if not path or not os.path.isdir(path):
+            return False
+        probe_path = None
+        try:
+            fd, probe_path = tempfile.mkstemp(prefix='.ace_ready_', dir=path)
+            os.close(fd)
+            return True
+        except OSError:
+            return False
+        finally:
+            if probe_path:
+                try:
+                    os.unlink(probe_path)
+                except OSError:
+                    pass
+
     @app.route('/health', methods=['GET'])
     @limiter.exempt
     def health_check():
         """Lightweight liveness probe with no external AI calls or internal details."""
         return jsonify({"status": "ok"}), 200
+
+    @app.route('/ready', methods=['GET'])
+    @limiter.exempt
+    def readiness_check():
+        """
+        Lightweight readiness probe verifying required local writable runtime directories
+        without calling external AI services, creating sessions, or exposing paths/secrets.
+        """
+        session_ok = _check_writable_dir(app.config.get('SESSION_FILE_DIR'))
+        upload_ok = _check_writable_dir(app.config.get('UPLOAD_FOLDER'))
+        ai_configured = bool(
+            str(app.config.get('WATSONX_API_KEY') or '').strip()
+            and str(app.config.get('WATSONX_PROJECT_ID') or '').strip()
+        )
+        ready = session_ok and upload_ok
+        payload = {
+            "status": "ready" if ready else "not_ready",
+            "ai_configured": ai_configured,
+            "checks": {
+                "session_dir": "ok" if session_ok else "unavailable",
+                "upload_dir": "ok" if upload_ok else "unavailable",
+            },
+        }
+        return jsonify(payload), (200 if ready else 503)
 
     @app.route('/')
     def index():
