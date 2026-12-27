@@ -348,17 +348,21 @@ def get_watsonx_model(deadline=None):
             max_retries=0,
             retry_status_codes=[],
         )
-        # Bound underlying HTTP client socket timeouts (SDK defaults to 1800s)
+        # Configure fixed safe socket timeouts on the shared HTTPX client (SDK
+        # defaults to 1800s). Never pin the shared timeout to the initializing
+        # request's remaining deadline — otherwise one short-deadline cold start
+        # permanently shortens timeouts for all later normal requests (F-06).
+        # ModelInference.chat() accepts no per-call timeout kwarg, so individual
+        # request deadlines are enforced by _invoke_chat_with_timeout() while
+        # keeping the underlying socket timeout bounded at DEFAULT_REQUEST_TIMEOUT.
         sdk_client = getattr(_model_instance, "_client", None)
         httpx_client = getattr(sdk_client, "httpx_client", None)
         if httpx_client is not None and hasattr(httpx_client, "timeout"):
-            read_timeout = max(1.0, min(float(DEFAULT_REQUEST_TIMEOUT), remaining))
-            conn_timeout = max(1.0, min(10.0, remaining))
             httpx_client.timeout = httpx.Timeout(
-                connect=conn_timeout,
-                read=read_timeout,
-                write=conn_timeout,
-                pool=conn_timeout,
+                connect=min(10.0, float(DEFAULT_REQUEST_TIMEOUT)),
+                read=float(DEFAULT_REQUEST_TIMEOUT),
+                write=min(10.0, float(DEFAULT_REQUEST_TIMEOUT)),
+                pool=min(10.0, float(DEFAULT_REQUEST_TIMEOUT)),
             )
         return _model_instance
     finally:

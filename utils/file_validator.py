@@ -6,8 +6,9 @@ import pdfplumber
 
 ALLOWED_EXTENSIONS = {'pdf'}
 MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
-RESUME_RETENTION_SECONDS = 900  # 15 minutes max retention for recoverable retry
-CLEANUP_INTERVAL_SECONDS = 60   # Periodic idle sweep cadence (max ~16 min on disk while running)
+MAX_UPLOAD_PAGES = 20            # Hard upload cap before full extraction (parser processes first 10)
+RESUME_RETENTION_SECONDS = 900   # 15 minutes max retention for recoverable retry
+CLEANUP_INTERVAL_SECONDS = 60    # Periodic idle sweep cadence (max ~16 min on disk while running)
 SAFE_RESUME_FILENAME_RE = re.compile(r'^resume_[0-9a-f]{32}\.pdf$')
 # Cleanup-only pattern matching the pre-Phase-2 server-generated filename format.
 # Never accepted for uploads, dashboard routes, or ordinary file access.
@@ -59,9 +60,15 @@ def resolve_safe_resume_path(upload_folder, filename):
     return candidate_real
 
 
-def validate_file(file):
+def validate_file(file, max_file_size=MAX_FILE_SIZE, max_pages=MAX_UPLOAD_PAGES):
     """
-    Validates file presence, extension, size, PDF header signature, and PDF structure.
+    Validates file presence, extension, bounded size, PDF header signature,
+    page count, and PDF structure before expensive parsing or persistence.
+
+    Limitation: application-level size and page bounds reduce exposure but do
+    not fully eliminate all PDF parser DoS risks without OS/process-level
+    memory and CPU isolation.
+
     Returns (True, None) if valid, or (False, "Error message") if invalid.
     """
     if not file or not getattr(file, 'filename', ''):
@@ -70,7 +77,12 @@ def validate_file(file):
     if not allowed_file(file.filename):
         return False, "Only PDF files are allowed."
 
-    # Check size without consuming the stream permanently
+    limit_bytes = max(1024, int(max_file_size))
+    limit_pages = max(1, int(max_pages))
+    limit_mb = limit_bytes / (1024 * 1024)
+    limit_label = f"{int(limit_mb)} MB" if limit_mb.is_integer() else f"{limit_mb:.1f} MB"
+
+    # Check size before reading the full payload into memory
     file.seek(0, os.SEEK_END)
     file_size = file.tell()
     file.seek(0)
@@ -78,21 +90,30 @@ def validate_file(file):
     if file_size == 0:
         return False, "Uploaded file is empty."
 
-    if file_size > MAX_FILE_SIZE:
-        return False, "File exceeds the 5 MB limit."
+    if file_size > limit_bytes:
+        return False, f"File exceeds the {limit_label} limit."
 
-    # Verify PDF magic header signature within the leading bytes
-    raw_bytes = file.read()
+    # Read at most limit_bytes + 1 so misreporting streams cannot bypass the cap
+    raw_bytes = file.read(limit_bytes + 1)
     file.seek(0)
+
+    if not raw_bytes:
+        return False, "Uploaded file is empty."
+
+    if len(raw_bytes) > limit_bytes:
+        return False, f"File exceeds the {limit_label} limit."
 
     if not raw_bytes.lstrip(b'\xef\xbb\xbf\r\n\t ').startswith(b'%PDF-'):
         return False, "Invalid PDF file signature."
 
-    # Verify basic PDF structure using pdfplumber on an isolated BytesIO copy
+    # Verify basic PDF structure and hard page limit without iterating all pages
     try:
         with pdfplumber.open(io.BytesIO(raw_bytes)) as pdf:
-            if not pdf.pages:
+            page_count = len(pdf.pages)
+            if page_count == 0:
                 return False, "Invalid PDF: no pages found."
+            if page_count > limit_pages:
+                return False, f"PDF exceeds the maximum supported limit of {limit_pages} pages."
     except Exception as exc:
         from utils.pdf_parser import is_password_error
         if is_password_error(exc):

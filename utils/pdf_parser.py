@@ -16,6 +16,8 @@ from typing import Dict, List, Optional, Tuple
 import pdfplumber
 
 MAX_EXTRACTED_PAGES = 10
+MAX_PAGE_EXTRACTED_CHARS = 20000
+MAX_TOTAL_EXTRACTED_CHARS = 100000
 # Approximate safe input budget (~3,000 estimated input tokens at ~4 chars/token).
 # Distinct from the model's output max_tokens=2000 limit.
 MAX_PROMPT_RESUME_CHARS = 12000
@@ -247,12 +249,22 @@ def extract_resume_from_pdf(
     pdf_path: str,
     max_pages: int = MAX_EXTRACTED_PAGES,
     max_budget_chars: int = MAX_PROMPT_RESUME_CHARS,
+    max_page_chars: int = MAX_PAGE_EXTRACTED_CHARS,
+    max_total_chars: int = MAX_TOTAL_EXTRACTED_CHARS,
 ) -> dict:
     """
     Extracts structured text, numbered lines, and ExtractionQuality metadata
     from a PDF without OCR, external services, or PII-bearing logs.
+
+    Enforces per-page and total extracted character caps in addition to the
+    page-count cap. Application-level bounds reduce exposure but do not replace
+    process-level resource isolation against adversarial PDF parser payloads.
     """
     warnings: List[str] = []
+    safe_page_cap = max(500, int(max_page_chars))
+    safe_total_cap = max(1000, int(max_total_chars))
+    page_text_truncated = False
+    total_text_truncated = False
     try:
         pages_lines: List[List[str]] = []
         empty_pages: List[int] = []
@@ -261,6 +273,7 @@ def extract_resume_from_pdf(
         hyperlinks_count = 0
         suspected_multicolumn = False
         raw_total_chars = 0
+        accumulated_extracted_chars = 0
 
         with pdfplumber.open(pdf_path) as pdf:
             page_count = len(pdf.pages)
@@ -279,12 +292,21 @@ def extract_resume_from_pdf(
                 warnings.append(f"Only the first {max_pages} of {page_count} pages were processed.")
 
             for p_idx in range(pages_to_read):
+                if accumulated_extracted_chars >= safe_total_cap:
+                    total_text_truncated = True
+                    partial_extraction = True
+                    break
+
                 page = pdf.pages[p_idx]
                 hyperlinks_count += _count_hyperlinks(page)
                 if _detect_multicolumn(page):
                     suspected_multicolumn = True
 
                 raw_text = page.extract_text() or ""
+                if len(raw_text) > safe_page_cap:
+                    raw_text = raw_text[:safe_page_cap]
+                    page_text_truncated = True
+                    partial_extraction = True
                 raw_total_chars += len(raw_text)
                 cleaned_lines = [
                     _clean_line_preserve_tokens(ln)
@@ -299,11 +321,39 @@ def extract_resume_from_pdf(
                     if row_str.lower() not in existing_norm and not any(row_str.split(" | ")[0].lower() in x for x in existing_norm):
                         cleaned_lines.append(row_str)
 
-                page_chars = sum(len(ln) for ln in cleaned_lines)
+                # Bound each page's combined text + table output and total accumulated text
+                page_kept: List[str] = []
+                page_chars = 0
+                for ln in cleaned_lines:
+                    if page_chars + len(ln) > safe_page_cap:
+                        page_text_truncated = True
+                        partial_extraction = True
+                        remaining_page = safe_page_cap - page_chars
+                        if remaining_page > 0:
+                            page_kept.append(ln[:remaining_page])
+                            page_chars += remaining_page
+                        break
+                    if accumulated_extracted_chars + page_chars + len(ln) > safe_total_cap:
+                        total_text_truncated = True
+                        partial_extraction = True
+                        remaining_total = safe_total_cap - (accumulated_extracted_chars + page_chars)
+                        if remaining_total > 0:
+                            page_kept.append(ln[:remaining_total])
+                            page_chars += remaining_total
+                        break
+                    page_kept.append(ln)
+                    page_chars += len(ln)
+
+                accumulated_extracted_chars += page_chars
                 chars_per_page.append(page_chars)
                 if page_chars == 0:
                     empty_pages.append(p_idx + 1)
-                pages_lines.append(cleaned_lines)
+                pages_lines.append(page_kept)
+
+        if page_text_truncated:
+            warnings.append(f"One or more pages exceeded the per-page extraction limit ({safe_page_cap} chars) and were truncated.")
+        if total_text_truncated:
+            warnings.append(f"Document exceeded the total extraction limit ({safe_total_cap} chars); remaining content was omitted.")
 
         pages_lines, duplicate_headers_removed = _remove_repeated_headers_footers(pages_lines)
 
@@ -408,6 +458,8 @@ def extract_resume_from_pdf(
             "hyperlinks_count": hyperlinks_count,
             "partial_extraction": partial_extraction,
             "content_omitted": content_omitted,
+            "page_text_truncated": page_text_truncated,
+            "total_text_truncated": total_text_truncated,
             "omitted_char_count": omitted_chars,
             "omitted_sections": omitted_sections,
             "extraction_quality": quality,

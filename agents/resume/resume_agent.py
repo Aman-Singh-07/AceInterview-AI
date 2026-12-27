@@ -150,7 +150,19 @@ def analyze_resume(
             "warnings": [],
         }
     else:
-        extracted = extract_resume_from_pdf(pdf_path)
+        from flask import current_app, has_app_context
+        from utils.pdf_parser import MAX_PAGE_EXTRACTED_CHARS, MAX_TOTAL_EXTRACTED_CHARS
+        if has_app_context():
+            max_page_chars = int(current_app.config.get("PDF_MAX_PAGE_EXTRACTED_CHARS", MAX_PAGE_EXTRACTED_CHARS))
+            max_total_chars = int(current_app.config.get("PDF_MAX_TOTAL_EXTRACTED_CHARS", MAX_TOTAL_EXTRACTED_CHARS))
+        else:
+            max_page_chars = MAX_PAGE_EXTRACTED_CHARS
+            max_total_chars = MAX_TOTAL_EXTRACTED_CHARS
+        extracted = extract_resume_from_pdf(
+            pdf_path,
+            max_page_chars=max_page_chars,
+            max_total_chars=max_total_chars,
+        )
         if extracted.get("error"):
             return {
                 "status": "error",

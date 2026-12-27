@@ -1,21 +1,214 @@
+from collections import deque
 from contextlib import contextmanager
 import glob
 import json
+import logging
 import os
 import re
 import tempfile
 import threading
 import time
 import uuid
-from flask import current_app
+from flask import current_app, has_app_context
 
 _UUID_V4_RE = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')
 
 
+class JobCapacityError(RuntimeError):
+    """Raised when bounded in-process background-job capacity is exhausted."""
+
+
 class JobManager:
+    """
+    File-backed job state store with bounded in-process background execution.
+
+    Scope limitation: `_admission_lock`, `_pending_queue`, and `_job_locks` are
+    process-local and designed strictly for the supported single-worker Gunicorn
+    deployment (`--workers 1 --worker-class gthread --threads 8`). They do NOT
+    enforce global caps across multiple OS worker processes or replicas.
+    """
     _locks_guard = threading.Lock()
     _job_locks = {}
     _MAX_LOCK_ENTRIES = 256
+
+    _admission_lock = threading.Lock()
+    _pending_queue = deque()
+    _active_jobs = 0
+    _queued_jobs = 0
+
+    @classmethod
+    def get_capacity_snapshot(cls):
+        """Returns current in-process admission counters for diagnostics/testing."""
+        with cls._admission_lock:
+            return {
+                'active': cls._active_jobs,
+                'queued': cls._queued_jobs,
+                'queue_depth': len(cls._pending_queue),
+            }
+
+    @classmethod
+    def _run_job_item(cls, item):
+        target, args, job_id = item
+        try:
+            target(*args)
+        except Exception as exc:
+            logging.error(
+                "background_job_failed job=%s error_class=%s",
+                str(job_id or "-")[:8],
+                type(exc).__name__,
+            )
+            if job_id and has_app_context():
+                try:
+                    cls.update_job(
+                        job_id,
+                        "failed",
+                        error="An unexpected error occurred during analysis.",
+                        retryable=False,
+                        failure_category="internal_error",
+                    )
+                except Exception:
+                    pass
+
+    @classmethod
+    def _worker_loop(cls, initial_item):
+        item = initial_item
+        while item is not None:
+            try:
+                cls._run_job_item(item)
+            finally:
+                with cls._admission_lock:
+                    if cls._pending_queue:
+                        next_item = cls._pending_queue.popleft()
+                        cls._queued_jobs = max(0, cls._queued_jobs - 1)
+                        item = next_item
+                    else:
+                        cls._active_jobs = max(0, cls._active_jobs - 1)
+                        item = None
+
+    @classmethod
+    def _start_worker_thread(cls, item):
+        _, _, job_id = item
+        label = str(job_id or "job")[:8]
+        t = threading.Thread(
+            target=cls._worker_loop,
+            args=(item,),
+            name=f"ace-job-{label}",
+        )
+        t.start()
+        return t
+
+    @classmethod
+    def _release_active_slot_or_drain(cls):
+        """
+        Releases one reserved active slot if a job failed before its thread
+        started, promoting a queued job if one is already waiting.
+        """
+        promoted = None
+        with cls._admission_lock:
+            if cls._pending_queue:
+                promoted = cls._pending_queue.popleft()
+                cls._queued_jobs = max(0, cls._queued_jobs - 1)
+            else:
+                cls._active_jobs = max(0, cls._active_jobs - 1)
+                return
+        try:
+            cls._start_worker_thread(promoted)
+        except Exception as exc:
+            logging.error("background_job_promote_failed error_class=%s", type(exc).__name__)
+            with cls._admission_lock:
+                cls._active_jobs = max(0, cls._active_jobs - 1)
+
+    @classmethod
+    def submit_with_admission(
+        cls,
+        create_job_fn,
+        target,
+        args_builder,
+        *,
+        max_concurrent=2,
+        max_queued=4,
+    ):
+        """
+        Atomically admits a job within strict in-process limits (max_concurrent
+        executing + max_queued waiting), creates job metadata, and either starts
+        a worker thread or enqueues for execution by the next finishing worker.
+
+        Raises JobCapacityError immediately when capacity is exhausted — never
+        creates unbounded threads or queues, and never leaks slots on error.
+        """
+        max_c = max(1, int(max_concurrent))
+        max_q = max(0, int(max_queued))
+
+        with cls._admission_lock:
+            if cls._active_jobs < max_c:
+                cls._active_jobs += 1
+                mode = 'run'
+            elif cls._queued_jobs < max_q:
+                cls._queued_jobs += 1
+                mode = 'queue'
+            else:
+                raise JobCapacityError(
+                    "Resume analysis capacity is currently full. Please retry shortly."
+                )
+
+        job_id = None
+        try:
+            job_id = create_job_fn()
+            args = args_builder(job_id)
+        except Exception:
+            if mode == 'run':
+                cls._release_active_slot_or_drain()
+            else:
+                with cls._admission_lock:
+                    cls._queued_jobs = max(0, cls._queued_jobs - 1)
+            raise
+
+        item = (target, args, job_id)
+        if mode == 'run':
+            try:
+                cls._start_worker_thread(item)
+            except Exception:
+                cls._release_active_slot_or_drain()
+                try:
+                    cls.update_job(
+                        job_id,
+                        "failed",
+                        error="Unable to start analysis worker right now. Please retry shortly.",
+                        retryable=True,
+                        failure_category="worker_start_error",
+                    )
+                except Exception:
+                    pass
+                raise
+            return job_id
+
+        # mode == 'queue': if an active slot freed while job metadata was being
+        # created, promote immediately so queued work can never be stranded.
+        promote_now = False
+        with cls._admission_lock:
+            if cls._active_jobs < max_c:
+                cls._queued_jobs = max(0, cls._queued_jobs - 1)
+                cls._active_jobs += 1
+                promote_now = True
+            else:
+                cls._pending_queue.append(item)
+        if promote_now:
+            try:
+                cls._start_worker_thread(item)
+            except Exception:
+                cls._release_active_slot_or_drain()
+                try:
+                    cls.update_job(
+                        job_id,
+                        "failed",
+                        error="Unable to start analysis worker right now. Please retry shortly.",
+                        retryable=True,
+                        failure_category="worker_start_error",
+                    )
+                except Exception:
+                    pass
+                raise
+        return job_id
 
     @classmethod
     @contextmanager

@@ -59,10 +59,46 @@ def _ensure_cleanup_sweeper(app):
 
 
 def create_app():
+    from werkzeug.middleware.proxy_fix import ProxyFix
+
     app = Flask(__name__)
     app.config.from_object(Config)
     Config.validate_for_runtime(app.config)
-    
+
+    # Warn loudly when non-test startup omits FLASK_ENV=production or runs multi-worker
+    # with in-process memory rate limits / job admission.
+    flask_env = str(os.environ.get('FLASK_ENV', '')).strip().lower()
+    if not app.config.get('TESTING') and not os.environ.get('PYTEST_CURRENT_TEST'):
+        if not flask_env:
+            logging.warning(
+                "FLASK_ENV is unset; development defaults are active (ephemeral SECRET_KEY "
+                "and non-Secure session cookies if unset). Set FLASK_ENV=production for deployment."
+            )
+        storage_uri = str(app.config.get('RATELIMIT_STORAGE_URI') or 'memory://')
+        web_concurrency = os.environ.get('WEB_CONCURRENCY') or os.environ.get('GUNICORN_WORKERS')
+        if web_concurrency and str(web_concurrency).strip().isdigit() and int(web_concurrency) > 1:
+            logging.warning(
+                "WEB_CONCURRENCY=%s detected; in-process job admission caps and memory:// "
+                "rate limits are NOT shared across multiple worker processes. Use --workers 1 "
+                "or configure a shared RATELIMIT_STORAGE_URI.",
+                int(web_concurrency),
+            )
+        elif app.config.get('IS_PRODUCTION') and storage_uri == 'memory://':
+            logging.info(
+                "rate_limiter storage=memory:// scope=single_worker "
+                "(supported strictly with --workers 1 gthread deployment)."
+            )
+
+    # Apply ProxyFix strictly with the explicit validated hop count BEFORE routes/limiter.
+    proxy_hops = int(app.config.get('TRUST_PROXY_COUNT') or 0)
+    if proxy_hops > 0:
+        app.wsgi_app = ProxyFix(
+            app.wsgi_app,
+            x_for=proxy_hops,
+            x_proto=proxy_hops,
+            x_host=proxy_hops,
+        )
+
     os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
     # Clean expired abandoned resumes & stale jobs immediately on startup/restart
     _run_retention_sweep(app)
@@ -83,10 +119,16 @@ def create_app():
     os.makedirs(app.config['SESSION_FILE_DIR'], exist_ok=True)
     Session(app)
 
-    # Initialize Extensions (CSRF, Limiter)
+    # Initialize Extensions (CSRF, Limiter) — fail closed on limiter storage errors
     from extensions import csrf, limiter
     csrf.init_app(app)
-    limiter.init_app(app)
+    try:
+        limiter.init_app(app)
+    except Exception as exc:
+        logging.error("rate_limiter_init_failed error_class=%s", type(exc).__name__)
+        raise RuntimeError(
+            "Failed to initialize rate limiter storage backend. Verify RATELIMIT_STORAGE_URI."
+        ) from None
 
     @app.after_request
     def set_security_headers(response):

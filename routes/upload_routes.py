@@ -1,5 +1,4 @@
 import os
-import threading
 from flask import Blueprint, render_template, request, jsonify, current_app, session
 from utils.file_validator import (
     validate_file,
@@ -8,12 +7,14 @@ from utils.file_validator import (
     is_resume_within_retention,
     delete_resume_if_inactive,
     cleanup_abandoned_resumes,
+    MAX_FILE_SIZE,
+    MAX_UPLOAD_PAGES,
 )
 from schemas.role_catalog import UPLOAD_ROLE_CHOICES
 from services.dashboard_presenter import build_dashboard_evidence_view
 from services.resume_service import run_dashboard_analysis
 from services.role_matcher import MAX_JD_CHARS, normalize_job_description
-from utils.job_manager import JobManager
+from utils.job_manager import JobCapacityError, JobManager
 from utils.session_manager import (
     save_resume_analysis,
     is_resume_already_analyzed,
@@ -100,14 +101,16 @@ def handle_upload():
     if jd_err:
         return jsonify({'status': 'error', 'message': jd_err}), 400
 
-    # 1. Validate File (extension, size, PDF header, PDF structure) BEFORE clearing session state
-    is_valid, error_message = validate_file(file)
+    # 1. Validate File (extension, size, PDF header, PDF structure, page cap) BEFORE clearing session state
+    max_file_size = int(current_app.config.get('PDF_MAX_FILE_SIZE_BYTES', MAX_FILE_SIZE))
+    max_upload_pages = int(current_app.config.get('PDF_MAX_UPLOAD_PAGES', MAX_UPLOAD_PAGES))
+    is_valid, error_message = validate_file(file, max_file_size=max_file_size, max_pages=max_upload_pages)
     if not is_valid:
         return jsonify({'status': 'error', 'message': error_message}), 400
 
     # 2. Secure and Save within canonical resumes directory BEFORE clearing existing session progress
     safe_filepath = None
-    saved = False
+    registered = False
     try:
         safe_filename = generate_secure_filename(file.filename)
         resume_dir = os.path.join(current_app.config['UPLOAD_FOLDER'], 'resumes')
@@ -118,13 +121,13 @@ def handle_upload():
             return jsonify({'status': 'error', 'message': 'Invalid target file path.'}), 400
 
         file.save(safe_filepath)
-        saved = True
 
         previous_filename = session.get('uploaded_filename')
 
         # Clear prior pipeline state strictly after the new PDF is validated AND persisted
         clear_pipeline_state()
         register_uploaded_resume(safe_filename, target_role)
+        registered = True
         session['uploaded_seniority'] = target_seniority
         session['jd_provided'] = bool(job_description)
         if job_description:
@@ -150,7 +153,7 @@ def handle_upload():
         }), 200
 
     except Exception:
-        if not saved and safe_filepath and os.path.isfile(safe_filepath) and not os.path.islink(safe_filepath):
+        if not registered and safe_filepath and os.path.isfile(safe_filepath) and not os.path.islink(safe_filepath):
             try:
                 os.remove(safe_filepath)
             except OSError:
@@ -353,25 +356,49 @@ def api_dashboard_start():
             }), 410
 
         owner_token = get_or_create_job_owner_token()
-        job_id = JobManager.create_job(filename=filename, role=role, owner_token=owner_token)
-        register_active_job(job_id, role=role)
-
         target_seniority = session.get('uploaded_seniority') or 'unspecified'
         job_description = session.get('uploaded_jd') or ''
-        thread = threading.Thread(
-            target=run_dashboard_analysis,
-            args=(
-                current_app._get_current_object(),
-                safe_filepath,
-                role,
-                job_id,
-                filename,
-                owner_token,
-                target_seniority,
-                job_description,
+        app_obj = current_app._get_current_object()
+        max_concurrent = int(current_app.config.get('MAX_CONCURRENT_ANALYSIS_JOBS', 2))
+        max_queued = int(current_app.config.get('MAX_QUEUED_ANALYSIS_JOBS', 4))
+
+        def _create_registered_job():
+            new_job_id = JobManager.create_job(filename=filename, role=role, owner_token=owner_token)
+            register_active_job(new_job_id, role=role)
+            return new_job_id
+
+        try:
+            job_id = JobManager.submit_with_admission(
+                _create_registered_job,
+                run_dashboard_analysis,
+                lambda jid: (
+                    app_obj,
+                    safe_filepath,
+                    role,
+                    jid,
+                    filename,
+                    owner_token,
+                    target_seniority,
+                    job_description,
+                ),
+                max_concurrent=max_concurrent,
+                max_queued=max_queued,
             )
-        )
-        thread.start()
+        except JobCapacityError as exc:
+            resp = jsonify({
+                'status': 'error',
+                'message': str(exc),
+                'retryable': True,
+            })
+            resp.status_code = 503
+            resp.headers['Retry-After'] = '5'
+            return resp
+        except Exception:
+            return jsonify({
+                'status': 'error',
+                'message': 'Unable to start resume analysis right now. Please try again shortly.',
+                'retryable': True,
+            }), 503
 
         return jsonify({"status": "success", "job_id": job_id})
 
