@@ -60,6 +60,40 @@ def _ensure_cleanup_sweeper(app):
         return True
 
 
+def _is_cacheable_public_api_get():
+    """
+    True strictly for non-personalized, public read-only problem detail GETs
+    returning 200 or 304 (error responses are never cached).
+    """
+    if request.method != 'GET':
+        return False
+    path = request.path or ''
+    if path.startswith('/api/coding/problems/'):
+        return True
+    return False
+
+
+def _apply_cache_policy(response):
+    """
+    Centralizes sensitive-response Cache-Control protections without penalizing
+    static assets or genuinely public non-personalized metadata GETs.
+    """
+    path = request.path or ''
+    if path.startswith('/static/'):
+        return
+    if _is_cacheable_public_api_get() and response.status_code in (200, 304):
+        if 'Cache-Control' in response.headers:
+            return
+    existing_cc = response.headers.get('Cache-Control', '')
+    if existing_cc and 'no-store' in existing_cc.lower():
+        response.headers.setdefault('Pragma', 'no-cache')
+        response.headers.setdefault('Expires', '0')
+        return
+    response.headers['Cache-Control'] = 'no-store'
+    response.headers['Pragma'] = 'no-cache'
+    response.headers['Expires'] = '0'
+
+
 def create_app():
     from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -137,8 +171,13 @@ def create_app():
         from config import validate_code_runner_origin
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['X-Frame-Options'] = 'DENY'
-        response.headers['X-XSS-Protection'] = '1; mode=block'
         response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+        response.headers['Permissions-Policy'] = (
+            'camera=(), microphone=(), geolocation=(), payment=(), usb=()'
+        )
+        # Do not emit deprecated X-XSS-Protection filter header (Phase 9F-B).
+        response.headers.pop('X-XSS-Protection', None)
+
         runner_origin = validate_code_runner_origin(
             app.config.get('CODE_RUNNER_ORIGIN'),
             is_production=bool(app.config.get('IS_PRODUCTION', False)),
@@ -147,14 +186,31 @@ def create_app():
         # Never permit same-origin framing of the runner into Flask's own origin.
         request_origin = request.host_url.rstrip('/').lower()
         frame_src = runner_origin if (runner_origin and runner_origin.lower() != request_origin) else "'none'"
+        # style-src keeps 'unsafe-inline' only for existing inline style attributes/print CSS;
+        # script-src enforces zero inline scripts or eval on the Flask app origin.
         response.headers['Content-Security-Policy'] = (
             "default-src 'self'; "
+            "base-uri 'self'; "
+            "object-src 'none'; "
+            "frame-ancestors 'none'; "
+            "form-action 'self'; "
             "script-src 'self' https://cdn.jsdelivr.net; "
             "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; "
             "font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; "
             "img-src 'self' data:; "
             f"frame-src {frame_src}"
         )
+
+        # HSTS is opt-in and emitted strictly over verified HTTPS in production
+        # (never includeSubDomains or preload without domain-wide HTTPS verification).
+        if (
+            app.config.get('IS_PRODUCTION')
+            and app.config.get('ENABLE_HSTS')
+            and request.is_secure
+        ):
+            response.headers['Strict-Transport-Security'] = 'max-age=31536000'
+
+        _apply_cache_policy(response)
         return response
 
     @app.before_request

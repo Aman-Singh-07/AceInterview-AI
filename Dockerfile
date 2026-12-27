@@ -10,18 +10,20 @@ ENV FLASK_ENV=production
 ENV FLASK_DEBUG=0
 ENV PORT=5000
 
-# Install dependencies
+# Install pinned runtime-only dependencies using the base image's validated pip
+# (avoids unpinned `pip install --upgrade pip` drift; dev/test tools live in requirements-dev.txt).
 COPY requirements.txt .
-RUN pip install --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy application code (filtered by .dockerignore)
+# Copy application code (filtered by .dockerignore) as root-owned read-only
 COPY . .
 
-# Create runtime directories and non-root user
-RUN mkdir -p /app/uploads /app/flask_session && \
+# Create non-root runtime user and grant write access ONLY to required runtime directories
+RUN mkdir -p /app/uploads/resumes /app/uploads/jobs /app/flask_session && \
+    chmod -R a+rX,go-w /app && \
     adduser --disabled-password --gecos '' myuser && \
-    chown -R myuser:myuser /app
+    chown -R myuser:myuser /app/uploads /app/flask_session && \
+    chmod 700 /app/uploads /app/flask_session
 USER myuser
 
 EXPOSE 5000

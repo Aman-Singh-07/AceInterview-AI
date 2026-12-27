@@ -109,8 +109,8 @@ python3 -m venv venv
 source venv/bin/activate          # Linux / WSL / macOS
 # venv\Scripts\Activate.ps1       # Windows PowerShell
 
-# 3. Install dependencies
-pip install -r requirements.txt
+# 3. Install dependencies (use requirements-dev.txt for local pytest tooling)
+pip install -r requirements-dev.txt
 
 # 4. Copy the environment template and configure locally
 cp .env.example .env
@@ -159,7 +159,7 @@ Verified prior to Phase 9E at **`471 passed, 0 failed, 0 skipped`** on commit `5
 
 ### Render (Native Python 3)
 
-- **Build Command:** `pip install --upgrade pip && pip install -r requirements.txt`
+- **Build Command:** `pip install -r requirements.txt`
 - **Start Command:**
   ```bash
   gunicorn --workers 1 --worker-class gthread --threads 8 --timeout 180 --graceful-timeout 30 --keep-alive 5 --bind 0.0.0.0:${PORT:-5000} "app:create_app()"

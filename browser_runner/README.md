@@ -47,7 +47,12 @@ Cloudflare Pages Free supports custom response headers via `_headers` (required 
 2. Create a Pages project connected to the repository (or Direct Upload of `browser_runner/`):
    - **Root directory / Build output directory:** `browser_runner`
    - **Build command:** *(leave empty — pure static site)*
-3. **Before publishing**, edit `browser_runner/_headers` and replace `https://YOUR-ACEINTERVIEW-APP-ORIGIN` with your exact deployed Flask HTTPS origin (e.g., `https://aceinterview-ai-26i2.onrender.com`).
+3. **Before publishing**, generate `browser_runner/_headers` for your verified deployed Flask HTTPS origin (the checked-in `_headers` file intentionally fails closed with `frame-ancestors 'none'` so no placeholder or unintended origin is ever shipped):
+   ```bash
+   ACE_APP_ORIGIN=https://<verified-flask-origin> node browser_runner/build_headers.mjs
+   node browser_runner/build_headers.mjs --check --require-origin
+   ```
+   *(Do not pass wildcards or unverified origins. `--check` rejects placeholders, wildcards, or missing `connect-src 'none'` on JS/Java execution workers.)*
 4. Note the generated `https://<project>.pages.dev` origin (do not hardcode an unregistered domain in source control).
 5. On the Render Flask service, set environment variable:
    ```

@@ -181,12 +181,14 @@ def _build_runtime_settings(env=None):
     debug = _str_to_bool(source.get('FLASK_DEBUG'), default=False)
     raw_secret = source.get('SECRET_KEY')
     cookie_secure = _str_to_bool(source.get('SESSION_COOKIE_SECURE'), default=is_production)
+    enable_hsts = _str_to_bool(source.get('ENABLE_HSTS'), default=False)
     return {
         'flask_env': flask_env,
         'is_production': is_production,
         'debug': debug,
         'raw_secret': raw_secret,
         'cookie_secure': cookie_secure,
+        'enable_hsts': enable_hsts,
     }
 
 
@@ -324,6 +326,7 @@ class Config:
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = 'Lax'
     SESSION_COOKIE_SECURE = _settings['cookie_secure']
+    ENABLE_HSTS = _settings['enable_hsts']
 
     @classmethod
     def validate_for_runtime(cls, app_config=None, env=None):

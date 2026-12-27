@@ -187,18 +187,25 @@ def coding_setup():
     )
 
 
-def _etag_json_response(payload, max_age=60):
+def _etag_json_response(payload, max_age=60, no_store=False):
     body = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     etag = '"' + hashlib.sha256(body.encode("utf-8")).hexdigest()[:24] + '"'
+    cache_val = "private, no-store" if no_store else f"private, max-age={max_age}"
     if request.headers.get("If-None-Match") == etag:
         resp = make_response("", 304)
         resp.headers["ETag"] = etag
-        resp.headers["Cache-Control"] = f"private, max-age={max_age}"
+        resp.headers["Cache-Control"] = cache_val
+        if no_store:
+            resp.headers["Pragma"] = "no-cache"
+            resp.headers["Expires"] = "0"
         return resp
     resp = make_response(body, 200)
     resp.headers["Content-Type"] = "application/json; charset=utf-8"
     resp.headers["ETag"] = etag
-    resp.headers["Cache-Control"] = f"private, max-age={max_age}"
+    resp.headers["Cache-Control"] = cache_val
+    if no_store:
+        resp.headers["Pragma"] = "no-cache"
+        resp.headers["Expires"] = "0"
     return resp
 
 
@@ -226,7 +233,8 @@ def api_list_coding_problems():
     except OSError:
         return jsonify({"status": "error", "message": "Problem catalogue is temporarily unavailable."}), 503
 
-    return _etag_json_response({"status": "success", **listing}, max_age=60)
+    # Problem list ordering incorporates session role/skills/gaps -> never cache
+    return _etag_json_response({"status": "success", **listing}, no_store=True)
 
 
 @coding_bp.route('/api/coding/problems/<problem_id>', methods=['GET'])
