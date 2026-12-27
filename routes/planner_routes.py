@@ -39,7 +39,7 @@ from services.roadmap_planner import (
     make_custom_skill_record,
     normalize_stored_state,
 )
-from utils.session_manager import get_assessment_summary
+from utils.session_manager import ensure_session_started_at, get_assessment_summary
 
 planner_bp = Blueprint("planner", __name__)
 
@@ -65,8 +65,12 @@ def _get_json_object():
 
 
 def _save_stored_state(state: dict) -> None:
-    state["updated_at"] = datetime.now(timezone.utc).isoformat()
+    now_iso = datetime.now(timezone.utc).isoformat()
+    if not state.get("created_at"):
+        state["created_at"] = now_iso
+    state["updated_at"] = now_iso
     session[PLANNER_SESSION_KEY] = state
+    ensure_session_started_at()
     session.modified = True
 
 

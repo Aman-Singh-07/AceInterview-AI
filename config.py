@@ -1,3 +1,4 @@
+from datetime import timedelta
 import os
 import re
 from urllib.parse import urlsplit
@@ -318,6 +319,7 @@ class Config:
     SESSION_TYPE = 'filesystem'
     SESSION_FILE_DIR = os.path.join(os.path.dirname(__file__), 'flask_session')
     SESSION_PERMANENT = False
+    PERMANENT_SESSION_LIFETIME = timedelta(hours=24)
     SESSION_USE_SIGNER = True
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = 'Lax'

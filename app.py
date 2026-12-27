@@ -19,13 +19,15 @@ _cleanup_sweepers = {}
 
 
 def _run_retention_sweep(app):
-    """Runs one safe sweep of expired temp resumes and stale job metadata."""
+    """Runs one safe sweep of expired temp resumes, stale jobs, and expired server sessions."""
     from utils.file_validator import cleanup_abandoned_resumes
     from utils.job_manager import JobManager
+    from utils.session_manager import cleanup_expired_session_files
     with app.app_context():
         try:
             JobManager.cleanup_stale_jobs()
             cleanup_abandoned_resumes(app.config['UPLOAD_FOLDER'])
+            cleanup_expired_session_files(app)
         except Exception as exc:
             logging.warning("retention_sweep_error type=%s", type(exc).__name__)
 
@@ -99,8 +101,13 @@ def create_app():
             x_host=proxy_hops,
         )
 
+    # Initialize Server-Side Session BEFORE startup sweep so session_interface is available
+    from flask_session import Session
+    os.makedirs(app.config['SESSION_FILE_DIR'], exist_ok=True)
+    Session(app)
+
     os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
-    # Clean expired abandoned resumes & stale jobs immediately on startup/restart
+    # Clean expired abandoned resumes, stale jobs, & expired sessions immediately on startup
     _run_retention_sweep(app)
     if not app.config.get('TESTING') and not os.environ.get('PYTEST_CURRENT_TEST'):
         _ensure_cleanup_sweeper(app)
@@ -113,11 +120,6 @@ def create_app():
     app.register_blueprint(report_bp)
     app.register_blueprint(planner_bp)
     app.register_blueprint(progress_report_bp)
-    
-    # Initialize Server-Side Session
-    from flask_session import Session
-    os.makedirs(app.config['SESSION_FILE_DIR'], exist_ok=True)
-    Session(app)
 
     # Initialize Extensions (CSRF, Limiter) — fail closed on limiter storage errors
     from extensions import csrf, limiter

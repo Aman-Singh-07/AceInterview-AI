@@ -1,6 +1,7 @@
 from collections import deque
 from contextlib import contextmanager
 import glob
+import hashlib
 import json
 import logging
 import os
@@ -36,6 +37,182 @@ class JobManager:
     _active_jobs = 0
     _queued_jobs = 0
 
+    _revoked_owners_lock = threading.Lock()
+    _revoked_owners = {}
+    _MAX_REVOKED_OWNERS = 1024
+    _REVOKED_OWNER_TTL_SECONDS = 3600
+
+    @staticmethod
+    def _hash_owner_token(owner_token):
+        if not owner_token or not isinstance(owner_token, str):
+            return None
+        return hashlib.sha256(owner_token.encode("utf-8")).hexdigest()[:32]
+
+    @classmethod
+    def revoke_owner(cls, owner_token, ttl_seconds=None):
+        """Records a bounded, TTL-expiring hashed tombstone for a cleared/replaced session owner."""
+        owner_hash = cls._hash_owner_token(owner_token)
+        if not owner_hash:
+            return False
+        ttl = cls._REVOKED_OWNER_TTL_SECONDS if ttl_seconds is None else max(60, int(ttl_seconds))
+        now = time.time()
+        with cls._revoked_owners_lock:
+            expired = [k for k, exp in cls._revoked_owners.items() if exp <= now]
+            for k in expired:
+                cls._revoked_owners.pop(k, None)
+            cls._revoked_owners[owner_hash] = now + ttl
+            if len(cls._revoked_owners) > cls._MAX_REVOKED_OWNERS:
+                oldest = sorted(cls._revoked_owners.items(), key=lambda kv: kv[1])
+                for k, _ in oldest[: len(cls._revoked_owners) - cls._MAX_REVOKED_OWNERS]:
+                    cls._revoked_owners.pop(k, None)
+        return True
+
+    @classmethod
+    def is_owner_revoked(cls, owner_token):
+        """True when owner_token has an active revocation tombstone."""
+        owner_hash = cls._hash_owner_token(owner_token)
+        if not owner_hash:
+            return False
+        now = time.time()
+        with cls._revoked_owners_lock:
+            exp = cls._revoked_owners.get(owner_hash)
+            if exp is None:
+                return False
+            if exp <= now:
+                cls._revoked_owners.pop(owner_hash, None)
+                return False
+            return True
+
+    @classmethod
+    def is_job_cancelled(cls, job_id):
+        """True when job metadata is cancelled or its owner session has been revoked."""
+        if not cls.is_valid_job_id(job_id):
+            return False
+        job_file = cls._get_job_file(job_id)
+        if not job_file:
+            return False
+        with cls._job_lock(job_id):
+            if not os.path.isfile(job_file) or os.path.islink(job_file):
+                return False
+            try:
+                with open(job_file, 'r', encoding='utf-8') as f:
+                    job_data = json.load(f)
+            except (OSError, json.JSONDecodeError):
+                return False
+        if not isinstance(job_data, dict):
+            return False
+        if job_data.get('status') == 'cancelled' or job_data.get('cancelled') is True:
+            return True
+        return cls.is_owner_revoked(job_data.get('owner_token'))
+
+    @classmethod
+    def cancel_jobs_for_owner(cls, owner_token, upload_folder=None):
+        """
+        Owner-scoped cancellation: revokes owner_token, marks active jobs
+        cancelled (stripping data), deletes finished job JSON files for that
+        owner, purges matching queued items from _pending_queue without leaking
+        admission slots, and removes inactive temp PDFs owned by those jobs.
+        Never affects any other user's jobs, queue entries, or files.
+        """
+        summary = {
+            'revoked': False,
+            'cancelled_ids': [],
+            'removed_pending': 0,
+            'deleted_job_files': 0,
+        }
+        if not owner_token or not isinstance(owner_token, str):
+            return summary
+
+        summary['revoked'] = cls.revoke_owner(owner_token)
+        effective_upload = upload_folder
+        if effective_upload is None and has_app_context():
+            effective_upload = current_app.config.get('UPLOAD_FOLDER')
+        if not effective_upload:
+            return summary
+
+        jobs_dir = os.path.join(effective_upload, 'jobs')
+        if not os.path.isdir(jobs_dir) or os.path.islink(jobs_dir):
+            return summary
+
+        jobs_real = os.path.realpath(jobs_dir)
+        owner_filenames = set()
+        now = time.time()
+
+        for filepath in glob.glob(os.path.join(jobs_dir, "*.json")):
+            stem = os.path.splitext(os.path.basename(filepath))[0]
+            if not cls.is_valid_job_id(stem):
+                continue
+            if os.path.islink(filepath):
+                continue
+            fp_real = os.path.realpath(filepath)
+            try:
+                if os.path.commonpath([jobs_real, fp_real]) != jobs_real or os.path.dirname(fp_real) != jobs_real:
+                    continue
+            except ValueError:
+                continue
+            with cls._job_lock(stem):
+                if not os.path.isfile(fp_real) or os.path.islink(fp_real):
+                    continue
+                try:
+                    with open(fp_real, 'r', encoding='utf-8') as f:
+                        job_data = json.load(f)
+                except (OSError, json.JSONDecodeError):
+                    continue
+                if not isinstance(job_data, dict) or job_data.get('owner_token') != owner_token:
+                    continue
+                fn = job_data.get('filename')
+                if isinstance(fn, str) and fn:
+                    owner_filenames.add(fn)
+                if job_data.get('status') in ('queued', 'running'):
+                    cancelled_record = {
+                        'status': 'cancelled',
+                        'cancelled': True,
+                        'cancelled_at': now,
+                        'created_at': job_data.get('created_at', now),
+                        'owner_token': owner_token,
+                        'filename': fn,
+                        'role': job_data.get('role'),
+                        'error': 'Session was cleared.',
+                        'retryable': False,
+                        'resume_retained': False,
+                        'retain_until': None,
+                        'data': None,
+                    }
+                    cls._atomic_write_json(fp_real, cancelled_record)
+                    summary['cancelled_ids'].append(stem)
+                else:
+                    try:
+                        os.remove(fp_real)
+                        summary['deleted_job_files'] += 1
+                    except OSError:
+                        pass
+
+        cancelled_set = set(summary['cancelled_ids'])
+        if cancelled_set:
+            with cls._admission_lock:
+                if cls._pending_queue:
+                    kept = deque()
+                    removed = 0
+                    while cls._pending_queue:
+                        item = cls._pending_queue.popleft()
+                        if item[2] in cancelled_set:
+                            removed += 1
+                        else:
+                            kept.append(item)
+                    cls._pending_queue = kept
+                    cls._queued_jobs = len(cls._pending_queue)
+                    summary['removed_pending'] = removed
+
+        if owner_filenames:
+            try:
+                from utils.file_validator import delete_resume_if_inactive
+                for fn in owner_filenames:
+                    delete_resume_if_inactive(effective_upload, fn)
+            except Exception:
+                pass
+
+        return summary
+
     @classmethod
     def get_capacity_snapshot(cls):
         """Returns current in-process admission counters for diagnostics/testing."""
@@ -49,6 +226,15 @@ class JobManager:
     @classmethod
     def _run_job_item(cls, item):
         target, args, job_id = item
+        if job_id and has_app_context() and cls.is_job_cancelled(job_id):
+            try:
+                job_meta = cls.get_job(job_id)
+                if isinstance(job_meta, dict) and job_meta.get('filename'):
+                    from utils.file_validator import delete_resume_if_inactive
+                    delete_resume_if_inactive(current_app.config.get('UPLOAD_FOLDER'), job_meta.get('filename'))
+            except Exception:
+                pass
+            return
         try:
             target(*args)
         except Exception as exc:
@@ -335,6 +521,7 @@ class JobManager:
             if not os.path.isfile(job_file) or os.path.islink(job_file):
                 return
 
+            job_data = {}
             try:
                 with open(job_file, 'r', encoding='utf-8') as f:
                     job_data = json.load(f)
@@ -342,6 +529,14 @@ class JobManager:
                     job_data = {}
             except (json.JSONDecodeError, FileNotFoundError, OSError):
                 job_data = {}
+
+            # Never let a background worker overwrite or resurrect a cancelled/revoked job.
+            if status != 'cancelled' and (
+                job_data.get('status') == 'cancelled'
+                or job_data.get('cancelled') is True
+                or cls.is_owner_revoked(job_data.get('owner_token'))
+            ):
+                return
 
             job_data['status'] = status
             for k, v in kwargs.items():

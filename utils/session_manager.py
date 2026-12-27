@@ -8,10 +8,16 @@ all pages.
 """
 
 from contextlib import contextmanager
+from datetime import datetime, timezone
+import hashlib
+import logging
+import os
+import re
 import secrets
+import struct
 import threading
 import time
-from flask import session
+from flask import current_app, has_app_context, session
 
 from schemas.interview import (
     INTERVIEW_SCHEMA_VERSION,
@@ -50,6 +56,29 @@ def try_session_submission_lock(stage_name):
                     _submission_locks.pop(lock_key, None)
 
 DEFAULT_ROLE = "Software Engineer"
+
+SESSION_LIFETIME_SECONDS = 86400  # 24 hours
+SESSION_STALE_TMP_SECONDS = 900   # 15 minutes for orphaned CacheLib temp files
+_SESSION_FILE_HASH_RE = re.compile(r'^[0-9a-f]{64}$')
+_SESSION_COUNT_FILE_HASH = hashlib.sha256(b"__wz_cache_count").hexdigest()
+_session_sweep_lock = threading.Lock()
+
+OPPORTUNITY_LOCAL_STORAGE_KEYS = (
+    "ace_practice_drafts_v1",
+    "ace_practice_tests_v1",
+    "ace_practice_history_v1",
+)
+OPPORTUNITY_SESSION_STORAGE_KEYS = (
+    "ace_local_practice_last_run_v1",
+)
+
+
+def get_cleared_browser_storage_manifest():
+    """Returns exact browser-local keys scoped to one preparation opportunity."""
+    return {
+        "localStorage": list(OPPORTUNITY_LOCAL_STORAGE_KEYS),
+        "sessionStorage": list(OPPORTUNITY_SESSION_STORAGE_KEYS),
+    }
 
 STATUS_NOT_ATTEMPTED = "not_attempted"
 STATUS_IN_PROGRESS = "in_progress"
@@ -1040,32 +1069,179 @@ def get_stage_access(stage):
     return False, '/upload', 'Please upload and analyze your resume first.'
 
 
-def check_session_expiration():
+def _parse_iso_timestamp(raw_value):
+    """Parses an ISO-8601 UTC/offset timestamp into epoch seconds, or None."""
+    if not isinstance(raw_value, str) or not raw_value.strip():
+        return None
+    try:
+        cleaned = raw_value.strip()
+        if cleaned.endswith("Z"):
+            cleaned = cleaned[:-1] + "+00:00"
+        dt = datetime.fromisoformat(cleaned)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
+    except (TypeError, ValueError):
+        return None
+
+
+def _extract_session_start_ts(data):
+    """Returns the earliest authoritative session lifecycle timestamp from a session mapping."""
+    if not isinstance(data, dict):
+        return None
+    candidates = []
+    for key in ('session_started_at', 'pipeline_start_time'):
+        val = data.get(key)
+        if isinstance(val, (int, float)) and not isinstance(val, bool) and val > 0:
+            candidates.append(float(val))
+    planner_state = data.get('planner_state')
+    if isinstance(planner_state, dict):
+        created_ts = _parse_iso_timestamp(planner_state.get('created_at'))
+        if created_ts is not None and created_ts > 0:
+            candidates.append(created_ts)
+    return min(candidates) if candidates else None
+
+
+def ensure_session_started_at():
     """
-    Basic session expiration strategy. If the pipeline state is older than
-    24 hours, clears it (and removes any inactive retained temporary PDF).
+    Stamps a 24-hour lifecycle timestamp on any non-empty session lacking one
+    (resume-based, planner-only, coding/interview-only, or CSRF-initialized).
+    Never populates empty anonymous sessions so cookie-less GET / hits do not
+    create disk session files.
     """
-    start_time = session.get('pipeline_start_time')
-    if start_time:
-        if time.time() - start_time > 86400:
-            old_filename = session.get('uploaded_filename')
-            clear_pipeline_state()
-            session.pop('planner_state', None)
+    if len(session) == 0:
+        return None
+    existing = _extract_session_start_ts(dict(session))
+    if existing is not None:
+        if 'session_started_at' not in session:
+            session['session_started_at'] = existing
             session.modified = True
-            if old_filename:
-                try:
-                    from flask import has_app_context, current_app
-                    if has_app_context():
-                        from utils.file_validator import delete_resume_if_inactive
-                        delete_resume_if_inactive(current_app.config.get('UPLOAD_FOLDER'), old_filename)
-                except Exception:
-                    pass
+        return existing
+    now = time.time()
+    session['session_started_at'] = now
+    session.modified = True
+    return now
 
 
-def clear_pipeline_state():
+def has_active_opportunity_session():
     """
-    Clears every pipeline-related session key to start a fresh upload cleanly,
-    preventing stale data from contaminating the new run.
+    Read-only indicator of whether the current session holds active opportunity
+    state (uploaded resume, assessments, AI roadmap, or planner state).
+    Never mutates session data.
+    """
+    if session.get('uploaded_filename') or session.get('analyzed_filename'):
+        return True
+    if session.get('planner_state'):
+        return True
+    for key in (
+        'interview_questions', 'interview_status', 'active_problem',
+        'coding_status', 'roadmap_data', 'roadmap_status', 'ats_score',
+    ):
+        val = session.get(key)
+        if val and val != STATUS_NOT_ATTEMPTED:
+            return True
+    return False
+
+
+def _delete_current_server_session_file(sid):
+    """Deletes the active server-side session file via Flask-Session's supported API."""
+    if not sid or not has_app_context():
+        return False
+    iface = getattr(current_app, 'session_interface', None)
+    if iface is None or not hasattr(iface, '_delete_session') or not hasattr(iface, '_get_store_id'):
+        return False
+    try:
+        store_id = iface._get_store_id(sid)
+        iface._delete_session(store_id)
+        return True
+    except Exception:
+        return False
+
+
+def delete_current_session_data():
+    """
+    Explicitly deletes the current anonymous session's application-controlled
+    server data without affecting any other user or performing global clears:
+    1. Revokes job_owner_token & cancels pending/running jobs for this owner.
+    2. Evicts ONLY this owner's entries from resume_cache.
+    3. Deletes this session's inactive temporary resume PDF safely.
+    4. Clears all Flask session keys (including planner_state).
+    5. Deletes the server-side flask_session/ file and marks session modified
+       so Flask-Session removes the old session cookie.
+    """
+    old_sid = getattr(session, 'sid', None)
+    old_owner = session.get('job_owner_token')
+    old_filename = session.get('uploaded_filename') or session.get('analyzed_filename')
+    had_resume = bool(old_filename)
+    had_owner = bool(old_owner)
+
+    cancelled_jobs = 0
+    evicted_cache = 0
+    pdf_deleted = False
+
+    if old_owner:
+        try:
+            from utils.job_manager import JobManager
+            cancel_summary = JobManager.cancel_jobs_for_owner(old_owner)
+            cancelled_jobs = len(cancel_summary.get('cancelled_ids') or []) + int(
+                cancel_summary.get('deleted_job_files') or 0
+            )
+        except Exception:
+            pass
+        try:
+            from agents.resume.resume_agent import evict_resume_cache_for_owner
+            evicted_cache = evict_resume_cache_for_owner(old_owner)
+        except Exception:
+            pass
+
+    if old_filename and has_app_context():
+        try:
+            from utils.file_validator import delete_resume_if_inactive
+            pdf_deleted = bool(delete_resume_if_inactive(current_app.config.get('UPLOAD_FOLDER'), old_filename))
+        except Exception:
+            pass
+
+    session.clear()
+    session_file_deleted = _delete_current_server_session_file(old_sid)
+    session.modified = True
+
+    logging.info(
+        "session_cleared had_resume=%s had_owner=%s cancelled_jobs=%d evicted_cache=%d pdf_deleted=%s",
+        had_resume,
+        had_owner,
+        cancelled_jobs,
+        evicted_cache,
+        pdf_deleted,
+    )
+    return {
+        'cancelled_jobs': cancelled_jobs,
+        'evicted_cache': evicted_cache,
+        'pdf_deleted': pdf_deleted,
+        'session_file_deleted': session_file_deleted,
+    }
+
+
+def check_session_expiration(max_age_seconds=SESSION_LIFETIME_SECONDS):
+    """
+    Consistent 24-hour session expiration across resume-based, planner-only,
+    and anonymous sessions. Clears expired state, deletes server-side session
+    file, revokes background jobs, evicts owner cache, and deletes inactive PDF.
+    """
+    if len(session) == 0:
+        return False
+    start_ts = _extract_session_start_ts(dict(session))
+    if start_ts is not None and (time.time() - start_ts) > max_age_seconds:
+        delete_current_session_data()
+        return True
+    ensure_session_started_at()
+    return False
+
+
+def clear_pipeline_state(include_planner=True):
+    """
+    Clears every opportunity-specific session key (including planner_state by
+    default) to start a fresh preparation opportunity cleanly with a fresh
+    24-hour lifecycle timestamp.
     """
     keys_to_clear = [
         'target_role', 'ats_score', 'resume_predicted_interview_score',
@@ -1091,13 +1267,184 @@ def clear_pipeline_state():
         'coding_is_provisional', 'coding_practice_score', 'coding_metadata',
         'overall_readiness', 'roadmap_status', 'roadmap_stale',
         'roadmap_data', 'roadmap_cache_key', 'roadmap_is_fallback', 'roadmap_is_partial',
-        'pipeline_start_time',
+        'pipeline_start_time', 'session_started_at',
     ]
+    if include_planner:
+        keys_to_clear.append('planner_state')
+
     for key in keys_to_clear:
         session.pop(key, None)
 
-    session['pipeline_start_time'] = time.time()
+    now = time.time()
+    session['pipeline_start_time'] = now
+    session['session_started_at'] = now
     session.modified = True
+
+
+def _inspect_session_file_expired(filepath, serializer, now, max_age_seconds):
+    """
+    Returns (should_delete, reason) for a recognized 64-hex CacheLib session file.
+    Handles expired CacheLib header timestamp, expired app lifecycle timestamp
+    (session_started_at / pipeline_start_time / planner_state.created_at),
+    missing-timestamp mtime expiry, and corrupted files safely.
+    """
+    try:
+        st = os.lstat(filepath)
+    except OSError:
+        return False, None
+    file_mtime = st.st_mtime
+
+    try:
+        with open(filepath, 'rb') as fh:
+            header = fh.read(4)
+            if len(header) < 4:
+                return True, 'corrupt_header'
+            pickle_time = struct.unpack('I', header)[0]
+            if pickle_time != 0 and pickle_time < now:
+                return True, 'ttl_expired'
+            if serializer is not None:
+                data = serializer.load(fh)
+            else:
+                return (now - file_mtime) > max_age_seconds, 'mtime_fallback'
+    except Exception:
+        return True, 'corrupt_payload'
+
+    if not isinstance(data, dict):
+        return True, 'corrupt_type'
+
+    start_ts = _extract_session_start_ts(data)
+    if start_ts is not None:
+        if (now - start_ts) > max_age_seconds:
+            return True, 'session_expired'
+        return False, None
+
+    if (now - file_mtime) > max_age_seconds:
+        return True, 'missing_timestamp_expired'
+    return False, None
+
+
+def cleanup_expired_session_files(
+    app_or_dir,
+    max_age_seconds=SESSION_LIFETIME_SECONDS,
+    max_entries=2000,
+    stale_tmp_seconds=SESSION_STALE_TMP_SECONDS,
+):
+    """
+    Non-blocking, symlink-proof periodic cleanup for recognized Flask-Session
+    FileSystemCache files.
+
+    - Recognizes ONLY exact 64-char lowercase hex session files (skipping
+      CacheLib's `__wz_cache_count` management hash) and stale `*.__wz_cache`
+      temp transaction files.
+    - Rejects symlinks and enforces canonical directory containment.
+    - Skips unrelated files and active valid sessions.
+    - Bounded per sweep (`max_entries`) and safe under concurrent invocations.
+    """
+    result = {
+        'scanned': 0,
+        'removed': 0,
+        'removed_tmp': 0,
+        'skipped_symlinks': 0,
+        'skipped_unrelated': 0,
+        'skipped_busy': False,
+    }
+    if not _session_sweep_lock.acquire(blocking=False):
+        result['skipped_busy'] = True
+        return result
+
+    try:
+        cache = None
+        if isinstance(app_or_dir, (str, os.PathLike)):
+            session_dir = os.fspath(app_or_dir)
+        else:
+            session_dir = app_or_dir.config.get('SESSION_FILE_DIR')
+            iface = getattr(app_or_dir, 'session_interface', None)
+            cache = getattr(iface, 'cache', None)
+
+        if not session_dir or os.path.islink(session_dir) or not os.path.isdir(session_dir):
+            return result
+
+        session_dir_real = os.path.realpath(session_dir)
+        mgmt_hash = _SESSION_COUNT_FILE_HASH
+        serializer = None
+        if cache is not None:
+            serializer = getattr(cache, 'serializer', None)
+            try:
+                mgmt_hash = os.path.basename(cache._get_filename(cache._fs_count_file))
+            except Exception:
+                mgmt_hash = _SESSION_COUNT_FILE_HASH
+
+        now = time.time()
+        removed_sessions = 0
+
+        with os.scandir(session_dir_real) as entries:
+            for entry in entries:
+                if result['scanned'] >= max_entries:
+                    break
+                name = entry.name
+                result['scanned'] += 1
+
+                if name == mgmt_hash:
+                    continue
+
+                is_session_hash = bool(_SESSION_FILE_HASH_RE.match(name))
+                is_tmp_file = name.endswith('.__wz_cache')
+                if not is_session_hash and not is_tmp_file:
+                    result['skipped_unrelated'] += 1
+                    continue
+
+                candidate = os.path.join(session_dir_real, name)
+                if os.path.islink(candidate):
+                    result['skipped_symlinks'] += 1
+                    continue
+                candidate_real = os.path.realpath(candidate)
+                try:
+                    if (
+                        os.path.commonpath([session_dir_real, candidate_real]) != session_dir_real
+                        or os.path.dirname(candidate_real) != session_dir_real
+                    ):
+                        result['skipped_symlinks'] += 1
+                        continue
+                except ValueError:
+                    result['skipped_symlinks'] += 1
+                    continue
+
+                try:
+                    if not os.path.isfile(candidate_real):
+                        continue
+                except OSError:
+                    continue
+
+                if is_tmp_file:
+                    try:
+                        if (now - os.path.getmtime(candidate_real)) > stale_tmp_seconds:
+                            os.remove(candidate_real)
+                            result['removed_tmp'] += 1
+                    except OSError:
+                        pass
+                    continue
+
+                should_delete, _ = _inspect_session_file_expired(
+                    candidate_real, serializer, now, max_age_seconds
+                )
+                if should_delete:
+                    try:
+                        os.remove(candidate_real)
+                        removed_sessions += 1
+                        result['removed'] += 1
+                    except OSError:
+                        pass
+
+        if removed_sessions > 0 and cache is not None:
+            try:
+                remaining = max(0, (cache._file_count or 0) - removed_sessions)
+                cache._update_count(value=remaining)
+            except Exception:
+                pass
+
+        return result
+    finally:
+        _session_sweep_lock.release()
 
 
 def register_uploaded_resume(filename, target_role):

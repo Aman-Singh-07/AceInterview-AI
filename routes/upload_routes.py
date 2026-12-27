@@ -20,6 +20,9 @@ from utils.session_manager import (
     is_resume_already_analyzed,
     get_full_resume_profile,
     get_workflow_state,
+    get_cleared_browser_storage_manifest,
+    has_active_opportunity_session,
+    delete_current_session_data,
     clear_pipeline_state,
     check_session_expiration,
     register_uploaded_resume,
@@ -76,8 +79,33 @@ def _normalize_seniority(raw_seniority, default='unspecified'):
 
 @upload_bp.route('/upload', methods=['GET'])
 def render_upload_page():
-    """Renders the frontend upload interface."""
-    return render_template('upload.html', role_choices=UPLOAD_ROLE_CHOICES, max_jd_chars=MAX_JD_CHARS)
+    """Renders the frontend upload interface without clearing active session state."""
+    return render_template(
+        'upload.html',
+        role_choices=UPLOAD_ROLE_CHOICES,
+        max_jd_chars=MAX_JD_CHARS,
+        has_active_session=has_active_opportunity_session(),
+    )
+
+
+@upload_bp.route('/api/session/clear', methods=['POST'])
+@limiter.limit("20 per minute")
+def api_clear_session():
+    """
+    Explicitly deletes the caller's anonymous preparation session and all
+    associated server-side opportunity data (jobs, temp PDF, owner cache,
+    planner_state, and server-side session file). CSRF-protected and strictly
+    owner-derived from the caller's session — never accepts client IDs or paths.
+    """
+    delete_current_session_data()
+    resp = jsonify({
+        'status': 'success',
+        'message': 'Your preparation session has been cleared.',
+        'cleared_browser_storage_keys': get_cleared_browser_storage_manifest(),
+        'redirect_url': '/upload',
+    })
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp, 200
 
 
 @upload_bp.route('/api/upload', methods=['POST'])
@@ -123,9 +151,19 @@ def handle_upload():
         file.save(safe_filepath)
 
         previous_filename = session.get('uploaded_filename')
+        previous_owner_token = session.get('job_owner_token')
 
-        # Clear prior pipeline state strictly after the new PDF is validated AND persisted
-        clear_pipeline_state()
+        # Cancel/revoke prior opportunity background jobs and evict only prior owner's cache
+        if previous_owner_token:
+            JobManager.cancel_jobs_for_owner(previous_owner_token, upload_folder=current_app.config['UPLOAD_FOLDER'])
+            try:
+                from agents.resume.resume_agent import evict_resume_cache_for_owner
+                evict_resume_cache_for_owner(previous_owner_token)
+            except Exception:
+                pass
+
+        # Clear prior opportunity state (including planner_state) strictly after new PDF is saved
+        clear_pipeline_state(include_planner=True)
         register_uploaded_resume(safe_filename, target_role)
         registered = True
         session['uploaded_seniority'] = target_seniority
@@ -141,7 +179,7 @@ def handle_upload():
             delete_resume_if_inactive(current_app.config['UPLOAD_FOLDER'], previous_filename)
         cleanup_abandoned_resumes(current_app.config['UPLOAD_FOLDER'])
 
-        # 3. Return Success along with authoritative server-side workflow state for navbar sync
+        # 3. Return Success along with authoritative server-side workflow state & browser keys to clear
         return jsonify({
             'status': 'success',
             'filename': safe_filename,
@@ -149,6 +187,7 @@ def handle_upload():
             'seniority': target_seniority,
             'jd_provided': bool(job_description),
             'workflow': get_workflow_state(),
+            'cleared_browser_storage_keys': get_cleared_browser_storage_manifest(),
             'message': 'Resume uploaded successfully. Ready for analysis.'
         }), 200
 

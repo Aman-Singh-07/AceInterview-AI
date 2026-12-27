@@ -11,7 +11,7 @@ import os
 import time
 from flask import current_app
 
-from agents.resume.resume_agent import analyze_resume
+from agents.resume.resume_agent import analyze_resume, evict_resume_cache_for_owner
 from agents.resume.resume_formatter import parse_granite_json_with_meta
 from schemas.candidate_profile import CandidateProfile, JDRequirement
 from services.ats_scorer import score_resume_assessment
@@ -30,6 +30,13 @@ from utils.file_validator import (
 from utils.job_manager import JobManager
 
 
+def _is_cancelled(job_id, owner_token):
+    return (
+        JobManager.is_owner_revoked(owner_token)
+        or JobManager.is_job_cancelled(job_id)
+    )
+
+
 def run_dashboard_analysis(
     app,
     filepath,
@@ -41,9 +48,24 @@ def run_dashboard_analysis(
     job_description="",
 ):
     with app.app_context():
-        JobManager.update_job(job_id, "running")
+        if owner_token is None:
+            job_meta = JobManager.get_job(job_id)
+            if isinstance(job_meta, dict):
+                owner_token = job_meta.get("owner_token")
+
         safe_path = resolve_safe_resume_path(current_app.config["UPLOAD_FOLDER"], filename)
         should_delete_file = False
+        if _is_cancelled(job_id, owner_token):
+            should_delete_file = True
+            evict_resume_cache_for_owner(owner_token)
+            if safe_path:
+                try:
+                    delete_resume_if_inactive(current_app.config["UPLOAD_FOLDER"], filename)
+                except Exception:
+                    pass
+            return
+
+        JobManager.update_job(job_id, "running")
         try:
             if not safe_path or os.path.realpath(filepath) != safe_path:
                 JobManager.update_job(
@@ -56,11 +78,6 @@ def run_dashboard_analysis(
                 )
                 return
 
-            if owner_token is None:
-                job_meta = JobManager.get_job(job_id)
-                if isinstance(job_meta, dict):
-                    owner_token = job_meta.get("owner_token")
-
             analysis_result = analyze_resume(
                 safe_path,
                 role,
@@ -69,6 +86,10 @@ def run_dashboard_analysis(
                 target_seniority=target_seniority,
                 job_description=job_description,
             )
+            if _is_cancelled(job_id, owner_token):
+                should_delete_file = True
+                evict_resume_cache_for_owner(owner_token)
+                return
             if analysis_result["status"] == "error":
                 is_retryable = bool(analysis_result.get("retryable", False))
                 should_delete_file = not is_retryable
@@ -175,6 +196,11 @@ def run_dashboard_analysis(
             formatted_data["is_partial"] = (quality == "partial")
             formatted_data["score_is_fallback"] = score_is_fallback
             formatted_data["missing_fields"] = missing_fields
+
+            if _is_cancelled(job_id, owner_token):
+                should_delete_file = True
+                evict_resume_cache_for_owner(owner_token)
+                return
 
             JobManager.update_job(
                 job_id,

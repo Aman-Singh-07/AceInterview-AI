@@ -9,6 +9,7 @@ AI evidence extraction.
 import hashlib
 import json
 import logging
+import threading
 from cachetools import TTLCache
 
 from agents.clients.granite_client import (
@@ -35,6 +36,45 @@ from utils.pii_redactor import redact_source_lines
 # Bounded in-memory cache aligned with the 15-minute resume retention window.
 # Strictly session-scoped and versioned across every evaluation dimension.
 resume_cache = TTLCache(maxsize=32, ttl=900)
+_resume_cache_lock = threading.RLock()
+_owner_cache_keys = {}
+
+
+def _hash_owner_for_cache(owner_token: str) -> str:
+    return hashlib.sha256(owner_token.encode("utf-8")).hexdigest()[:16]
+
+
+def _prune_owner_cache_index() -> None:
+    """Removes index entries for keys evicted or TTL-expired from resume_cache."""
+    empty_owners = []
+    for owner_hash, keys in _owner_cache_keys.items():
+        stale = [k for k in keys if k not in resume_cache]
+        for k in stale:
+            keys.discard(k)
+        if not keys:
+            empty_owners.append(owner_hash)
+    for owner_hash in empty_owners:
+        _owner_cache_keys.pop(owner_hash, None)
+
+
+def evict_resume_cache_for_owner(owner_token: str) -> int:
+    """
+    Removes ONLY the cached resume entries belonging to owner_token.
+    Never calls resume_cache.clear() and never affects other sessions.
+    """
+    if not owner_token or not isinstance(owner_token, str):
+        return 0
+    owner_hash = _hash_owner_for_cache(owner_token)
+    removed = 0
+    with _resume_cache_lock:
+        keys = _owner_cache_keys.pop(owner_hash, None)
+        if keys:
+            for key in keys:
+                if key in resume_cache:
+                    resume_cache.pop(key, None)
+                    removed += 1
+        _prune_owner_cache_index()
+    return removed
 
 
 def build_resume_cache_key(
@@ -112,23 +152,29 @@ def analyze_resume(
     resume text, raw job descriptions, candidate identifiers, or raw AI responses.
     """
     cache_key = None
+    owner_hash = None
     if owner_token and isinstance(owner_token, str):
-        try:
-            with open(pdf_path, "rb") as f:
-                file_hash = hashlib.sha256(f.read()).hexdigest()
-            cache_key = build_resume_cache_key(
-                owner_token=owner_token,
-                file_hash=file_hash,
-                job_role=job_role,
-                target_seniority=target_seniority,
-                job_description=job_description,
-            )
-            cached = resume_cache.get(cache_key)
-            if cached is not None:
-                logging.info("resume_cache_hit corr=%s", str(correlation_id or "-")[:8])
-                return cached
-        except Exception:
-            cache_key = None
+        from utils.job_manager import JobManager
+        if not JobManager.is_owner_revoked(owner_token):
+            try:
+                with open(pdf_path, "rb") as f:
+                    file_hash = hashlib.sha256(f.read()).hexdigest()
+                owner_hash = _hash_owner_for_cache(owner_token)
+                cache_key = build_resume_cache_key(
+                    owner_token=owner_token,
+                    file_hash=file_hash,
+                    job_role=job_role,
+                    target_seniority=target_seniority,
+                    job_description=job_description,
+                )
+                with _resume_cache_lock:
+                    cached = resume_cache.get(cache_key)
+                if cached is not None:
+                    logging.info("resume_cache_hit corr=%s", str(correlation_id or "-")[:8])
+                    return cached
+            except Exception:
+                cache_key = None
+                owner_hash = None
 
     # 1. Extract structured text + ExtractionQuality diagnostics.
     if getattr(extract_text_from_pdf, "__module__", "") != "utils.pdf_parser":
@@ -248,6 +294,12 @@ def analyze_resume(
     }
 
     if cache_key and isinstance(parsed_check, dict):
-        resume_cache[cache_key] = result
+        from utils.job_manager import JobManager
+        if not JobManager.is_owner_revoked(owner_token):
+            with _resume_cache_lock:
+                resume_cache[cache_key] = result
+                if owner_hash:
+                    _owner_cache_keys.setdefault(owner_hash, set()).add(cache_key)
+                _prune_owner_cache_index()
 
     return result

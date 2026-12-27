@@ -208,6 +208,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
             if (xhr.status === 200) {
                 const response = JSON.parse(xhr.responseText);
+                if (window.AceSessionLifecycle && typeof window.AceSessionLifecycle.clearOpportunityBrowserStorage === 'function') {
+                    window.AceSessionLifecycle.clearOpportunityBrowserStorage(response.cleared_browser_storage_keys);
+                }
                 document.getElementById('upload-card').classList.add('d-none');
                 document.getElementById('success-card').classList.remove('d-none');
                 document.getElementById('success-filename').textContent = response.filename;

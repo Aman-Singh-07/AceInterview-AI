@@ -13,6 +13,18 @@
                 <h1 class="h2 text-center font-poppins fw-bold mb-2">Upload Your Resume</h1>
                 <p class="text-center text-secondary small mb-4">Upload your PDF resume for role-tailored analysis and interview preparation.</p>
 
+                {% if has_active_session %}
+                <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3 small mb-4" role="status" id="active-session-notice">
+                    <span>
+                        <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+                        You have an active preparation session. Visiting this page keeps your current work; uploading a new resume starts a fresh opportunity and clears previous session data.
+                    </span>
+                    <button type="button" class="btn btn-sm btn-outline-info rounded-pill text-nowrap" data-action="start-fresh-opportunity">
+                        Start Fresh Opportunity
+                    </button>
+                </div>
+                {% endif %}
+
                 <form id="upload-form" novalidate>
                     <div class="mb-3">
                         <label for="targetRole" class="form-label text-secondary font-inter">Target Job Role</label>
