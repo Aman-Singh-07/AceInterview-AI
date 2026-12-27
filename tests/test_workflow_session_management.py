@@ -169,39 +169,35 @@ def _complete_roadmap(client, mock_granite_ai, readiness=80):
 
 
 def test_state1_fresh_session_locks_all_pages_and_apis_without_ai_calls(client, mock_granite_ai):
-    # Landing and Upload are accessible; Upload navbar locks all 5 downstream stages
+    # Phase 9C-B2: Rigid navigation barriers removed (zero aria-disabled spans on /upload).
+    # /dashboard still redirects to /upload without a resume; /interview, /coding, /roadmap,
+    # and /report render directly with honest role-only/unassessed states and ZERO AI calls.
     assert client.get("/").status_code == 200
     upload_html = client.get("/upload").get_data(as_text=True)
-    assert upload_html.count('aria-disabled="true"') == 5
-    for locked_href in ('href="/dashboard"', 'href="/interview"', 'href="/coding"', 'href="/roadmap"', 'href="/report"'):
-        assert locked_href not in upload_html
+    assert upload_html.count('aria-disabled="true"') == 0
+    for nav_href in ('href="/dashboard"', 'href="/interview"', 'href="/coding"', 'href="/roadmap"', 'href="/report"'):
+        assert nav_href in upload_html
 
-    # Direct page visits redirect to /upload with explanatory flash message
-    for path in ("/dashboard", "/interview", "/coding", "/coding/result", "/roadmap", "/report"):
-        r = client.get(path, follow_redirects=False)
-        assert r.status_code == 302, f"Expected 302 for {path}, got {r.status_code}"
-        assert "/upload" in r.headers.get("Location", "")
+    dash_redir = client.get("/dashboard", follow_redirects=False)
+    assert dash_redir.status_code == 302
+    assert "/upload" in dash_redir.headers.get("Location", "")
 
-    followed = client.get("/report", follow_redirects=True)
-    assert followed.status_code == 200
-    assert "Upload and analyze your resume" in followed.get_data(as_text=True)
+    for path in ("/interview", "/coding", "/roadmap", "/report"):
+        assert client.get(path, follow_redirects=False).status_code == 200
 
-    # Direct API calls return structured 403 and NEVER call AI
-    api_calls = [
-        ("/api/interview/start", {"type": "Technical", "difficulty": "Easy", "num_questions": 1}),
-        ("/api/interview/answer", {"answer": "spoof"}),
-        ("/api/coding/generate", {"role": "SWE", "difficulty": "Easy"}),
-        ("/api/coding/submit", {"code": "print(1)", "language": "python"}),
-        ("/api/roadmap/generate", {}),
-        ("/api/roadmap/chat", {"message": "help"}),
-    ]
-    for endpoint, payload in api_calls:
-        res = client.post(endpoint, json=payload)
-        assert res.status_code == 403, f"Expected 403 for {endpoint}, got {res.status_code}"
-        data = res.get_json()
-        assert data["status"] == "error"
-        assert data["code"] == "prerequisite_required"
-        assert data["redirect"] == "/upload"
+    # /coding/result still requires a review in session (redirects to /coding)
+    cr = client.get("/coding/result", follow_redirects=False)
+    assert cr.status_code == 302
+    assert "/coding" in cr.headers.get("Location", "")
+
+    # Functional API prerequisites remain strictly enforced with ZERO AI calls:
+    assert client.post("/api/interview/start", json={"type": "Technical", "difficulty": "Easy", "num_questions": 1}).status_code == 400
+    assert client.post("/api/interview/answer", json={"answer": "spoof"}).status_code == 400
+    assert client.post("/api/coding/submit", json={"code": "print(1)", "language": "python"}).status_code == 409
+    assert client.post("/api/roadmap/generate", json={}).status_code == 400
+    chat_res = client.post("/api/roadmap/chat", json={"message": "help"})
+    assert chat_res.status_code == 403
+    assert chat_res.get_json()["code"] == "prerequisite_required"
 
     # Spoofed completion flags/scores in request JSON are ignored
     spoof = client.post("/api/roadmap/generate", json={
@@ -213,85 +209,77 @@ def test_state1_fresh_session_locks_all_pages_and_apis_without_ai_calls(client, 
         "coding_score": 100,
         "report_unlocked": True,
     })
-    assert spoof.status_code == 403
+    assert spoof.status_code == 400
     mock_granite_ai.assert_not_called()
 
 
 def test_state2_uploaded_pending_failed_and_fallback_keep_downstream_locked(app, client, mock_granite_ai, synthetic_pdf_bytes):
-    # Pending (uploaded, analysis not completed yet)
+    # Pending (uploaded, analysis not completed yet): pages stay viewable with honest
+    # incomplete/role-only states while official workflow flags stay False.
     _upload_pdf(client, synthetic_pdf_bytes)
     with client.session_transaction() as sess:
         assert sess["resume_status"] == STATUS_IN_PROGRESS
 
     for path in ("/interview", "/coding", "/roadmap", "/report"):
         res = client.get(path, follow_redirects=False)
-        assert res.status_code == 302
-        assert "/dashboard" in res.headers.get("Location", "")
+        assert res.status_code == 200
 
-    assert client.post("/api/interview/start", json={"type": "Technical", "difficulty": "Easy", "num_questions": 1}).status_code == 403
-    assert client.post("/api/coding/generate", json={"role": "SWE", "difficulty": "Easy"}).status_code == 403
+    assert client.post("/api/interview/start", json={"type": "Technical", "difficulty": "Easy", "num_questions": 1}).status_code == 400
+    with app.test_request_context():
+        pass
     mock_granite_ai.assert_not_called()
 
-    # Failed analysis -> State 2 stays locked
+    # Failed analysis -> State 2 workflow flags stay incomplete; /interview shows Role-Only Mode
     _, _, fail_st = _complete_resume_via_job(client, mock_granite_ai, synthetic_pdf_bytes, quality_override="error")
     assert fail_st["status"] == "failed"
-    assert client.get("/interview", follow_redirects=False).status_code == 302
-    assert client.get("/coding", follow_redirects=False).status_code == 302
+    assert "Role-Only Mode" in client.get("/interview").get_data(as_text=True)
+    assert 'id="coding-no-resume-notice"' in client.get("/coding").get_data(as_text=True)
 
-    # Full fallback resume -> State 2 stays locked & dashboard hides assessment CTAs
+    # Full fallback resume -> State 2 stays incomplete & dashboard hides assessment CTAs
     fn, _, fb_st = _complete_resume_via_job(client, mock_granite_ai, synthetic_pdf_bytes, quality_override="fallback")
     assert fb_st["is_fallback"] is True
     dash_html = client.get("/dashboard").get_data(as_text=True)
     assert "Re-upload Resume to Unlock Assessments" in dash_html
-    assert 'href="/interview"' not in dash_html
-    assert 'href="/coding"' not in dash_html
-    assert client.post("/api/interview/start", json={"type": "HR", "difficulty": "Easy", "num_questions": 1}).status_code == 403
+    assert client.post("/api/interview/start", json={"type": "HR", "difficulty": "Easy", "num_questions": 1}).status_code == 400
 
-    # Partial resume missing ats_score -> score_is_fallback stays State 2 locked
+    # Partial resume missing ats_score -> score_is_fallback keeps resume_status fallback
     fn_p, _, _ = _complete_resume_via_job(client, mock_granite_ai, synthetic_pdf_bytes, quality_override="partial_missing_score")
     with client.session_transaction() as sess:
         assert sess["resume_status"] == STATUS_FALLBACK
         assert sess["ats_score"] is None
-    assert client.get("/interview", follow_redirects=False).status_code == 302
-    assert client.get("/coding", follow_redirects=False).status_code == 302
-    dash_p = client.get("/dashboard").get_data(as_text=True)
-    assert 'href="/interview"' not in dash_p
+    assert "Role-Only Mode" in client.get("/interview").get_data(as_text=True)
+    assert 'id="coding-no-resume-notice"' in client.get("/coding").get_data(as_text=True)
 
 
 def test_interview_first_full_six_state_progression(app, client, mock_granite_ai, synthetic_pdf_bytes):
-    # State 3: Resume completed -> Interview & Coding unlocked; Roadmap & Report locked
+    # Phase 9C-B2: Pages remain accessible across stages while official completion
+    # flags (roadmap_unlocked, report_unlocked) progress truthfully.
     _complete_resume_via_job(client, mock_granite_ai, synthetic_pdf_bytes, ats_score=82)
     assert client.get("/interview").status_code == 200
     assert client.get("/coding").status_code == 200
-    assert client.get("/roadmap", follow_redirects=False).status_code == 302
-    assert client.get("/report", follow_redirects=False).status_code == 302
-    assert client.post("/api/roadmap/generate", json={}).status_code == 403
+    assert client.get("/roadmap", follow_redirects=False).status_code == 200
+    assert client.get("/report", follow_redirects=False).status_code == 200
+    assert client.post("/api/roadmap/chat", json={"message": "hi"}).status_code == 403
 
-    # State 4a: Interview completed first -> Coding encouraged; Roadmap & Report still locked
+    # State 4a: Interview completed first -> official roadmap_unlocked/report_unlocked stay False
     int_res = _complete_interview(client, mock_granite_ai, score=8.0)
     assert int_res["workflow"]["coding_completed"] is False
     assert int_res["workflow"]["roadmap_unlocked"] is False
     assert int_res["workflow"]["report_unlocked"] is False
-
-    rm_lock = client.get("/roadmap", follow_redirects=False)
-    assert rm_lock.status_code == 302
-    assert "/coding" in rm_lock.headers.get("Location", "")
+    assert "Unassessed" in client.get("/roadmap").get_data(as_text=True)
     assert client.post("/api/roadmap/chat", json={"message": "hi"}).status_code == 403
 
-    # State 5: Coding completed -> Roadmap unlocked; Report still locked until roadmap succeeds
+    # State 5: Coding completed -> Roadmap ready; partial /report hides official readiness
     _complete_coding(client, mock_granite_ai)
     coding_res_html = client.get("/coding/result").get_data(as_text=True)
     assert "Generate Personalized Roadmap" in coding_res_html
-    assert 'href="/report"' not in coding_res_html
     assert client.get("/roadmap").status_code == 200
-    rep_lock = client.get("/report", follow_redirects=False)
-    assert rep_lock.status_code == 302
-    assert "/roadmap" in rep_lock.headers.get("Location", "")
+    assert 'id="partial-report-notice"' in client.get("/report").get_data(as_text=True)
 
-    # Roadmap failure keeps Report locked; retry succeeds -> State 6 unlocks Report
+    # Roadmap failure keeps official report_unlocked False; retry succeeds -> State 6
     mock_granite_ai.return_value = (None, "Temporary timeout")
     assert client.post("/api/roadmap/generate", json={}).status_code == 503
-    assert client.get("/report", follow_redirects=False).status_code == 302
+    assert 'id="partial-report-notice"' in client.get("/report").get_data(as_text=True)
 
     rm_ok = _complete_roadmap(client, mock_granite_ai, readiness=81)
     assert rm_ok["report_unlocked"] is True
@@ -313,23 +301,20 @@ def test_coding_first_workflow_progression(client, mock_granite_ai, synthetic_pd
     _complete_coding(client, mock_granite_ai)
     coding_res_html = client.get("/coding/result").get_data(as_text=True)
     assert "Complete Mock Interview" in coding_res_html
-    assert 'href="/roadmap"' not in coding_res_html
-    assert 'href="/report"' not in coding_res_html
+    # Phase 9C-B2: Navbar exposes non-blocking /roadmap and /report links,
+    # while official completion flags remain truthful (interview not completed).
+    assert "Unassessed" in client.get("/roadmap").get_data(as_text=True)
 
-    rm_lock = client.get("/roadmap", follow_redirects=False)
-    assert rm_lock.status_code == 302
-    assert "/interview" in rm_lock.headers.get("Location", "")
-
-    # Completing Interview now unlocks Roadmap directly
+    # Completing Interview now unlocks official Roadmap directly
     int_res = _complete_interview(client, mock_granite_ai, score=7.0)
     assert int_res["workflow"]["coding_completed"] is True
     assert int_res["workflow"]["roadmap_unlocked"] is True
     assert int_res["workflow"]["report_unlocked"] is False
 
     assert client.get("/roadmap").status_code == 200
-    assert client.get("/report", follow_redirects=False).status_code == 302
+    assert 'id="partial-report-notice"' in client.get("/report").get_data(as_text=True)
 
-    # Generate roadmap -> Report unlocked
+    # Generate roadmap -> official Report unlocked
     rm_ok = _complete_roadmap(client, mock_granite_ai, readiness=76)
     assert rm_ok["report_unlocked"] is True
     assert client.get("/report").status_code == 200
@@ -359,7 +344,7 @@ def test_genuine_zero_scores_count_as_completed_while_unscored_fallback_does_not
     assert rep.status_code == 200
     assert rep.get_data(as_text=True).count('<div class="score-value">0%</div>') == 4
 
-    # Fallback roadmap result must re-lock Report
+    # Fallback roadmap result keeps report_unlocked False and omits fake readiness on /report
     with client.session_transaction() as sess:
         sess["roadmap_stale"] = True
     mock_granite_ai.return_value = ("not json", None)
@@ -367,9 +352,9 @@ def test_genuine_zero_scores_count_as_completed_while_unscored_fallback_does_not
     assert rm_fb.status_code == 200
     assert rm_fb.get_json()["is_fallback"] is True
     assert rm_fb.get_json()["report_unlocked"] is False
-    assert client.get("/report", follow_redirects=False).status_code == 302
+    assert "Fallback Result (Not Scored)" in client.get("/report").get_data(as_text=True)
 
-    # Unscored fallback coding retake re-locks Roadmap & Report
+    # Unscored fallback coding retake clears official coding score (Unassessed on /roadmap)
     mock_granite_ai.return_value = (json.dumps({
         "title": "Retake Check", "difficulty": "Easy", "problem": "Return 42.",
         "examples": ["-> 42"], "constraints": ["O(1)"], "topics": ["Basics"],
@@ -380,7 +365,8 @@ def test_genuine_zero_scores_count_as_completed_while_unscored_fallback_does_not
     client.post("/api/coding/submit", json={"code": "def f(): return 42", "language": "python"})
     with client.session_transaction() as sess:
         assert sess["coding_status"] == STATUS_FALLBACK
-    assert client.get("/roadmap", follow_redirects=False).status_code == 302
+        assert sess.get("coding_score") is None
+    assert "Unassessed" in client.get("/roadmap").get_data(as_text=True)
 
 
 def test_assessment_restart_resume_replacement_and_invalid_replacement(client, mock_granite_ai, synthetic_pdf_bytes):
@@ -400,15 +386,15 @@ def test_assessment_restart_resume_replacement_and_invalid_replacement(client, m
     assert bad_up.status_code == 400
     assert client.get("/report").status_code == 200
 
-    # Restarting Interview invalidates Roadmap & re-locks both Roadmap and Report
+    # Restarting Interview invalidates Roadmap (partial report marks readiness Outdated)
     mock_granite_ai.return_value = (json.dumps({
         "questions": [{"id": 1, "category": "HR", "difficulty": "Easy", "question": "Why this role?"}]
     }), None)
     assert client.post("/api/interview/start", json={"type": "HR", "difficulty": "Easy", "num_questions": 1}).status_code == 200
-    assert client.get("/roadmap", follow_redirects=False).status_code == 302
-    assert client.get("/report", follow_redirects=False).status_code == 302
+    assert "Unassessed" in client.get("/roadmap").get_data(as_text=True)
+    assert "Outdated (Re-generate Roadmap)" in client.get("/report").get_data(as_text=True)
 
-    # Valid replacement resume resets everything back to State 2
+    # Valid replacement resume resets everything back to fresh opportunity (State 2)
     import re
     new_fn = _upload_pdf(client, synthetic_pdf_bytes, name="v2.pdf", role="Cloud Engineer")
     assert re.fullmatch(r"resume_[0-9a-f]{32}\.pdf", new_fn)
@@ -419,10 +405,8 @@ def test_assessment_restart_resume_replacement_and_invalid_replacement(client, m
         assert sess.get("interview_score") is None
         assert sess.get("coding_score") is None
         assert sess.get("overall_readiness") is None
-    assert client.get("/interview", follow_redirects=False).status_code == 302
-    assert client.get("/coding", follow_redirects=False).status_code == 302
-    assert client.get("/roadmap", follow_redirects=False).status_code == 302
-    assert client.get("/report", follow_redirects=False).status_code == 302
+    assert "Role-Only Mode" in client.get("/interview").get_data(as_text=True)
+    assert "Skipped / Unassessed" in client.get("/report").get_data(as_text=True)
 
 
 def test_session_expiration_isolation_and_stale_job_protection(app, client, mock_granite_ai, synthetic_pdf_bytes):
@@ -434,8 +418,8 @@ def test_session_expiration_isolation_and_stale_job_protection(app, client, mock
 
     client_b = app.test_client()
     assert client_b.get("/dashboard", follow_redirects=False).status_code == 302
-    assert client_b.get("/interview", follow_redirects=False).status_code == 302
-    assert client_b.get("/report", follow_redirects=False).status_code == 302
+    assert "Role-Only Mode" in client_b.get("/interview").get_data(as_text=True)
+    assert "Skipped / Unassessed" in client_b.get("/report").get_data(as_text=True)
     assert client.get("/report").status_code == 200
 
     # Stale job with mismatched role is rejected and cannot overwrite session
@@ -454,12 +438,12 @@ def test_session_expiration_isolation_and_stale_job_protection(app, client, mock
     with client.session_transaction() as sess:
         assert sess.get("resume_status") == STATUS_COMPLETED
 
-    # Expired session (>24h) resets cleanly to State 1 across routes via before_request
+    # Expired session (>24h) resets cleanly across routes via before_request
     with client.session_transaction() as sess:
         sess["pipeline_start_time"] = time.time() - (25 * 3600)
     expired_rep = client.get("/report", follow_redirects=False)
-    assert expired_rep.status_code == 302
-    assert "/upload" in expired_rep.headers.get("Location", "")
+    assert expired_rep.status_code == 200
+    assert "Skipped / Unassessed" in expired_rep.get_data(as_text=True)
     with client.session_transaction() as sess:
         assert sess.get("ats_score") is None
         assert sess.get("coding_score") is None

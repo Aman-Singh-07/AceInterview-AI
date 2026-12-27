@@ -308,8 +308,15 @@ def test_fallback_problem_stays_provisional_and_cannot_unlock_roadmap(app, clien
 
     with app.test_request_context():
         pass
-    assert client.get("/roadmap", follow_redirects=False).status_code == 302
-    assert client.post("/api/roadmap/generate", json={}).status_code == 403
+    # Phase 9C-B2: /roadmap renders honestly without locking, and partial-context AI
+    # roadmap generation stays usable via verified resume score while provisional
+    # coding remains unscored and official report_unlocked/roadmap_unlocked stay False.
+    assert client.get("/roadmap", follow_redirects=False).status_code == 200
+    rm_part = client.post("/api/roadmap/generate", json={})
+    assert rm_part.status_code == 200
+    assert rm_part.get_json()["report_unlocked"] is False
+    with client.session_transaction() as sess:
+        assert sess.get("coding_score") is None
 
     res_html = client.get("/coding/result").get_data(as_text=True)
     assert "Provisional Practice Challenge:" in res_html

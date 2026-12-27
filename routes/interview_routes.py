@@ -2,11 +2,13 @@ import time
 from flask import Blueprint, render_template, request, jsonify, session, redirect, flash, make_response
 from pydantic import ValidationError
 
+from agents.clients.granite_client import get_last_ai_error_meta, is_watsonx_configured
 from agents.interview.interview_agent import (
     generate_followup_question,
     generate_interview_questions,
 )
 from agents.interview.interview_evaluator import evaluate_answer
+from schemas.role_catalog import UPLOAD_ROLE_CHOICES
 from schemas.interview import (
     INTERVIEW_CONTEXT_VERSION,
     MAX_FOLLOWUPS_PER_INTERVIEW,
@@ -22,12 +24,12 @@ from schemas.interview import (
 )
 from services.interview_context import (
     build_context_snapshot,
+    build_interview_context,
     build_interview_context_from_session,
 )
 from utils.session_manager import (
     get_interview_metadata,
     get_skills_summary,
-    get_stage_access,
     get_workflow_state,
     get_unscored_interview_indices,
     finalize_interview_score,
@@ -45,13 +47,14 @@ from extensions import limiter
 _INTERVIEW_SESSION_LOCK = 'interview_session'
 
 
-def _interview_locked_json(redirect_url, reason):
-    return jsonify({
-        "status": "error",
-        "code": "prerequisite_required",
-        "message": reason,
-        "redirect": redirect_url,
-    }), 403
+def _ai_error_response(message, result=None):
+    cat = (result or {}).get("error_category") or (result or {}).get("failure_category")
+    if not cat:
+        cat = get_last_ai_error_meta().get("category")
+    payload = {"status": "error", "message": message}
+    if cat:
+        payload["error_category"] = cat
+    return jsonify(payload), 503
 
 
 def _workflow_payload(wf):
@@ -206,14 +209,21 @@ def _parse_question_index(data):
 
 @interview_bp.route('/interview', methods=['GET'])
 def render_interview_page():
-    """Renders the interview setup and chat UI once resume analysis is complete."""
-    allowed, redirect_url, reason = get_stage_access('interview')
-    if not allowed:
-        flash(reason, "prereq_interview")
-        return redirect(redirect_url)
-
-    target_role = session.get('target_role', 'Software Engineer')
-    return render_template('interview.html', target_role=target_role)
+    """
+    Renders the interview setup and chat UI without blocking on resume upload.
+    When no resume analysis is completed, the UI presents explicit Role-Only
+    mode requiring the user to pick a target role.
+    """
+    wf = get_workflow_state()
+    has_resume_analysis = bool(wf.get('resume_completed'))
+    target_role = session.get('target_role', '') if has_resume_analysis else ''
+    return render_template(
+        'interview.html',
+        target_role=target_role,
+        has_resume_analysis=has_resume_analysis,
+        role_choices=UPLOAD_ROLE_CHOICES,
+        ai_configured=is_watsonx_configured(),
+    )
 
 
 @interview_bp.route('/api/interview/state', methods=['GET'])
@@ -224,13 +234,6 @@ def get_interview_state():
     Makes ZERO AI calls, exposes no prompts/secrets/internal snapshots,
     sets Cache-Control: no-store, and never mutates lifecycle status.
     """
-    allowed, redirect_url, reason = get_stage_access('interview')
-    if not allowed:
-        resp = make_response(_interview_locked_json(redirect_url, reason))
-        resp.headers['Cache-Control'] = 'no-store'
-        resp.headers['Pragma'] = 'no-cache'
-        return resp
-
     raw_questions = session.get('interview_questions')
     questions = raw_questions if isinstance(raw_questions, list) else []
     raw_results = session.get('interview_results')
@@ -373,35 +376,72 @@ def get_interview_state():
 @interview_bp.route('/api/interview/start', methods=['POST'])
 @limiter.limit("5 per minute")
 def start_interview():
-    """Initializes the interview session and generates questions."""
-    allowed, redirect_url, reason = get_stage_access('interview')
-    if not allowed:
-        return _interview_locked_json(redirect_url, reason)
-
+    """
+    Initializes either:
+    - Resume-grounded interview (when a verified resume analysis exists), or
+    - Role-only interview (when resume analysis is skipped; requires explicit
+      user-selected target role and never fabricates resume/project context).
+    """
     raw_body = request.get_data()
     data = request.get_json(silent=True)
     if (raw_body and data is None) or (data is not None and not isinstance(data, dict)):
         return jsonify({"status": "error", "message": "Invalid JSON object."}), 400
     data = data or {}
 
+    wf = get_workflow_state()
+    has_resume_analysis = bool(wf.get('resume_completed'))
     raw_session_role = session.get('target_role')
-    has_session_role = isinstance(raw_session_role, str) and bool(raw_session_role.strip())
+    has_session_role = has_resume_analysis and isinstance(raw_session_role, str) and bool(raw_session_role.strip())
     session_role = raw_session_role.strip()[:100] if has_session_role else None
 
     raw_role = data.get('role')
-    if raw_role is not None:
-        if not isinstance(raw_role, str) or len(raw_role.strip()) > 100:
-            return jsonify({"status": "error", "message": "Invalid target role."}), 400
-        cleaned_role = raw_role.strip()
-        # Prevent untracked role mismatch when an analyzed target role already exists.
-        if has_session_role and cleaned_role and cleaned_role.lower() != session_role.lower():
+    raw_custom_role = data.get('custom_role')
+    if has_session_role:
+        if raw_role is not None:
+            if not isinstance(raw_role, str) or len(raw_role.strip()) > 100:
+                return jsonify({"status": "error", "message": "Invalid target role."}), 400
+            cleaned_role = raw_role.strip()
+            if cleaned_role and cleaned_role.lower() != session_role.lower():
+                return jsonify({
+                    "status": "error",
+                    "message": "Interview role must match the analyzed target role.",
+                }), 400
+        job_role = session_role
+    elif has_resume_analysis:
+        # Completed resume session lacking session['target_role'] (legacy compatibility)
+        if raw_role is not None:
+            if not isinstance(raw_role, str) or len(raw_role.strip()) > 100:
+                return jsonify({"status": "error", "message": "Invalid target role."}), 400
+            cleaned_role = raw_role.strip()
+            job_role = cleaned_role or 'Software Engineer'
+        else:
+            job_role = 'Software Engineer'
+    else:
+        if not isinstance(raw_role, str) or not raw_role.strip():
             return jsonify({
                 "status": "error",
-                "message": "Interview role must match the analyzed target role.",
+                "code": "role_required",
+                "message": "Please select a target role before starting a role-only interview.",
             }), 400
-        job_role = session_role if has_session_role else (cleaned_role or 'Software Engineer')
-    else:
-        job_role = session_role or 'Software Engineer'
+        cleaned_role = raw_role.strip()
+        if cleaned_role.lower() in ('custom', 'other / custom'):
+            if not isinstance(raw_custom_role, str) or not raw_custom_role.strip():
+                return jsonify({
+                    "status": "error",
+                    "code": "role_required",
+                    "message": "Please enter a custom target role before starting a role-only interview.",
+                }), 400
+            cleaned_role = raw_custom_role.strip()
+        if len(cleaned_role) > 100:
+            return jsonify({"status": "error", "message": "Target role must be 100 characters or fewer."}), 400
+        job_role = cleaned_role
+
+    raw_seniority = data.get('seniority')
+    role_only_seniority = 'unspecified'
+    if not has_session_role and isinstance(raw_seniority, str) and raw_seniority.strip():
+        cand_sen = raw_seniority.strip().lower()
+        if cand_sen in ('intern', 'entry_level', 'junior', 'mid', 'mid_level', 'senior', 'lead', 'unspecified'):
+            role_only_seniority = cand_sen
 
     interview_type = data.get('type', 'Technical')
     difficulty = data.get('difficulty', 'Medium')
@@ -428,14 +468,26 @@ def start_interview():
                 "message": "Interview initialization is already in progress. Please wait.",
             }), 409
 
-        # Pull the candidate's REAL detected/missing skills AND compact verified Phase 3 context.
-        skills, missing_skills = get_skills_summary()
-        interview_context = build_interview_context_from_session(
-            session,
-            interview_role=config.interview_role,
-            interview_type=config.interview_type,
-            difficulty=config.difficulty,
-        )
+        if has_session_role:
+            skills, missing_skills = get_skills_summary()
+            interview_context = build_interview_context_from_session(
+                session,
+                interview_role=config.interview_role,
+                interview_type=config.interview_type,
+                difficulty=config.difficulty,
+            )
+        else:
+            skills = "Not provided (role-only interview)"
+            missing_skills = "Not provided (role-only interview)"
+            interview_context = build_interview_context(
+                target_role=config.interview_role,
+                interview_role=config.interview_role,
+                interview_type=config.interview_type,
+                difficulty=config.difficulty,
+                candidate_profile=None,
+                resume_assessment=None,
+                target_seniority=role_only_seniority,
+            )
 
         result = generate_interview_questions(
             config.interview_role,
@@ -449,10 +501,10 @@ def start_interview():
 
         if result['status'] == 'error' or not result.get('data') or not isinstance(result['data'], list):
             mark_interview_failed()
-            return jsonify({
-                "status": "error",
-                "message": result.get('message') or "Unable to generate interview questions right now. Please try again.",
-            }), 503
+            return _ai_error_response(
+                result.get('message') or "Unable to generate interview questions right now. Please try again.",
+                result=result,
+            )
 
         is_fallback = bool(result.get('is_fallback', False))
         is_partial = bool(result.get('is_partial', False))
@@ -513,10 +565,6 @@ def start_interview():
 @limiter.limit("30 per minute; 180 per hour", override_defaults=True)
 def submit_answer():
     """Evaluates the user's answer and returns the next question."""
-    allowed, redirect_url, reason = get_stage_access('interview')
-    if not allowed:
-        return _interview_locked_json(redirect_url, reason)
-
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({"status": "error", "message": "Invalid or missing JSON object"}), 400
@@ -585,10 +633,10 @@ def submit_answer():
         )
 
         if eval_result['status'] == 'error':
-            return jsonify({
-                "status": "error",
-                "message": eval_result.get('message') or "AI evaluation service is temporarily unavailable. Please retry submitting your answer.",
-            }), 503
+            return _ai_error_response(
+                eval_result.get('message') or "AI evaluation service is temporarily unavailable. Please retry submitting your answer.",
+                result=eval_result,
+            )
 
         feedback, is_fallback, is_partial, score_is_fallback = _pack_feedback(eval_result)
 
@@ -658,10 +706,6 @@ def retry_unscored_question():
     Re-evaluates a single failed/fallback interview entry in place using the
     original stored answer, while enforcing the full completion invariant (INT-01).
     """
-    allowed, redirect_url, reason = get_stage_access('interview')
-    if not allowed:
-        return _interview_locked_json(redirect_url, reason)
-
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({"status": "error", "message": "Invalid or missing JSON object."}), 400
@@ -726,10 +770,10 @@ def retry_unscored_question():
             **eval_ctx,
         )
         if eval_result['status'] == 'error':
-            return jsonify({
-                "status": "error",
-                "message": eval_result.get('message') or "AI evaluation service is temporarily unavailable. Please try again.",
-            }), 503
+            return _ai_error_response(
+                eval_result.get('message') or "AI evaluation service is temporarily unavailable. Please try again.",
+                result=eval_result,
+            )
 
         feedback, is_fallback, is_partial, score_is_fallback = _pack_feedback(eval_result)
 
@@ -814,10 +858,6 @@ def retry_unscored_question():
 @limiter.limit("10 per minute")
 def api_generate_followup():
     """Generates ONE bounded supplementary follow-up for a weak answered parent question."""
-    allowed, redirect_url, reason = get_stage_access('interview')
-    if not allowed:
-        return _interview_locked_json(redirect_url, reason)
-
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({"status": "error", "message": "Invalid or missing JSON object."}), 400
@@ -867,10 +907,10 @@ def api_generate_followup():
             experience_level=eval_ctx['experience_level'],
         )
         if gen_res.get('status') != 'success':
-            return jsonify({
-                "status": "error",
-                "message": gen_res.get('message') or "Unable to generate a follow-up question right now.",
-            }), 503
+            return _ai_error_response(
+                gen_res.get('message') or "Unable to generate a follow-up question right now.",
+                result=gen_res,
+            )
 
         record = InterviewFollowupRecord(
             parent_question_index=q_idx,
@@ -904,10 +944,6 @@ def api_answer_followup():
     Evaluates a supplementary follow-up answer separately using Phase 4D rubric.
     Never modifies parent score, base question count, or official completion.
     """
-    allowed, redirect_url, reason = get_stage_access('interview')
-    if not allowed:
-        return _interview_locked_json(redirect_url, reason)
-
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({"status": "error", "message": "Invalid or missing JSON object."}), 400
@@ -948,10 +984,10 @@ def api_answer_followup():
             **eval_ctx,
         )
         if eval_result.get('status') == 'error':
-            return jsonify({
-                "status": "error",
-                "message": eval_result.get('message') or "Unable to evaluate follow-up answer right now.",
-            }), 503
+            return _ai_error_response(
+                eval_result.get('message') or "Unable to evaluate follow-up answer right now.",
+                result=eval_result,
+            )
 
         feedback, _, _, _ = _pack_feedback(eval_result)
         feedback['is_supplementary_followup'] = True
@@ -978,10 +1014,6 @@ def api_answer_followup():
 @limiter.limit("20 per minute")
 def api_skip_followup():
     """Marks an offered follow-up question as skipped without affecting completion."""
-    allowed, redirect_url, reason = get_stage_access('interview')
-    if not allowed:
-        return _interview_locked_json(redirect_url, reason)
-
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({"status": "error", "message": "Invalid or missing JSON object."}), 400

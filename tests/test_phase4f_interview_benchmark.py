@@ -224,10 +224,12 @@ def test_expired_session_and_forged_client_metadata_blocked(app, client, mock_gr
         pass
     # Trigger expiration inside request context via before_request or helper
     r = client.get("/api/interview/state")
-    # App expires stale session automatically or via check_session_expiration()
+    # App expires stale session automatically (B1 clears session fully -> empty session)
     if r.status_code == 200:
+        assert r.get_json()["has_active_interview"] is False
         with client.session_transaction() as sess:
-            assert sess.get("pipeline_start_time") is not None
+            assert sess.get("interview_questions") is None
+            assert sess.get("interview_score") is None
         with app.test_request_context():
             from flask import session as flask_session
             flask_session["pipeline_start_time"] = time.time() - 90000
@@ -444,10 +446,11 @@ def test_security_privacy_csrf_isolation_and_log_cleanup(app, client, mock_grani
     }), None)
     assert client.post("/api/interview/start", json={"type": "Technical", "difficulty": "Medium", "num_questions": 1}).status_code == 200
 
-    # Separate session cannot view client A's interview state
+    # Separate session cannot view client A's interview state (Phase 9C-B2 returns empty state)
     other = app.test_client()
     r_other = other.get("/api/interview/state")
-    assert r_other.status_code == 403
+    assert r_other.status_code == 200
+    assert r_other.get_json()["has_active_interview"] is False
     assert "no-store" in r_other.headers.get("Cache-Control", "")
     _seed_ready(other, token="p4f-sec-b")
     r_other_ready = other.get("/api/interview/state")

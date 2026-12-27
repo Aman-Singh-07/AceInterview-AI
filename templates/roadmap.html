@@ -14,40 +14,49 @@
                 <h1 class="h2 font-poppins fw-bold text-light mb-2">Your 90-Day Career Roadmap</h1>
                 <p class="text-secondary mb-4">
                     {% if roadmap_summary and roadmap_summary.roadmap_stale %}
-                    Your assessment results changed. Re-generate your roadmap to refresh your plan and unlock the Career Coach and Final Report.
+                    Your assessment results changed. Re-generate your roadmap to refresh your plan and unlock the Career Coach.
                     {% elif roadmap_summary and roadmap_summary.roadmap_status == 'failed' %}
                     Previous roadmap generation failed. Your assessment scores are preserved — retry when ready.
                     {% elif roadmap_summary and roadmap_summary.roadmap_status == 'fallback' %}
                     The previous attempt returned fallback defaults without an official readiness score. Retry to generate your personalized roadmap.
+                    {% elif missing_stages %}
+                    Partial context available: {{ missing_stages | join(', ') }} {{ 'is' if missing_stages | length == 1 else 'are' }} not assessed yet. You can use the zero-cost Study Planner anytime without AI, or generate an AI roadmap once at least one assessment is complete.
                     {% else %}
                     All prerequisite assessments are complete. Click below to create your personalized 90-day career roadmap.
                     {% endif %}
                 </p>
+
+                {% if not ai_configured %}
+                <div class="alert alert-secondary border-info py-2 px-3 small mb-4 text-start" role="status" id="roadmap-ai-unconfigured-notice">
+                    <i class="bi bi-plug me-1 text-info" aria-hidden="true"></i>
+                    AI service is not configured (<code>ai_not_configured</code>). The deterministic <a href="/planner" class="alert-link">Study Planner</a> works fully without AI credentials.
+                </div>
+                {% endif %}
 
                 {% if roadmap_summary %}
                 <div class="row g-3 mb-4 text-center">
                     <div class="col-6 col-md-3">
                         <div class="bg-dark-slate border border-secondary rounded-3 p-3 h-100">
                             <span class="d-block small text-secondary">Resume Match</span>
-                            <strong class="fs-5 text-light">{{ (roadmap_summary.ats_score ~ '%') if roadmap_summary.ats_score is not none else 'N/A' }}</strong>
+                            <strong class="fs-5 text-light">{{ (roadmap_summary.ats_score ~ '%') if roadmap_summary.ats_score is not none else 'Unassessed' }}</strong>
                         </div>
                     </div>
                     <div class="col-6 col-md-3">
                         <div class="bg-dark-slate border border-secondary rounded-3 p-3 h-100">
                             <span class="d-block small text-secondary">Mock Interview</span>
-                            <strong class="fs-5 text-light">{{ (roadmap_summary.interview_score ~ '%') if roadmap_summary.interview_score is not none else 'N/A' }}</strong>
+                            <strong class="fs-5 text-light">{{ (roadmap_summary.interview_score ~ '%') if roadmap_summary.interview_score is not none else 'Unassessed' }}</strong>
                         </div>
                     </div>
                     <div class="col-6 col-md-3">
                         <div class="bg-dark-slate border border-secondary rounded-3 p-3 h-100">
                             <span class="d-block small text-secondary">Coding Assessment</span>
-                            <strong class="fs-5 text-light">{{ (roadmap_summary.coding_score ~ '%') if roadmap_summary.coding_score is not none else 'N/A' }}</strong>
+                            <strong class="fs-5 text-light">{{ (roadmap_summary.coding_score ~ '%') if roadmap_summary.coding_score is not none else 'Unassessed' }}</strong>
                         </div>
                     </div>
                     <div class="col-6 col-md-3">
                         <div class="bg-dark-slate border border-ibm-blue rounded-3 p-3 h-100">
                             <span class="d-block small text-secondary">Assessment Average</span>
-                            <strong class="fs-5 text-ibm-blue">{{ (roadmap_summary.deterministic_aggregate_score ~ '%') if roadmap_summary.deterministic_aggregate_score is not none else 'N/A' }}</strong>
+                            <strong class="fs-5 text-ibm-blue">{{ (roadmap_summary.deterministic_aggregate_score ~ '%') if roadmap_summary.deterministic_aggregate_score is not none else 'Unassessed' }}</strong>
                         </div>
                     </div>
                 </div>
@@ -56,14 +65,14 @@
                 <div id="roadmap-error-alert" class="alert alert-danger d-none mb-4 text-start" role="alert"></div>
 
                 <div class="d-flex flex-wrap justify-content-center gap-3">
-                    <button type="button" id="generate-roadmap-btn" class="btn btn-ibm-blue btn-lg rounded-pill px-5 shadow">
+                    <button type="button" id="generate-roadmap-btn" class="btn btn-ibm-blue btn-lg rounded-pill px-5 shadow"{% if not has_any_evidence %} disabled aria-disabled="true"{% endif %}>
                         <i class="bi bi-stars me-2" aria-hidden="true"></i>{{ 'Re-generate My Roadmap' if (roadmap_summary and roadmap_summary.roadmap_stale) else ('Retry Roadmap Generation' if (roadmap_summary and roadmap_summary.roadmap_status in ('failed', 'fallback')) else 'Generate My Roadmap') }}
                     </button>
                     <a href="/planner" class="btn btn-outline-info btn-lg rounded-pill px-4">Open Study Plan</a>
-                    <a href="/dashboard" class="btn btn-outline-light btn-lg rounded-pill px-4">Back to Dashboard</a>
+                    <a href="/report" class="btn btn-outline-light btn-lg rounded-pill px-4">View Partial Report</a>
                 </div>
                 <p class="text-secondary small mt-3 mb-0">
-                    <i class="bi bi-lock me-1" aria-hidden="true"></i>AI Career Coach and Final Report unlock once a valid roadmap is generated.
+                    <i class="bi bi-info-circle me-1" aria-hidden="true"></i>{% if not has_any_evidence %}Complete at least one assessment to enable optional AI roadmap generation.{% else %}AI Career Coach unlocks once a valid roadmap is generated.{% endif %} Unassessed skills are never treated as confirmed gaps.
                 </p>
             </div>
         </div>
@@ -172,22 +181,16 @@
         </p>
 
         <div class="text-center mt-5 d-flex justify-content-center gap-3 flex-wrap">
-            {% if workflow and workflow.report_unlocked %}
             <a id="view-report-btn" href="/report" target="_blank" rel="noopener noreferrer" class="btn btn-ibm-blue rounded-pill px-4 py-3">
-                <i class="bi bi-file-earmark-check-fill me-2" aria-hidden="true"></i>View &amp; Print Final Report
+                <i class="bi bi-file-earmark-check-fill me-2" aria-hidden="true"></i>View &amp; Print {{ 'Final Report' if (workflow and workflow.report_unlocked) else 'Partial Report' }}
             </a>
-            {% else %}
-            <a id="view-report-btn" aria-disabled="true" target="_blank" rel="noopener noreferrer" class="btn btn-ibm-blue rounded-pill px-4 py-3 d-none">
-                <i class="bi bi-file-earmark-check-fill me-2" aria-hidden="true"></i>View &amp; Print Final Report
-            </a>
-            {% endif %}
             <a href="/planner" class="btn btn-outline-info rounded-pill px-4 py-3">
                 <i class="bi bi-calendar2-check me-2" aria-hidden="true"></i>Open Study &amp; Career Planner
             </a>
             <a href="/dashboard" class="btn btn-outline-light rounded-pill px-4 py-3">Back to Dashboard</a>
         </div>
         <p id="report-locked-note" class="text-center text-secondary small mt-3 mb-0 {{ 'd-none' if (workflow and workflow.report_unlocked) else '' }}">
-            <i class="bi bi-lock me-1" aria-hidden="true"></i>{{ workflow.lock_reasons.report if (workflow and not workflow.report_unlocked) else 'Generate a valid roadmap to unlock the final report.' }}
+            <i class="bi bi-info-circle me-1" aria-hidden="true"></i>{{ 'Partial report is available now; generate a valid roadmap after completing all assessments to include official readiness.' if not (workflow and workflow.report_unlocked) else '' }}
         </p>
 
     </div>

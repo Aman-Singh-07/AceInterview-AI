@@ -453,8 +453,17 @@ def test_fallback_and_partial_sessions_stay_provisional_and_lock_roadmap(client,
     assert final_fb["overall_interview_score"] is None
     assert final_fb["interview_practice_score"] == 90
     assert final_fb["workflow"]["roadmap_unlocked"] is False
-    assert client.get("/roadmap", follow_redirects=False).status_code == 302
-    assert client.post("/api/roadmap/generate", json={}).status_code == 403
+    # Phase 9C-B2: /roadmap renders honestly without locking, and partial-context AI
+    # roadmap generation stays usable via verified resume score while provisional
+    # interview remains unscored and official report_unlocked/roadmap_unlocked stay False.
+    rm_fb_page = client.get("/roadmap", follow_redirects=False)
+    assert rm_fb_page.status_code == 200
+    assert "Unassessed" in rm_fb_page.get_data(as_text=True)
+    rm_part = client.post("/api/roadmap/generate", json={})
+    assert rm_part.status_code == 200
+    assert rm_part.get_json()["report_unlocked"] is False
+    with client.session_transaction() as sess:
+        assert sess.get("interview_score") is None
 
     # Transcript & provenance preserved cleanly
     with client.session_transaction() as sess:

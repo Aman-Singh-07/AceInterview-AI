@@ -2,6 +2,7 @@ import logging
 import time
 from agents.clients.granite_client import (
     generate_ai_response,
+    get_last_ai_error_meta,
     TOTAL_AI_BUDGET_SECONDS,
     MIN_RETRY_REMAINING_SECONDS,
 )
@@ -36,10 +37,14 @@ def call_granite_with_fallback(
     response_text, error = _call_with_optional_deadline(system_prompt, user_prompt, effective_deadline)
 
     if error:
+        meta = get_last_ai_error_meta()
+        cat = meta.get("category") or "provider_error"
         return {
             "status": "error",
             "data": dict(fallback),
             "message": error,
+            "error_category": cat,
+            "failure_category": cat,
             "is_fallback": True,
             "is_partial": False,
             "quality": "failed",
@@ -54,10 +59,14 @@ def call_granite_with_fallback(
             logging.warning("Invalid JSON received. Retrying once within deadline budget...")
             response_text, error = _call_with_optional_deadline(system_prompt, user_prompt, effective_deadline)
             if error:
+                meta = get_last_ai_error_meta()
+                cat = meta.get("category") or "provider_error"
                 return {
                     "status": "error",
                     "data": dict(fallback),
                     "message": error,
+                    "error_category": cat,
+                    "failure_category": cat,
                     "is_fallback": True,
                     "is_partial": False,
                     "quality": "failed",

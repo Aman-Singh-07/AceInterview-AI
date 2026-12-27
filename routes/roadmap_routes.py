@@ -1,4 +1,5 @@
-from flask import Blueprint, render_template, request, jsonify, session, redirect, flash
+from flask import Blueprint, render_template, request, jsonify, session
+from agents.clients.granite_client import get_last_ai_error_meta, is_watsonx_configured
 from agents.roadmap.roadmap_agent import generate_personalized_roadmap, chat_with_coach_result
 from utils.session_manager import (
     get_assessment_summary,
@@ -40,15 +41,34 @@ def _clean_candidate_items(items):
     return cleaned
 
 
+def _ai_error_response(message, result=None):
+    cat = (result or {}).get("error_category") or (result or {}).get("failure_category")
+    if not cat:
+        cat = get_last_ai_error_meta().get("category")
+    payload = {"status": "error", "message": message}
+    if cat:
+        payload["error_category"] = cat
+    return jsonify(payload), 503
+
+
 @roadmap_bp.route('/roadmap', methods=['GET'])
 def roadmap_page():
-    """Renders the roadmap page without triggering automatic AI generation."""
-    allowed, redirect_url, reason = get_stage_access('roadmap')
-    if not allowed:
-        flash(reason, "prereq_roadmap")
-        return redirect(redirect_url)
-
+    """
+    Renders the roadmap page without locking on upstream interview/coding
+    completion. Missing upstream evidence is surfaced explicitly as unassessed
+    (never fabricated as confirmed gaps or scores), and the zero-cost Study
+    Planner (/planner) remains linked alongside optional AI generation.
+    """
     summary = get_assessment_summary()
+    missing_stages = []
+    if summary['ats_score'] is None:
+        missing_stages.append('Resume Analysis')
+    if summary['interview_score'] is None:
+        missing_stages.append('Mock Interview')
+    if summary['coding_score'] is None:
+        missing_stages.append('Coding Assessment')
+    has_any_evidence = len(missing_stages) < 3
+
     cache_key = _build_cache_key(summary)
     cached_data = session.get('roadmap_data')
     has_current_roadmap = (
@@ -79,16 +99,33 @@ def roadmap_page():
         has_current_roadmap=has_current_roadmap,
         cached_roadmap_payload=cached_payload,
         roadmap_summary=summary,
+        missing_stages=missing_stages,
+        has_any_evidence=has_any_evidence,
+        ai_configured=is_watsonx_configured(),
     )
 
 
 @roadmap_bp.route('/api/roadmap/generate', methods=['POST'])
 @limiter.limit("5 per minute")
 def api_generate_roadmap():
-    """Pulls centralized session assessment summary and generates/caches the 90-day roadmap."""
-    allowed, redirect_url, reason = get_stage_access('roadmap')
-    if not allowed:
-        return _roadmap_locked_json(redirect_url, reason)
+    """
+    Generates/caches an AI 90-day roadmap using available real assessment state.
+    Allows partial-context generation once at least one official stage exists;
+    refuses generation when all three stages are unassessed (never fabricates
+    candidate evidence).
+    """
+    summary = get_assessment_summary()
+    if (
+        summary['ats_score'] is None
+        and summary['interview_score'] is None
+        and summary['coding_score'] is None
+    ):
+        return jsonify({
+            "status": "error",
+            "code": "insufficient_context",
+            "message": "Complete at least one assessment (resume analysis, mock interview, or coding challenge) before generating an AI roadmap, or use the zero-cost Study Planner.",
+            "redirect": "/planner",
+        }), 400
 
     raw_body = request.get_data()
     if raw_body:
@@ -129,8 +166,13 @@ def api_generate_roadmap():
 
         missing_items = _clean_candidate_items(summary['missing_skills'])
         strength_items = _clean_candidate_items(summary['strengths'])
-        missing = ", ".join(missing_items) if missing_items else "Not identified from resume analysis"
-        strengths = ", ".join(strength_items) if strength_items else "Not identified from resume analysis"
+        empty_label = (
+            "Not identified from resume analysis"
+            if summary['ats_score'] is not None
+            else "Not yet assessed"
+        )
+        missing = ", ".join(missing_items) if missing_items else empty_label
+        strengths = ", ".join(strength_items) if strength_items else empty_label
 
         result = generate_personalized_roadmap(
             summary['target_role'],
@@ -143,10 +185,10 @@ def api_generate_roadmap():
 
         if result.get('status') == 'error':
             mark_roadmap_failed()
-            return jsonify({
-                "status": "error",
-                "message": result.get('message') or "Unable to generate personalized roadmap right now. Please try again.",
-            }), 503
+            return _ai_error_response(
+                result.get('message') or "Unable to generate personalized roadmap right now. Please try again.",
+                result=result,
+            )
 
         is_fallback = bool(result.get('is_fallback', False))
         is_partial = bool(result.get('is_partial', False))
@@ -188,7 +230,7 @@ def api_coach_chat():
 
     reply, error = chat_with_coach_result(summary['target_role'], readiness, user_message.strip())
     if error:
-        return jsonify({"status": "error", "message": error}), 503
+        return _ai_error_response(error)
     return jsonify({"status": "success", "reply": reply})
 
 

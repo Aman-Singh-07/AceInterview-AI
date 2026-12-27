@@ -71,11 +71,14 @@ def test_planner_tabs_and_progress_report_table_accessibility(client):
 
 
 def test_navbar_divider_preserves_official_workflow_locks(client):
+    # Phase 9C-B2: Navigation barriers replaced with free links + Start Fresh action;
+    # section divider and Study Plan / Progress Review links remain intact.
     upload_html = client.get("/upload").get_data(as_text=True)
-    assert upload_html.count('aria-disabled="true"') == 5
+    assert upload_html.count('aria-disabled="true"') == 0
     assert "nav-section-divider" in upload_html
     assert 'href="/planner"' in upload_html
     assert 'href="/progress-report"' in upload_html
+    assert 'data-action="start-fresh-opportunity"' in upload_html
 
 
 def test_safe_dom_no_innerhtml_across_new_phase6_7_scripts():

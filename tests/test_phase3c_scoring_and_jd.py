@@ -798,7 +798,10 @@ def test_upload_ui_15_roles_jd_validation_and_transient_cleanup(client, mock_gra
         time.sleep(0.05)
     assert st["data"]["assessment_status"] == "insufficient_context"
     assert st["data"]["ats_score"] is None
-    assert client.get("/interview", follow_redirects=False).status_code == 302
+    # Phase 9C-B2: /interview opens in Role-Only Mode without blocking on resume analysis
+    int_ro = client.get("/interview", follow_redirects=False)
+    assert int_ro.status_code == 200
+    assert "Role-Only Mode" in int_ro.get_data(as_text=True)
     dash_custom = client.get("/dashboard").get_data(as_text=True)
     assert "Additional Context Required" in dash_custom
 
@@ -857,7 +860,10 @@ def test_missing_profile_withholds_score_and_legacy_session_distinguished(client
     assert st["data"]["assessment_status"] == "incomplete"
     with client.session_transaction() as sess:
         assert sess["resume_status"] == STATUS_FALLBACK
-    assert client.get("/interview", follow_redirects=False).status_code == 302
+    # Phase 9C-B2: /interview opens in Role-Only Mode (resume still marked fallback)
+    int_fb = client.get("/interview", follow_redirects=False)
+    assert int_fb.status_code == 200
+    assert "Role-Only Mode" in int_fb.get_data(as_text=True)
 
     # Legacy session (no resume_assessment dict) renders truthfully as Legacy Assessment
     with client.session_transaction() as sess:

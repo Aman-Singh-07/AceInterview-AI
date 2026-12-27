@@ -97,6 +97,11 @@ class PermanentIBMError(IBMServiceError):
         super().__init__(message, **kwargs)
 
 
+def is_watsonx_configured():
+    """True when both Watsonx API key and project ID are present (never exposes values)."""
+    return bool((os.getenv("WATSONX_API_KEY") or "").strip() and (os.getenv("WATSONX_PROJECT_ID") or "").strip())
+
+
 def reset_watsonx_model():
     """Resets the cached singleton client (primarily for isolated testing)."""
     global _model_instance
@@ -312,10 +317,10 @@ def get_watsonx_model(deadline=None):
         from config import Config
         model_id = Config.GRANITE_MODEL_ID
 
-        if not api_key or not project_id:
+        if not (api_key and str(api_key).strip()) or not (project_id and str(project_id).strip()):
             raise PermanentIBMError(
-                "AI service authentication failed. Please contact the administrator.",
-                category="auth_error",
+                "AI service is not configured. Missing provider credentials.",
+                category="ai_not_configured",
                 retryable=False,
             )
 

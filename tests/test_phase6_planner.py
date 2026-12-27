@@ -324,7 +324,9 @@ def test_invalid_inputs_and_existing_navbar_lock_count_preserved(client):
     assert client.post("/api/planner/profile", data="bad", content_type="application/json").status_code == 400
     assert client.post("/api/planner/recommendation/action", json={"item_id": "unknown_id", "action": "dismiss"}).status_code == 404
 
-    # Fresh /upload navbar still has exactly 5 locked official workflow stages
+    # Phase 9C-B2: Fresh /upload navbar exposes free non-blocking links (zero locked spans)
+    # and keeps /planner accessible alongside Start Fresh control.
     upload_html = client.get("/upload").get_data(as_text=True)
-    assert upload_html.count('aria-disabled="true"') == 5
+    assert upload_html.count('aria-disabled="true"') == 0
     assert 'href="/planner"' in upload_html
+    assert 'data-action="start-fresh-opportunity"' in upload_html

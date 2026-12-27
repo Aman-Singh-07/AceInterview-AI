@@ -213,7 +213,10 @@ def test_retry_q0_of_3_cannot_prematurely_complete_or_unlock_roadmap(client, moc
     assert body["missing_indices"] == [1, 2]
     assert body["duplicate_indices"] == []
     assert body["workflow"]["roadmap_unlocked"] is False
-    assert client.get("/roadmap", follow_redirects=False).status_code == 302
+    # Phase 9C-B2: /roadmap stays viewable showing honest unassessed interview state
+    rm_inprog = client.get("/roadmap", follow_redirects=False)
+    assert rm_inprog.status_code == 200
+    assert "Unassessed" in rm_inprog.get_data(as_text=True)
 
     # Stored Q0 was replaced in place with retry_count=1 (no duplicate row)
     with client.session_transaction() as sess:
@@ -679,8 +682,10 @@ def test_short_non_whitespace_and_control_char_and_csrf_isolation(app, client, m
     assert short_ok.get_json()["feedback"]["score"] == 10.0
 
     # Other client session remains isolated in State 1
+    # Phase 9C-B2: fresh session reaches /api/interview/answer prerequisite check
+    # (400 no active interview session) without fabricating an interview.
     other = app.test_client()
-    assert other.post("/api/interview/answer", json={"answer": "hi"}).status_code == 403
+    assert other.post("/api/interview/answer", json={"answer": "hi"}).status_code == 400
 
     # CSRF enforced on interview endpoints when enabled
     app.config["WTF_CSRF_ENABLED"] = True

@@ -617,7 +617,8 @@ document.addEventListener("DOMContentLoaded", () => {
         } else {
             variant = "alert-info";
             iconClass = "bi-info-circle-fill";
-            message = "Role-based interview questions generated (no structured resume profile was available for personalization).";
+            const roleLabel = meta.interview_role ? ` for ${meta.interview_role}` : "";
+            message = `Role-only interview${roleLabel} — questions are not personalized from a resume.`;
         }
 
         banner.className = `alert ${variant} d-flex align-items-start gap-2 mb-3`;
@@ -912,17 +913,56 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     })();
 
+    // Role-only custom role input visibility toggle
+    const intRoleSelect = document.getElementById("int-role");
+    const intCustomRoleGroup = document.getElementById("int-custom-role-group");
+    const intCustomRoleInput = document.getElementById("int-custom-role");
+    const intSenioritySelect = document.getElementById("int-seniority");
+    if (intRoleSelect && intCustomRoleGroup) {
+        const syncIntCustomRole = () => {
+            const opt = intRoleSelect.options[intRoleSelect.selectedIndex];
+            const isCustom = intRoleSelect.value === "Other / Custom" || (opt && opt.getAttribute("data-role-id") === "custom");
+            intCustomRoleGroup.classList.toggle("d-none", !isCustom);
+        };
+        intRoleSelect.addEventListener("change", syncIntCustomRole);
+        syncIntCustomRole();
+    }
+
     // 2. Start Interview
     setupForm.addEventListener("submit", async (e) => {
         e.preventDefault();
-        setButtonLoading(startBtn, "Preparing your interview...");
-        startBtn.disabled = true;
-
+        const isRoleOnly = setupForm.dataset.roleOnly === "1";
         const payload = {
             type: document.getElementById("int-type").value,
             difficulty: document.getElementById("int-diff").value,
             num_questions: document.getElementById("int-count").value,
         };
+        if (isRoleOnly && intRoleSelect) {
+            const selectedRole = (intRoleSelect.value || "").trim();
+            if (!selectedRole) {
+                window.showToast("Please select a target role before starting a role-only interview.");
+                intRoleSelect.focus();
+                return;
+            }
+            payload.role = selectedRole;
+            const opt = intRoleSelect.options[intRoleSelect.selectedIndex];
+            const isCustom = selectedRole === "Other / Custom" || (opt && opt.getAttribute("data-role-id") === "custom");
+            if (isCustom) {
+                const customVal = intCustomRoleInput ? intCustomRoleInput.value.trim() : "";
+                if (!customVal) {
+                    window.showToast("Please enter a custom target role.");
+                    if (intCustomRoleInput) intCustomRoleInput.focus();
+                    return;
+                }
+                payload.custom_role = customVal;
+            }
+            if (intSenioritySelect) {
+                payload.seniority = intSenioritySelect.value || "unspecified";
+            }
+        }
+
+        setButtonLoading(startBtn, "Preparing your interview...");
+        startBtn.disabled = true;
 
         try {
             const res = await fetch("/api/interview/start", {

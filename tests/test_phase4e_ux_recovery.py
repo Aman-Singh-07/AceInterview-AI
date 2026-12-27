@@ -61,10 +61,12 @@ def _extract_payload(user_prompt: str) -> dict:
 # ---------------------------------------------------------------------------
 
 def test_state_endpoint_empty_legacy_and_unauthorized(app, client):
-    # Unauthorized State 1 client -> 403 + no-store
+    # Phase 9C-B2: Fresh State 1 client receives empty not_attempted recovery state
+    # with Cache-Control: no-store and zero fabricated active interview data.
     unauth = app.test_client()
     r_unauth = unauth.get("/api/interview/state")
-    assert r_unauth.status_code == 403
+    assert r_unauth.status_code == 200
+    assert r_unauth.get_json()["has_active_interview"] is False
     assert "no-store" in r_unauth.headers.get("Cache-Control", "")
 
     # Fresh ready session with no interview started yet

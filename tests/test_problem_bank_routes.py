@@ -35,9 +35,11 @@ def _seed_resume_ready(client, role="Backend Developer", token="p5e-owner"):
 
 
 def test_problem_bank_requires_resume_prerequisite(client):
-    assert client.get("/api/coding/problems").status_code == 403
-    assert client.get("/api/coding/problems/p01-running-total").status_code == 403
-    assert client.post("/api/coding/problems/p01-running-total/select").status_code == 403
+    # Phase 9C-B2: Curated 12-problem DSA bank is accessible directly without
+    # uploading a resume or configuring Watsonx AI credentials.
+    assert client.get("/api/coding/problems").status_code == 200
+    assert client.get("/api/coding/problems/p01-running-total").status_code == 200
+    assert client.post("/api/coding/problems/p01-running-total/select").status_code == 200
 
 
 def test_list_and_detail_endpoints_etag_and_no_solution_leakage(client):

@@ -151,10 +151,16 @@ def test_mixed_interview_stays_incomplete_preserves_valid_score_and_recovers_via
     with client.session_transaction() as sess:
         assert sess["interview_results"][0]["feedback"]["score"] == 9.0
         assert sess["interview_score"] is None
-    assert client.get("/roadmap", follow_redirects=False).status_code == 302
-    assert client.post("/api/roadmap/generate", json={}).status_code == 403
+    # Phase 9C-B2: /roadmap renders honestly showing unassessed interview while official
+    # workflow['roadmap_unlocked'] stays False and interview_score stays None.
+    rm_mix = client.get("/roadmap", follow_redirects=False)
+    assert rm_mix.status_code == 200
+    assert "Unassessed" in rm_mix.get_data(as_text=True)
+    # Career Coach stays locked (403); /report renders honest partial state (no fake readiness).
     assert client.post("/api/roadmap/chat", json={"message": "hi"}).status_code == 403
-    assert client.get("/report", follow_redirects=False).status_code == 302
+    rep_mix = client.get("/report", follow_redirects=False)
+    assert rep_mix.status_code == 200
+    assert 'id="partial-report-notice"' in rep_mix.get_data(as_text=True)
 
     # Retrying Q1 (already validly scored) must be rejected with 409
     assert client.post("/api/interview/retry-question", json={"question_index": 0}).status_code == 409
@@ -345,21 +351,28 @@ def test_explicit_roadmap_generation_no_auto_ai_and_duplicate_guard(app, client,
 # ---------------------------------------------------------------------------
 
 def test_stale_prerequisite_warning_tagged_and_suppressed_when_resolved(client):
-    _seed_state5(client)
-    redir = client.get("/report", follow_redirects=False)
+    # Phase 9C-B2: /report is now directly accessible with honest partial state;
+    # /dashboard still redirects to /upload with prereq_dashboard flash when no resume exists.
+    redir = client.get("/dashboard", follow_redirects=False)
     assert redir.status_code == 302
-    assert "/roadmap" in redir.headers.get("Location", "")
+    assert "/upload" in redir.headers.get("Location", "")
 
-    # Still State 5 -> warning is shown and tagged with data-flash-prereq="report"
-    rm_html = client.get("/roadmap").get_data(as_text=True)
-    assert 'data-flash-prereq="report"' in rm_html
+    upload_html = client.get("/upload").get_data(as_text=True)
+    assert 'data-flash-prereq="dashboard"' in upload_html
 
-    # If condition is already resolved (State 6) before rendering, stale prereq_report flash is suppressed
+    # Partial State 5 /report renders cleanly with Outdated/Unassessed readiness (no redirect)
     _seed_state5(client)
-    client.get("/report", follow_redirects=False)
-    _seed_state6(client)
-    clean_html = client.get("/roadmap").get_data(as_text=True)
-    assert 'data-flash-prereq="report"' not in clean_html
+    rep_s5 = client.get("/report", follow_redirects=False)
+    assert rep_s5.status_code == 200
+    assert 'id="partial-report-notice"' in rep_s5.get_data(as_text=True)
+
+    # If prerequisite is resolved (uploaded resume) before rendering /upload, stale flash is suppressed
+    client.get("/dashboard", follow_redirects=False)
+    with client.session_transaction() as sess:
+        sess["uploaded_filename"] = "resume_" + ("a" * 32) + ".pdf"
+        sess["resume_status"] = STATUS_COMPLETED
+    clean_html = client.get("/upload").get_data(as_text=True)
+    assert 'data-flash-prereq="dashboard"' not in clean_html
 
     # Frontend JS removes resolved prerequisite alerts dynamically without innerHTML
     repo_root = Path(__file__).resolve().parent.parent

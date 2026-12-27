@@ -5,6 +5,7 @@ from flask import Blueprint, current_app, make_response, render_template, reques
 from pydantic import ValidationError
 
 from config import CODE_RUNNER_LIMITS, CODE_RUNNER_PROTOCOL_VERSION, validate_code_runner_origin
+from agents.clients.granite_client import get_last_ai_error_meta, is_watsonx_configured
 from agents.coding.coding_agent import generate_coding_problem
 from agents.coding.code_review import review_code
 from schemas.coding import (
@@ -31,7 +32,7 @@ from utils.session_manager import (
     STATUS_PROVISIONAL,
     get_assessment_summary,
     get_skills_summary,
-    get_stage_access,
+    get_workflow_state,
     start_coding_session,
     save_coding_result,
     mark_coding_failed,
@@ -59,13 +60,14 @@ _RESULT_NEUTRAL_TEXT = {
 }
 
 
-def _coding_locked_json(redirect_url, reason):
-    return jsonify({
-        "status": "error",
-        "code": "prerequisite_required",
-        "message": reason,
-        "redirect": redirect_url,
-    }), 403
+def _coding_ai_error_response(message, result=None):
+    cat = (result or {}).get("error_category") or (result or {}).get("failure_category")
+    if not cat:
+        cat = get_last_ai_error_meta().get("category")
+    payload = {"status": "error", "message": message}
+    if cat:
+        payload["error_category"] = cat
+    return jsonify(payload), 503
 
 
 def _first_validation_error(exc: ValidationError, fallback: str) -> str:
@@ -156,13 +158,13 @@ def _build_safe_review_for_display(raw_review):
 
 @coding_bp.route('/coding', methods=['GET'])
 def coding_setup():
-    """Renders the coding challenge setup once resume analysis is complete."""
-    allowed, redirect_url, reason = get_stage_access('coding')
-    if not allowed:
-        flash(reason, "prereq_coding")
-        return redirect(redirect_url)
-
-    target_role = session.get('target_role', 'Software Engineer')
+    """
+    Renders the coding studio directly (no resume/AI lock). The 12 verified
+    curated DSA problems remain usable independently of Watsonx credentials.
+    """
+    wf = get_workflow_state()
+    has_resume_analysis = bool(wf.get('resume_completed'))
+    target_role = session.get('target_role', 'Software Engineer') if has_resume_analysis else 'Software Engineer'
     runner_origin = validate_code_runner_origin(
         current_app.config.get('CODE_RUNNER_ORIGIN'),
         is_production=bool(current_app.config.get('IS_PRODUCTION', False)),
@@ -175,6 +177,8 @@ def coding_setup():
     return render_template(
         'coding.html',
         target_role=target_role,
+        has_resume_analysis=has_resume_analysis,
+        ai_configured=is_watsonx_configured(),
         code_runner_origin=runner_origin,
         code_runner_protocol_version=current_app.config.get(
             'CODE_RUNNER_PROTOCOL_VERSION', CODE_RUNNER_PROTOCOL_VERSION
@@ -201,10 +205,6 @@ def _etag_json_response(payload, max_age=60):
 @coding_bp.route('/api/coding/problems', methods=['GET'])
 def api_list_coding_problems():
     """Lists verified curated coding problems (metadata only; zero reference solutions)."""
-    allowed, redirect_url, reason = get_stage_access('coding')
-    if not allowed:
-        return _coding_locked_json(redirect_url, reason)
-
     difficulty = request.args.get('difficulty', '').strip() or None
     topic = request.args.get('topic', '').strip() or None
     role = request.args.get('role', '').strip() or None
@@ -232,10 +232,6 @@ def api_list_coding_problems():
 @coding_bp.route('/api/coding/problems/<problem_id>', methods=['GET'])
 def api_get_coding_problem(problem_id):
     """Returns public details and curated public practice tests for one verified problem."""
-    allowed, redirect_url, reason = get_stage_access('coding')
-    if not allowed:
-        return _coding_locked_json(redirect_url, reason)
-
     try:
         payload = get_verified_problem_public(problem_id)
     except ValueError:
@@ -258,10 +254,6 @@ def api_select_coding_problem(problem_id):
     Never exposes reference solutions and never treats browser practice as an
     official server-verified score.
     """
-    allowed, redirect_url, reason = get_stage_access('coding')
-    if not allowed:
-        return _coding_locked_json(redirect_url, reason)
-
     with try_session_submission_lock(_CODING_SESSION_LOCK) as acquired:
         if not acquired:
             return jsonify({
@@ -310,10 +302,6 @@ def api_select_coding_problem(problem_id):
 @coding_bp.route('/api/coding/generate', methods=['POST'])
 @limiter.limit("5 per minute")
 def api_generate_coding():
-    allowed, redirect_url, reason = get_stage_access('coding')
-    if not allowed:
-        return _coding_locked_json(redirect_url, reason)
-
     raw_body = request.get_data()
     data = request.get_json(silent=True)
     if (raw_body and data is None) or (data is not None and not isinstance(data, dict)):
@@ -397,19 +385,15 @@ def api_generate_coding():
             return jsonify(response_payload)
 
         mark_coding_failed()
-        return jsonify({
-            "status": "error",
-            "message": result.get('message') or "Failed to generate coding problem. Please try again."
-        }), 503
+        return _coding_ai_error_response(
+            result.get('message') or "Failed to generate coding problem. Please try again.",
+            result=result,
+        )
 
 
 @coding_bp.route('/api/coding/submit', methods=['POST'])
 @limiter.limit("5 per minute")
 def api_submit_code():
-    allowed, redirect_url, reason = get_stage_access('coding')
-    if not allowed:
-        return _coding_locked_json(redirect_url, reason)
-
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({"status": "error", "message": "Invalid or missing JSON object"}), 400
@@ -498,19 +482,14 @@ def api_submit_code():
             })
 
         mark_coding_failed()
-        return jsonify({
-            "status": "error",
-            "message": review_result.get('message') or "Failed to evaluate code. Please try again."
-        }), 503
+        return _coding_ai_error_response(
+            review_result.get('message') or "Failed to evaluate code. Please try again.",
+            result=review_result,
+        )
 
 
 @coding_bp.route('/coding/result', methods=['GET'])
 def coding_result():
-    allowed, redirect_url, reason = get_stage_access('coding')
-    if not allowed:
-        flash(reason, "prereq_coding")
-        return redirect(redirect_url)
-
     if 'last_review' not in session:
         flash("Please complete a coding challenge before viewing results.", "warning")
         return redirect('/coding')

@@ -231,13 +231,15 @@ def test_session_isolation_expiration_and_xss_escaping(app, client):
 
 
 def test_existing_report_and_navbar_locks_preserved(client):
-    # Fresh /upload navbar still has exactly 5 locked official workflow stages
+    # Phase 9C-B2: Fresh /upload navbar exposes non-blocking navigation links (zero lock spans)
     upload_html = client.get("/upload").get_data(as_text=True)
-    assert upload_html.count('aria-disabled="true"') == 5
+    assert upload_html.count('aria-disabled="true"') == 0
     assert 'href="/progress-report"' in upload_html
 
-    # Existing /report remains locked for fresh session (State 1 -> 302)
-    assert client.get("/report", follow_redirects=False).status_code == 302
+    # Existing /report is accessible on fresh session with honest unassessed states
+    fresh_rep = client.get("/report", follow_redirects=False)
+    assert fresh_rep.status_code == 200
+    assert "Skipped / Unassessed" in fresh_rep.get_data(as_text=True)
 
     # Existing /report still renders cleanly with print button and link to /progress-report
     with client.session_transaction() as sess:

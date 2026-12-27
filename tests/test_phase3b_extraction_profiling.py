@@ -629,4 +629,6 @@ def test_legacy_session_and_new_phase3b_dashboard_rendering(client, mock_granite
     assert "Not Recorded (Fallback)" not in dash
     assert client.get("/interview").status_code == 200
     assert client.get("/coding").status_code == 200
-    assert client.get("/roadmap", follow_redirects=False).status_code == 302
+    # Phase 9C-B2: /roadmap is accessible directly with partial/unassessed summary;
+    # /api/roadmap/generate still refuses empty context or tracks truthful workflow flags.
+    assert client.get("/roadmap", follow_redirects=False).status_code == 200

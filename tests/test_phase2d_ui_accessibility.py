@@ -24,13 +24,16 @@ class TestPhase2DUIAccessibility:
         assert 'rel="noopener noreferrer"' in html
 
     def test_single_navbar_locks_analysis_until_resume_uploaded(self, client):
+        # Phase 9C-B2: Navbar exposes non-blocking navigation to all preparation stages
+        # without aria-disabled lock spans, plus the Start Fresh session control.
         res = client.get("/upload")
         assert res.status_code == 200
         html = res.get_data(as_text=True)
 
         assert 'aria-label="Primary navigation"' in html
         assert 'aria-current="page"' in html
-        assert 'aria-disabled="true"' in html
+        assert 'aria-disabled="true"' not in html
+        assert 'data-action="start-fresh-opportunity"' in html
         assert "workflow-stepper" not in html
         assert "Dashboard" in html
         assert "Upload" in html
@@ -56,13 +59,15 @@ class TestPhase2DUIAccessibility:
         res = client.get("/dashboard")
         assert res.status_code == 200
         dash_html = res.get_data(as_text=True)
-        # In State 3: Dashboard, Interview, and Coding are unlocked; Roadmap and Report remain locked
+        # Phase 9C-B2: Navbar links stay navigable across stages while completion
+        # checkmarks remain gated on verified server-side stage completion.
         assert 'href="/dashboard"' in dash_html
         assert 'href="/interview"' in dash_html
         assert 'href="/coding"' in dash_html
-        assert 'aria-disabled="true"' in dash_html
-        assert 'href="/roadmap"' not in dash_html
-        assert 'href="/report"' not in dash_html
+        assert 'href="/roadmap"' in dash_html
+        assert 'href="/report"' in dash_html
+        # Navbar itself must expose zero aria-disabled lock spans
+        assert 'aria-disabled="true"' not in dash_html.split("</nav>")[0]
         assert "workflow-stepper" not in dash_html
         assert "Estimated ATS Match" in dash_html
 
@@ -169,7 +174,8 @@ class TestPhase2DUIAccessibility:
         assert "Foundation and Skill Development" in rm_html
         assert "Practical Projects and Applied Learning" in rm_html
         assert "Interview Preparation and Career Readiness" in rm_html
-        assert 'href="/report"' not in rm_html
+        # Phase 9C-B2: Partial report link is accessible even before roadmap completes
+        assert 'href="/report"' in rm_html
         assert 'id="report-locked-note"' in rm_html
 
         # State 6: Roadmap completed unlocks Final Report

@@ -13,6 +13,18 @@
                 <div class="text-center mb-3">
                     <h1 class="h2 font-poppins fw-bold mb-2">Coding Practice &amp; Challenge Studio</h1>
                     <p class="text-secondary small mb-3">Practise curated, verified original DSA problems locally in JavaScript, Python, C++, or Java — or generate a separate AI-assisted static-review challenge.</p>
+                    {% if not has_resume_analysis %}
+                    <div class="alert alert-secondary border-secondary py-2 px-3 small mb-3 mx-auto text-start" style="max-width: 760px;" role="status" id="coding-no-resume-notice">
+                        <i class="bi bi-info-circle text-info me-1" aria-hidden="true"></i>
+                        No resume uploaded yet. You can still use the full curated DSA problem bank right away, or <a href="/upload" class="alert-link">upload a resume</a> for role-matched analysis.
+                    </div>
+                    {% endif %}
+                    {% if not code_runner_origin %}
+                    <div class="alert alert-secondary border-warning py-2 px-3 small mb-3 mx-auto text-start" style="max-width: 760px;" role="status" id="coding-runner-unavailable-notice">
+                        <i class="bi bi-exclamation-circle text-warning me-1" aria-hidden="true"></i>
+                        Browser execution runtime is not configured (<code>CODE_RUNNER_ORIGIN</code> unset). You can still browse all curated problems, read hints, and manage test cases; code execution requires a configured runner origin.
+                    </div>
+                    {% endif %}
                     <div class="d-flex flex-wrap justify-content-center gap-2 mb-3" aria-label="Available execution modes">
                         <span class="badge mode-badge {{ 'mode-badge-local' if code_runner_origin else 'mode-badge-unavailable' }}">
                             <i class="bi bi-laptop me-1" aria-hidden="true"></i>Browser Local Execution{% if not code_runner_origin %} (Not Configured){% endif %}
@@ -160,11 +172,22 @@
                                     <i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>
                                     <strong>AI-Generated — Unverified:</strong> Challenges generated here are tailored dynamically and do <strong>not</strong> include curated verified test suites. You can still write custom <code>user_defined</code> tests locally.
                                 </div>
+                                {% if not ai_configured %}
+                                <div class="alert alert-secondary border-info py-2 px-3 small mb-3" role="status" id="coding-ai-unconfigured-notice">
+                                    <i class="bi bi-plug me-1 text-info" aria-hidden="true"></i>
+                                    AI service is not configured (<code>ai_not_configured</code>). Curated problem bank practice works without AI, while AI challenge generation and static review require configured provider credentials.
+                                </div>
+                                {% endif %}
                                 <form id="coding-form">
                                     <div class="mb-3">
                                         <label for="code-role" class="form-label text-secondary">Target Role</label>
+                                        {% if has_resume_analysis %}
                                         <input type="text" class="form-control border-secondary form-dark" id="code-role" value="{{ target_role }}" readonly aria-describedby="code-role-help">
                                         <div id="code-role-help" class="form-text text-secondary small">Matched to your analyzed resume target role.</div>
+                                        {% else %}
+                                        <input type="text" class="form-control border-secondary form-dark" id="code-role" value="{{ target_role }}" maxlength="100" aria-describedby="code-role-help">
+                                        <div id="code-role-help" class="form-text text-secondary small">Choose any target role for AI-generated practice (no resume required).</div>
+                                        {% endif %}
                                     </div>
                                     <div class="mb-4">
                                         <label for="code-diff" class="form-label text-secondary">Difficulty</label>

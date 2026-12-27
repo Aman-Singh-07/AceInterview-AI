@@ -268,8 +268,10 @@ def test_recoverable_429_preserves_pdf_and_role_retries_without_reupload_and_del
     assert st1["role"] == "Frontend Developer"
     assert "busy" in st1["error"].lower()
     assert resume_path.is_file()
-    assert client.get("/interview", follow_redirects=False).status_code == 302
-    assert client.get("/coding", follow_redirects=False).status_code == 302
+    # Phase 9C-B2: /interview opens in Role-Only Mode and /coding exposes curated bank
+    # while resume analysis remains incomplete (no resume personalization claimed).
+    assert "Role-Only Mode" in client.get("/interview").get_data(as_text=True)
+    assert 'id="coding-no-resume-notice"' in client.get("/coding").get_data(as_text=True)
 
     # 26 & 27: Legacy owned URL redirects to clean /dashboard; refresh renders failed state with NO spinner and NO auto-start!
     legacy_redir = client.get(f"/dashboard?filename={fn}&role=Backend+Developer", follow_redirects=False)

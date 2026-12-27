@@ -13,10 +13,13 @@ from utils.session_manager import (
 
 
 def test_empty_and_partial_assessment_report_states(app, client):
-    # Empty session must redirect away from /report AND expose no fabricated scores
+    # Phase 9C-B2: /report is accessible on empty/partial sessions with honest
+    # unassessed states and zero fabricated scores or readiness percentages.
     rep = client.get("/report", follow_redirects=False)
-    assert rep.status_code == 302
-    assert "/upload" in rep.headers.get("Location", "")
+    assert rep.status_code == 200
+    empty_html = rep.get_data(as_text=True)
+    assert "Skipped / Unassessed" in empty_html
+    assert "Assessment Average: Unassessed" in empty_html
     with client.session_transaction():
         pass
     with app.test_request_context():
@@ -27,7 +30,7 @@ def test_empty_and_partial_assessment_report_states(app, client):
         assert summary["coding_score"] is None
         assert summary["overall_readiness"] is None
 
-    # Partial session with resume baseline only stays locked from /report and distinguishes baseline
+    # Partial session with resume baseline only renders honest partial report (no fake scores)
     with client.session_transaction() as sess:
         sess["target_role"] = "Backend Developer"
         sess["resume_status"] = STATUS_COMPLETED
@@ -35,13 +38,14 @@ def test_empty_and_partial_assessment_report_states(app, client):
         sess["resume_predicted_interview_score"] = 64
 
     rep2 = client.get("/report", follow_redirects=False)
-    assert rep2.status_code == 302
-    assert "/dashboard" in rep2.headers.get("Location", "")
-    rep2_followed = client.get("/report", follow_redirects=True)
-    assert rep2_followed.status_code == 200
-    assert "75%" not in rep2_followed.get_data(as_text=True)
-    assert "80%" not in rep2_followed.get_data(as_text=True)
-    assert "85%" not in rep2_followed.get_data(as_text=True)
+    assert rep2.status_code == 200
+    html2 = rep2.get_data(as_text=True)
+    assert "72%" in html2
+    assert "Partial Assessment Average (1 of 3): 72%" in html2
+    assert "Skipped / Unassessed" in html2
+    assert "75%" not in html2
+    assert "80%" not in html2
+    assert "85%" not in html2
 
     # Full State 6 session renders report cleanly with exact scores
     with client.session_transaction() as sess:
@@ -195,7 +199,10 @@ def test_coding_score_sync_and_roadmap_invalidation(app, client, mock_granite_ai
         assert sess.get("coding_score") is None
         assert sess.get("roadmap_stale") is True
         assert sess.get("overall_readiness") is None
-    assert client.get("/report", follow_redirects=False).status_code == 302
+    # Phase 9C-B2: /report stays viewable showing Outdated readiness when roadmap is invalidated
+    stale_rep = client.get("/report", follow_redirects=False)
+    assert stale_rep.status_code == 200
+    assert "Outdated (Re-generate Roadmap)" in stale_rep.get_data(as_text=True)
 
     mock_granite_ai.return_value = (json.dumps({
         "syntax_score": 10, "logic_score": 10, "readability_score": 10,
@@ -206,10 +213,12 @@ def test_coding_score_sync_and_roadmap_invalidation(app, client, mock_granite_ai
     }), None)
     assert client.post("/api/coding/submit", json={"code": "def solve(): return []"}).status_code == 200
 
-    # Report stays locked until roadmap is regenerated after coding retake
-    locked_rep = client.get("/report", follow_redirects=False)
-    assert locked_rep.status_code == 302
-    assert "/roadmap" in locked_rep.headers.get("Location", "")
+    # Phase 9C-B2: /report stays accessible after coding retake, but hides stale readiness
+    partial_rep = client.get("/report", follow_redirects=False)
+    assert partial_rep.status_code == 200
+    partial_html = partial_rep.get_data(as_text=True)
+    assert "Outdated (Re-generate Roadmap)" in partial_html
+    assert "40%" in partial_html
 
     # Regenerating roadmap recalculates with updated coding score (40%) and unlocks report
     mock_granite_ai.return_value = (json.dumps({
@@ -282,9 +291,12 @@ def test_fallback_partial_and_failed_ai_responses_handled_explicitly(client, moc
     dash_html = client.get("/dashboard").get_data(as_text=True)
     assert "Fallback Result:" in dash_html
     assert "N/A" in dash_html
-    # Fallback resume keeps Interview & Coding locked
-    assert client.post("/api/interview/start", json={"type": "Technical", "difficulty": "Medium", "num_questions": 1}).status_code == 403
-    assert client.post("/api/coding/generate", json={"role": "SWE", "difficulty": "Easy"}).status_code == 403
+    # Phase 9C-B2: fallback resume enables role-only interview (requires explicit role)
+    # and curated coding practice without fabricating resume context or official scores.
+    assert client.post("/api/interview/start", json={"type": "Technical", "difficulty": "Medium", "num_questions": 1}).status_code == 400
+    assert client.get("/api/coding/problems").status_code == 200
+    with client.session_transaction() as sess:
+        assert sess.get("resume_status") == STATUS_FALLBACK
 
     # Seed valid completed resume for interview/coding fallback checks
     with client.session_transaction() as sess:

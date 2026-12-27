@@ -22,28 +22,15 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    function syncReportNav(unlocked, lockReason) {
+    function syncReportNav(unlocked) {
         const item = document.querySelector('[data-nav-stage="report"]');
         if (!item) return;
         item.replaceChildren();
-        if (unlocked) {
-            const a = document.createElement('a');
-            a.className = 'nav-link';
-            a.href = '/report';
-            a.textContent = 'Report';
-            item.appendChild(a);
-        } else {
-            const span = document.createElement('span');
-            span.className = 'nav-link disabled';
-            span.setAttribute('aria-disabled', 'true');
-            if (lockReason) span.title = lockReason;
-            const lockIcon = document.createElement('i');
-            lockIcon.className = 'bi bi-lock small me-1';
-            lockIcon.setAttribute('aria-hidden', 'true');
-            span.appendChild(lockIcon);
-            span.appendChild(document.createTextNode('Report'));
-            item.appendChild(span);
-        }
+        const a = document.createElement('a');
+        a.className = 'nav-link';
+        a.href = '/report';
+        a.textContent = 'Report';
+        item.appendChild(a);
     }
 
     function renderRoadmap(result) {
@@ -60,21 +47,16 @@ document.addEventListener("DOMContentLoaded", () => {
         coachUnlockedState = coachUnlocked;
 
         if (reportBtn) {
-            if (reportUnlocked) {
-                reportBtn.href = '/report';
-                reportBtn.removeAttribute('aria-disabled');
-                reportBtn.classList.remove('d-none');
-            } else {
-                reportBtn.removeAttribute('href');
-                reportBtn.setAttribute('aria-disabled', 'true');
-                reportBtn.classList.add('d-none');
-            }
+            reportBtn.href = '/report';
+            reportBtn.removeAttribute('aria-disabled');
+            reportBtn.classList.remove('d-none');
+            reportBtn.textContent = reportUnlocked ? 'View & Print Final Report' : 'View & Print Partial Report';
         }
         if (reportNote) {
             if (reportUnlocked) {
                 reportNote.classList.add('d-none');
             } else {
-                reportNote.textContent = 'The roadmap used fallback defaults without an official readiness score. Retry generating your roadmap to unlock the final report.';
+                reportNote.textContent = 'Partial report is available now; retry generating a valid roadmap to include official readiness.';
                 reportNote.classList.remove('d-none');
             }
         }

@@ -275,7 +275,8 @@ def test_transient_retry_and_replacement_invalidation(app, client, synthetic_pdf
         assert sess.get("ats_score") is None
         assert sess.get("target_role") is None
         assert sess.get("uploaded_role") == "Cloud Engineer"
-    assert client.get("/interview", follow_redirects=False).status_code == 302
+    # Phase 9C-B2: /interview opens in Role-Only Mode after fresh replacement upload
+    assert "Role-Only Mode" in client.get("/interview").get_data(as_text=True)
 
 
 def test_no_misleading_branding_dynamic_footer_and_accurate_disclosures(client, mock_granite_ai, synthetic_pdf_bytes):
@@ -470,7 +471,8 @@ def test_both_assessment_orders_and_interview_composer_collapse(client, mock_gra
         "improved_answer": "I", "interview_tip": "T"
     }), None)
     assert client.post("/api/interview/answer", json={"answer": "Handled an outage calmly with rollback."}).status_code == 200
-    assert client.get("/roadmap", follow_redirects=False).status_code == 302
+    # Phase 9C-B2: /roadmap stays viewable showing honest unassessed Coding state
+    assert "Unassessed" in client.get("/roadmap", follow_redirects=False).get_data(as_text=True)
 
     mock_granite_ai.return_value = (json.dumps({
         "title": "Valid Anagram", "difficulty": "Easy", "problem": "Check anagram.",
@@ -487,7 +489,8 @@ def test_both_assessment_orders_and_interview_composer_collapse(client, mock_gra
     }), None)
     assert client.post("/api/coding/submit", json={"code": "def f(a, b): return sorted(a) == sorted(b)", "language": "python"}).status_code == 200
     assert client.get("/roadmap").status_code == 200
-    assert client.get("/report", follow_redirects=False).status_code == 302
+    # Phase 9C-B2: /report renders partial report without fake readiness prior to roadmap
+    assert 'id="partial-report-notice"' in client.get("/report", follow_redirects=False).get_data(as_text=True)
 
     mock_granite_ai.return_value = (json.dumps({
         "overall_readiness": 79, "summary": "Good",
@@ -516,7 +519,8 @@ def test_both_assessment_orders_and_interview_composer_collapse(client, mock_gra
         "bugs": [], "improvements": [], "explanation": "Ok"
     }), None)
     assert client.post("/api/coding/submit", json={"code": "def f(a, t): return [0, 1]", "language": "python"}).status_code == 200
-    assert client.get("/roadmap", follow_redirects=False).status_code == 302
+    # Phase 9C-B2: /roadmap stays viewable showing honest unassessed Interview state
+    assert "Unassessed" in client.get("/roadmap", follow_redirects=False).get_data(as_text=True)
 
     mock_granite_ai.return_value = (json.dumps({
         "questions": [{"id": 1, "category": "Technical", "difficulty": "Easy", "question": "What is REST?"}]
@@ -536,7 +540,8 @@ def test_both_assessment_orders_and_interview_composer_collapse(client, mock_gra
     }), None)
     assert client.post("/api/interview/answer", json={"answer": "REST is stateless resource oriented HTTP."}).status_code == 200
     assert client.get("/roadmap").status_code == 200
-    assert client.get("/report", follow_redirects=False).status_code == 302
+    # Phase 9C-B2: /report renders partial report without fake readiness prior to roadmap
+    assert 'id="partial-report-notice"' in client.get("/report", follow_redirects=False).get_data(as_text=True)
 
     mock_granite_ai.return_value = (json.dumps({
         "overall_readiness": 84, "summary": "Solid",

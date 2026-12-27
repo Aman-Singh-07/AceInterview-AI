@@ -320,28 +320,36 @@ def test_https_csrf_enforced_and_valid_referer_accepted(app):
 def test_report_states_fresh_incomplete_failed_and_completed(app, client):
     from utils.session_manager import get_assessment_summary, get_workflow_state
 
-    # 1. Fresh session: report locked & no fabricated scores
-    assert client.get("/report", follow_redirects=False).status_code == 302
+    # Phase 9C-B2: /report renders honest partial/unassessed states at every stage
+    # while keeping workflow['report_unlocked'] strictly False until State 6.
+    # 1. Fresh session: unassessed states & zero fabricated scores
+    rep1 = client.get("/report", follow_redirects=False)
+    assert rep1.status_code == 200
+    assert "Skipped / Unassessed" in rep1.get_data(as_text=True)
     with app.test_request_context():
         fresh_summary = get_assessment_summary()
         assert fresh_summary["ats_score"] is None
         assert fresh_summary["deterministic_aggregate_score"] is None
         assert get_workflow_state()["report_unlocked"] is False
 
-    # 2. Incomplete (resume only): report still locked
+    # 2. Incomplete (resume only): partial average only, unassessed interview/coding/readiness
     with client.session_transaction() as sess:
         sess["target_role"] = "Backend Engineer"
         sess["resume_status"] = "completed"
         sess["ats_score"] = 78
         sess["resume_predicted_interview_score"] = 72
         sess["interview_status"] = "in_progress"
-    assert client.get("/report", follow_redirects=False).status_code == 302
+    rep2 = client.get("/report", follow_redirects=False)
+    assert rep2.status_code == 200
+    assert "Partial Assessment Average (1 of 3): 78%" in rep2.get_data(as_text=True)
 
-    # 3. Failed coding & fallback roadmap: report still locked
+    # 3. Failed coding & fallback roadmap: honest labels, zero fake readiness
     with client.session_transaction() as sess:
         sess["coding_status"] = "failed"
         sess["roadmap_status"] = "fallback"
-    assert client.get("/report", follow_redirects=False).status_code == 302
+    rep3 = client.get("/report", follow_redirects=False)
+    assert rep3.status_code == 200
+    assert "Fallback Result (Not Scored)" in rep3.get_data(as_text=True)
 
     # 4. Fully completed (State 6): report unlocked with exact scores
     with client.session_transaction() as sess:

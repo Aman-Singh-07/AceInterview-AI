@@ -98,6 +98,17 @@
             <p class="fw-bold mt-2 mb-0">Target Role: {{ data.role }}</p>
         </header>
 
+        {% if data.is_partial_report %}
+        <div class="alert alert-light border border-secondary-subtle mb-4" role="status" id="partial-report-notice">
+            <strong>Partial Report:</strong>
+            {% if data.unassessed_stages %}
+            {{ data.unassessed_stages | join(', ') }} {{ 'has' if data.unassessed_stages | length == 1 else 'have' }} not been completed yet and {{ 'is' if data.unassessed_stages | length == 1 else 'are' }} marked as unassessed (never scored as zero).
+            {% else %}
+            An up-to-date AI roadmap has not been generated yet, so AI-estimated readiness is shown as unassessed.
+            {% endif %}
+        </div>
+        {% endif %}
+
         <section aria-label="Stage Score Summary" class="row g-3 g-md-4 mb-5">
             <div class="col-12 col-sm-6">
                 <div class="score-box">
@@ -106,7 +117,7 @@
                     <div class="score-value">{{ data.ats_score }}%</div>
                     <small class="report-muted text-capitalize">{{ data.resume_status | replace('_', ' ') }}{% if data.resume_is_partial %} (Partial){% endif %}</small>
                     {% else %}
-                    <div class="score-value-muted">{{ 'Fallback Result (Not Scored)' if data.resume_status == 'fallback' else (data.resume_status | replace('_', ' ') | title) }}</div>
+                    <div class="score-value-muted">{{ 'Fallback Result (Not Scored)' if data.resume_status == 'fallback' else ('Skipped / Unassessed' if data.resume_status == 'not_attempted' else (data.resume_status | replace('_', ' ') | title)) }}</div>
                     {% endif %}
                 </div>
             </div>
@@ -117,7 +128,7 @@
                     <div class="score-value">{{ data.interview_score }}%</div>
                     <small class="report-muted text-capitalize">{{ data.interview_status | replace('_', ' ') }}{% if data.interview_is_partial %} (Partial){% endif %}</small>
                     {% else %}
-                    <div class="score-value-muted">{{ 'Fallback Result (Not Scored)' if data.interview_status == 'fallback' else (data.interview_status | replace('_', ' ') | title) }}</div>
+                    <div class="score-value-muted">{{ 'Fallback Result (Not Scored)' if data.interview_status == 'fallback' else ('Skipped / Unassessed' if data.interview_status == 'not_attempted' else (data.interview_status | replace('_', ' ') | title)) }}</div>
                     {% if data.resume_predicted_interview_score is not none %}
                     <small class="d-block report-muted">Resume Baseline: {{ data.resume_predicted_interview_score }}%</small>
                     {% endif %}
@@ -131,7 +142,7 @@
                     <div class="score-value">{{ data.coding_score }}%</div>
                     <small class="report-muted text-capitalize">{{ data.coding_status | replace('_', ' ') }}{% if data.coding_is_partial %} (Partial){% endif %}</small>
                     {% else %}
-                    <div class="score-value-muted">{{ 'Fallback Result (Not Scored)' if data.coding_status == 'fallback' else (data.coding_status | replace('_', ' ') | title) }}</div>
+                    <div class="score-value-muted">{{ 'Fallback Result (Not Scored)' if data.coding_status == 'fallback' else ('Skipped / Unassessed' if data.coding_status == 'not_attempted' else (data.coding_status | replace('_', ' ') | title)) }}</div>
                     {% endif %}
                 </div>
             </div>
@@ -142,10 +153,12 @@
                     <div class="score-value">{{ data.readiness }}%</div>
                     <small class="report-muted text-capitalize">{{ data.roadmap_status | replace('_', ' ') }}</small>
                     {% else %}
-                    <div class="score-value-muted">{{ 'Outdated (Re-generate Roadmap)' if data.roadmap_stale else ('Fallback Result (Not Scored)' if data.roadmap_status == 'fallback' else (data.roadmap_status | replace('_', ' ') | title)) }}</div>
+                    <div class="score-value-muted">{{ 'Outdated (Re-generate Roadmap)' if data.roadmap_stale else ('Fallback Result (Not Scored)' if (data.roadmap_status == 'fallback' or data.roadmap_is_fallback) else ('Unassessed' if data.roadmap_status == 'not_attempted' else (data.roadmap_status | replace('_', ' ') | title))) }}</div>
                     {% endif %}
                     {% if data.deterministic_aggregate_score is not none %}
-                    <small class="d-block report-muted">Assessment Average: {{ data.deterministic_aggregate_score }}%</small>
+                    <small class="d-block report-muted">{% if data.completed_stage_count < 3 %}Partial Assessment Average ({{ data.completed_stage_count }} of 3): {% else %}Assessment Average: {% endif %}{{ data.deterministic_aggregate_score }}%</small>
+                    {% else %}
+                    <small class="d-block report-muted">Assessment Average: Unassessed</small>
                     {% endif %}
                 </div>
             </div>
@@ -153,8 +166,8 @@
 
         <section aria-label="Evaluation Summary">
             <h2 class="h4 fw-bold border-bottom pb-2">Evaluation Summary</h2>
-            <p class="mb-2">This report summarizes your completed assessments across resume analysis, mock interview evaluation, and AI-assisted static code review.</p>
-            <p class="report-muted small mb-0">Note: Assessment Average is calculated from completed scored assessments only. AI-Estimated Readiness is a separate estimate. AI-generated evaluations are advisory, and coding submissions receive static review without being executed.</p>
+            <p class="mb-2">This report summarizes available assessments across resume analysis, mock interview evaluation, and AI-assisted static code review. Skipped or incomplete stages remain unassessed.</p>
+            <p class="report-muted small mb-0">Note: Assessment Average is calculated from completed scored assessments only. AI-Estimated Readiness is a separate estimate and is withheld until a valid roadmap exists. AI-generated evaluations are advisory, and coding submissions receive static review without being executed.</p>
         </section>
     </main>
 
