@@ -26,7 +26,7 @@ function disableNetworkPermanently() {
   const blocked = (name) => () => {
     throw new Error(`Network access blocked in Python sandbox (${name})`);
   };
-  for (const api of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts']) {
+  for (const api of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'Worker', 'SharedWorker', 'BroadcastChannel']) {
     try {
       Object.defineProperty(self, api, { value: blocked(api), writable: false, configurable: false });
     } catch (_) {}

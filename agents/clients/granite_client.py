@@ -1,8 +1,11 @@
+import atexit
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from email.utils import parsedate_to_datetime
+import hashlib
 import json
 import logging
 import os
+import random
 import re
 import threading
 import time
@@ -12,11 +15,14 @@ from ibm_watsonx_ai.foundation_models import ModelInference
 from ibm_watsonx_ai.credentials import Credentials
 
 _model_instance = None
+_model_fingerprint = None
 _model_lock = threading.Lock()
+CONNECT_TIMEOUT_SECONDS = 10.0
 DEFAULT_REQUEST_TIMEOUT = 25
 TOTAL_AI_BUDGET_SECONDS = 55.0
 MIN_RETRY_REMAINING_SECONDS = 4.0
 MAX_AI_ATTEMPTS = 2
+_BACKOFF_JITTER_MAX_SECONDS = 0.35
 _CHAT_MAX_WORKERS = 4
 _chat_executor = ThreadPoolExecutor(max_workers=_CHAT_MAX_WORKERS, thread_name_prefix="watsonx-chat")
 _chat_slots = threading.BoundedSemaphore(_CHAT_MAX_WORKERS)
@@ -169,11 +175,53 @@ def get_ai_provider_status():
     }
 
 
-def reset_watsonx_model():
-    """Resets the cached singleton client (primarily for isolated testing)."""
-    global _model_instance
+def _compute_model_fingerprint(api_key, project_id, url, model_id):
+    """Non-reversible SHA-256 fingerprint for detecting runtime config changes safely."""
+    raw = f"{(url or '').strip()}\x00{(model_id or '').strip()}\x00{(project_id or '').strip()}\x00{(api_key or '').strip()}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _get_httpx_client(model):
+    sdk_client = getattr(model, "_client", None)
+    return getattr(sdk_client, "httpx_client", None)
+
+
+def _is_httpx_client_closed(model):
+    httpx_client = _get_httpx_client(model)
+    # Use strict `is True` so unittest MagicMocks are not mistaken for closed clients.
+    return httpx_client is not None and getattr(httpx_client, "is_closed", False) is True
+
+
+def _close_httpx_client_quietly(model):
+    if model is None:
+        return
+    httpx_client = _get_httpx_client(model)
+    if httpx_client is None:
+        return
+    close_fn = getattr(httpx_client, "close", None)
+    if callable(close_fn) and getattr(httpx_client, "is_closed", False) is not True:
+        try:
+            close_fn()
+        except Exception:
+            pass
+
+
+def close_watsonx_model():
+    """Safely closes the cached singleton's underlying HTTPX client and clears state."""
+    global _model_instance, _model_fingerprint
     with _model_lock:
+        old = _model_instance
         _model_instance = None
+        _model_fingerprint = None
+    _close_httpx_client_quietly(old)
+
+
+def reset_watsonx_model():
+    """Resets and closes the cached singleton client (primarily for isolated testing)."""
+    close_watsonx_model()
+
+
+atexit.register(close_watsonx_model)
 
 
 def _parse_retry_after(headers):
@@ -340,9 +388,22 @@ def get_watsonx_model(deadline=None):
     Note: IBM SDK Credentials/ModelInference constructors may perform blocking
     IAM/metadata I/O internally without a cooperative cancellation hook.
     """
-    global _model_instance
-    if _model_instance is not None:
-        return _model_instance
+    global _model_instance, _model_fingerprint
+    from config import Config
+
+    api_key = os.getenv("WATSONX_API_KEY")
+    project_id = os.getenv("WATSONX_PROJECT_ID")
+    url = os.getenv("WATSONX_URL", "https://us-south.ml.cloud.ibm.com")
+    model_id = Config.GRANITE_MODEL_ID
+    desired_fp = _compute_model_fingerprint(api_key, project_id, url, model_id)
+
+    cached = _model_instance
+    if (
+        cached is not None
+        and _model_fingerprint == desired_fp
+        and not _is_httpx_client_closed(cached)
+    ):
+        return cached
 
     if deadline is not None:
         lock_timeout = deadline - time.monotonic()
@@ -364,9 +425,19 @@ def get_watsonx_model(deadline=None):
     else:
         _model_lock.acquire()
 
+    stale_to_close = None
     try:
-        if _model_instance is not None:
+        if (
+            _model_instance is not None
+            and _model_fingerprint == desired_fp
+            and not _is_httpx_client_closed(_model_instance)
+        ):
             return _model_instance
+
+        if _model_instance is not None:
+            stale_to_close = _model_instance
+            _model_instance = None
+            _model_fingerprint = None
 
         remaining = (deadline - time.monotonic()) if deadline is not None else float(DEFAULT_REQUEST_TIMEOUT)
         if deadline is not None and remaining <= 0.5:
@@ -376,13 +447,6 @@ def get_watsonx_model(deadline=None):
                 retryable=True,
                 auto_retry=False,
             )
-
-        api_key = os.getenv("WATSONX_API_KEY")
-        project_id = os.getenv("WATSONX_PROJECT_ID")
-        url = os.getenv("WATSONX_URL", "https://us-south.ml.cloud.ibm.com")
-
-        from config import Config
-        model_id = Config.GRANITE_MODEL_ID
 
         if not (api_key and str(api_key).strip()) or not (project_id and str(project_id).strip()):
             raise PermanentIBMError(
@@ -427,18 +491,20 @@ def get_watsonx_model(deadline=None):
         # ModelInference.chat() accepts no per-call timeout kwarg, so individual
         # request deadlines are enforced by _invoke_chat_with_timeout() while
         # keeping the underlying socket timeout bounded at DEFAULT_REQUEST_TIMEOUT.
-        sdk_client = getattr(_model_instance, "_client", None)
-        httpx_client = getattr(sdk_client, "httpx_client", None)
+        httpx_client = _get_httpx_client(_model_instance)
         if httpx_client is not None and hasattr(httpx_client, "timeout"):
             httpx_client.timeout = httpx.Timeout(
-                connect=min(10.0, float(DEFAULT_REQUEST_TIMEOUT)),
+                connect=min(CONNECT_TIMEOUT_SECONDS, float(DEFAULT_REQUEST_TIMEOUT)),
                 read=float(DEFAULT_REQUEST_TIMEOUT),
-                write=min(10.0, float(DEFAULT_REQUEST_TIMEOUT)),
-                pool=min(10.0, float(DEFAULT_REQUEST_TIMEOUT)),
+                write=float(DEFAULT_REQUEST_TIMEOUT),
+                pool=min(CONNECT_TIMEOUT_SECONDS, float(DEFAULT_REQUEST_TIMEOUT)),
             )
+        _model_fingerprint = desired_fp
         return _model_instance
     finally:
         _model_lock.release()
+        if stale_to_close is not None:
+            _close_httpx_client_quietly(stale_to_close)
 
 
 def _invoke_chat_with_timeout(model, messages, params=None, timeout_seconds=DEFAULT_REQUEST_TIMEOUT):
@@ -754,7 +820,8 @@ def _call_granite_with_retry(
                     raise classified from exc
                 backoff = required_wait
             else:
-                backoff = min(1.5 * attempt, max(0.0, remaining_after - MIN_RETRY_REMAINING_SECONDS))
+                base_wait = 1.5 * attempt + random.uniform(0.0, _BACKOFF_JITTER_MAX_SECONDS)
+                backoff = min(base_wait, max(0.0, remaining_after - MIN_RETRY_REMAINING_SECONDS))
 
             if backoff > 0:
                 time.sleep(backoff)

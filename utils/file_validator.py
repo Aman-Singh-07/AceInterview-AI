@@ -2,6 +2,7 @@ import io
 import os
 import re
 import secrets
+import threading
 import pdfplumber
 
 ALLOWED_EXTENSIONS = {'pdf'}
@@ -9,6 +10,11 @@ MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
 MAX_UPLOAD_PAGES = 20            # Hard upload cap before full extraction (parser processes first 10)
 RESUME_RETENTION_SECONDS = 900   # 15 minutes max retention for recoverable retry
 CLEANUP_INTERVAL_SECONDS = 60    # Periodic idle sweep cadence (max ~16 min on disk while running)
+MAX_CONCURRENT_PDF_VALIDATIONS = 2
+PDF_VALIDATION_WAIT_SECONDS = 2.0
+PDF_VALIDATION_BUSY_MESSAGE = "Resume validation is temporarily busy. Please try again shortly."
+MAX_CLEANUP_SCAN_ENTRIES = 500
+_pdf_validation_slots = threading.BoundedSemaphore(MAX_CONCURRENT_PDF_VALIDATIONS)
 SAFE_RESUME_FILENAME_RE = re.compile(r'^resume_[0-9a-f]{32}\.pdf$')
 # Cleanup-only pattern matching the pre-Phase-2 server-generated filename format.
 # Never accepted for uploads, dashboard routes, or ordinary file access.
@@ -106,7 +112,11 @@ def validate_file(file, max_file_size=MAX_FILE_SIZE, max_pages=MAX_UPLOAD_PAGES)
     if not raw_bytes.lstrip(b'\xef\xbb\xbf\r\n\t ').startswith(b'%PDF-'):
         return False, "Invalid PDF file signature."
 
-    # Verify basic PDF structure and hard page limit without iterating all pages
+    # Verify basic PDF structure and hard page limit under a bounded process-local
+    # concurrency slot so overlapping uploads cannot exhaust memory/threads.
+    if not _pdf_validation_slots.acquire(timeout=PDF_VALIDATION_WAIT_SECONDS):
+        file.seek(0)
+        return False, PDF_VALIDATION_BUSY_MESSAGE
     try:
         with pdfplumber.open(io.BytesIO(raw_bytes)) as pdf:
             page_count = len(pdf.pages)
@@ -120,6 +130,7 @@ def validate_file(file, max_file_size=MAX_FILE_SIZE, max_pages=MAX_UPLOAD_PAGES)
             return False, "This PDF is password-protected. Please unlock it and upload again."
         return False, "Invalid or corrupted PDF file."
     finally:
+        _pdf_validation_slots.release()
         file.seek(0)
 
     return True, None
@@ -181,32 +192,51 @@ def _resolve_cleanup_resume_path(upload_folder, filename):
     return candidate_real
 
 
-def _get_active_job_filenames(upload_folder, job_timeout_seconds=300):
-    """Returns server-generated (opaque or legacy) filenames owned by active jobs."""
-    import glob
+def _get_active_job_filenames(upload_folder, job_timeout_seconds=300, max_entries=MAX_CLEANUP_SCAN_ENTRIES):
+    """Returns server-generated (opaque or legacy) filenames owned by active jobs (bounded scan)."""
     import json
     import time
     active = set()
     jobs_dir = os.path.join(upload_folder, 'jobs')
-    if not os.path.isdir(jobs_dir):
+    if os.path.islink(jobs_dir) or not os.path.isdir(jobs_dir):
         return active
+    jobs_real = os.path.realpath(jobs_dir)
     now = time.time()
-    for path in glob.glob(os.path.join(jobs_dir, '*.json')):
-        if os.path.islink(path) or not os.path.isfile(path):
-            continue
-        try:
-            with open(path, 'r', encoding='utf-8') as fh:
-                data = json.load(fh)
-            if not isinstance(data, dict):
-                continue
-            if data.get('status') in ('queued', 'running'):
-                created_at = data.get('created_at', 0)
-                if isinstance(created_at, (int, float)) and (now - created_at) <= job_timeout_seconds:
-                    fn = data.get('filename')
-                    if _is_cleanup_eligible_resume_filename(fn):
-                        active.add(fn)
-        except Exception:
-            continue
+    scanned = 0
+    try:
+        with os.scandir(jobs_real) as entries:
+            for entry in entries:
+                if scanned >= max_entries:
+                    break
+                scanned += 1
+                if not entry.name.endswith('.json'):
+                    continue
+                candidate = os.path.join(jobs_real, entry.name)
+                if os.path.islink(candidate):
+                    continue
+                cand_real = os.path.realpath(candidate)
+                try:
+                    if os.path.commonpath([jobs_real, cand_real]) != jobs_real or os.path.dirname(cand_real) != jobs_real:
+                        continue
+                except ValueError:
+                    continue
+                if not os.path.isfile(cand_real):
+                    continue
+                try:
+                    with open(cand_real, 'r', encoding='utf-8') as fh:
+                        data = json.load(fh)
+                    if not isinstance(data, dict):
+                        continue
+                    if data.get('status') in ('queued', 'running'):
+                        created_at = data.get('created_at', 0)
+                        if isinstance(created_at, (int, float)) and (now - created_at) <= job_timeout_seconds:
+                            fn = data.get('filename')
+                            if _is_cleanup_eligible_resume_filename(fn):
+                                active.add(fn)
+                except Exception:
+                    continue
+    except OSError:
+        return active
     return active
 
 
@@ -226,33 +256,42 @@ def delete_resume_if_inactive(upload_folder, filename):
     return False
 
 
-def cleanup_abandoned_resumes(upload_folder, max_age_seconds=RESUME_RETENTION_SECONDS):
+def cleanup_abandoned_resumes(upload_folder, max_age_seconds=RESUME_RETENTION_SECONDS, max_entries=MAX_CLEANUP_SCAN_ENTRIES):
     """
     Removes expired abandoned PDF files (both current opaque IDs and pre-Phase-2
     legacy server-generated names) older than max_age_seconds that are not
-    referenced by any active queued/running job. Never touches symlinks,
-    unrelated files, or files outside <upload_folder>/resumes, and never logs
-    legacy filenames.
+    referenced by any active queued/running job. Bounded scan; never touches
+    symlinks, unrelated files, or files outside <upload_folder>/resumes, and
+    never logs legacy filenames.
     """
     import time
     if not upload_folder:
         return 0
     resumes_dir = os.path.join(upload_folder, 'resumes')
-    if not os.path.isdir(resumes_dir):
+    if os.path.islink(resumes_dir) or not os.path.isdir(resumes_dir):
         return 0
-    active_filenames = _get_active_job_filenames(upload_folder)
+    active_filenames = _get_active_job_filenames(upload_folder, max_entries=max_entries)
     now = time.time()
     removed = 0
-    for name in os.listdir(resumes_dir):
-        if not _is_cleanup_eligible_resume_filename(name) or name in active_filenames:
-            continue
-        safe_path = _resolve_cleanup_resume_path(upload_folder, name)
-        if not safe_path or os.path.islink(safe_path) or not os.path.isfile(safe_path):
-            continue
-        try:
-            if (now - os.path.getmtime(safe_path)) > max_age_seconds:
-                os.remove(safe_path)
-                removed += 1
-        except OSError:
-            continue
+    scanned = 0
+    try:
+        with os.scandir(resumes_dir) as entries:
+            for entry in entries:
+                if scanned >= max_entries:
+                    break
+                scanned += 1
+                name = entry.name
+                if not _is_cleanup_eligible_resume_filename(name) or name in active_filenames:
+                    continue
+                safe_path = _resolve_cleanup_resume_path(upload_folder, name)
+                if not safe_path or os.path.islink(safe_path) or not os.path.isfile(safe_path):
+                    continue
+                try:
+                    if (now - os.path.getmtime(safe_path)) > max_age_seconds:
+                        os.remove(safe_path)
+                        removed += 1
+                except OSError:
+                    continue
+    except OSError:
+        return removed
     return removed

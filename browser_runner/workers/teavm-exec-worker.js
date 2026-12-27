@@ -12,7 +12,7 @@ class OutputLimitAbort {
 const blocked = (name) => () => {
   throw new Error(`Network access blocked in Java execution worker (${name})`);
 };
-for (const api of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource']) {
+for (const api of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'Worker', 'SharedWorker', 'BroadcastChannel']) {
   try {
     Object.defineProperty(self, api, { value: blocked(api), writable: false, configurable: false });
   } catch (_) {}

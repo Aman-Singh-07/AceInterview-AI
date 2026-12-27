@@ -31,6 +31,7 @@ class JobManager:
     _locks_guard = threading.Lock()
     _job_locks = {}
     _MAX_LOCK_ENTRIES = 256
+    _MAX_SCAN_ENTRIES = 1000
 
     _admission_lock = threading.Lock()
     _pending_queue = deque()
@@ -137,55 +138,63 @@ class JobManager:
         jobs_real = os.path.realpath(jobs_dir)
         owner_filenames = set()
         now = time.time()
+        scanned = 0
 
-        for filepath in glob.glob(os.path.join(jobs_dir, "*.json")):
-            stem = os.path.splitext(os.path.basename(filepath))[0]
-            if not cls.is_valid_job_id(stem):
-                continue
-            if os.path.islink(filepath):
-                continue
-            fp_real = os.path.realpath(filepath)
-            try:
-                if os.path.commonpath([jobs_real, fp_real]) != jobs_real or os.path.dirname(fp_real) != jobs_real:
+        with os.scandir(jobs_real) as entries:
+            for entry in entries:
+                if scanned >= cls._MAX_SCAN_ENTRIES:
+                    break
+                scanned += 1
+                if not entry.name.endswith('.json'):
                     continue
-            except ValueError:
-                continue
-            with cls._job_lock(stem):
-                if not os.path.isfile(fp_real) or os.path.islink(fp_real):
+                filepath = os.path.join(jobs_real, entry.name)
+                stem = os.path.splitext(entry.name)[0]
+                if not cls.is_valid_job_id(stem):
                     continue
+                if os.path.islink(filepath):
+                    continue
+                fp_real = os.path.realpath(filepath)
                 try:
-                    with open(fp_real, 'r', encoding='utf-8') as f:
-                        job_data = json.load(f)
-                except (OSError, json.JSONDecodeError):
+                    if os.path.commonpath([jobs_real, fp_real]) != jobs_real or os.path.dirname(fp_real) != jobs_real:
+                        continue
+                except ValueError:
                     continue
-                if not isinstance(job_data, dict) or job_data.get('owner_token') != owner_token:
-                    continue
-                fn = job_data.get('filename')
-                if isinstance(fn, str) and fn:
-                    owner_filenames.add(fn)
-                if job_data.get('status') in ('queued', 'running'):
-                    cancelled_record = {
-                        'status': 'cancelled',
-                        'cancelled': True,
-                        'cancelled_at': now,
-                        'created_at': job_data.get('created_at', now),
-                        'owner_token': owner_token,
-                        'filename': fn,
-                        'role': job_data.get('role'),
-                        'error': 'Session was cleared.',
-                        'retryable': False,
-                        'resume_retained': False,
-                        'retain_until': None,
-                        'data': None,
-                    }
-                    cls._atomic_write_json(fp_real, cancelled_record)
-                    summary['cancelled_ids'].append(stem)
-                else:
+                with cls._job_lock(stem):
+                    if not os.path.isfile(fp_real) or os.path.islink(fp_real):
+                        continue
                     try:
-                        os.remove(fp_real)
-                        summary['deleted_job_files'] += 1
-                    except OSError:
-                        pass
+                        with open(fp_real, 'r', encoding='utf-8') as f:
+                            job_data = json.load(f)
+                    except (OSError, json.JSONDecodeError):
+                        continue
+                    if not isinstance(job_data, dict) or job_data.get('owner_token') != owner_token:
+                        continue
+                    fn = job_data.get('filename')
+                    if isinstance(fn, str) and fn:
+                        owner_filenames.add(fn)
+                    if job_data.get('status') in ('queued', 'running'):
+                        cancelled_record = {
+                            'status': 'cancelled',
+                            'cancelled': True,
+                            'cancelled_at': now,
+                            'created_at': job_data.get('created_at', now),
+                            'owner_token': owner_token,
+                            'filename': fn,
+                            'role': job_data.get('role'),
+                            'error': 'Session was cleared.',
+                            'retryable': False,
+                            'resume_retained': False,
+                            'retain_until': None,
+                            'data': None,
+                        }
+                        cls._atomic_write_json(fp_real, cancelled_record)
+                        summary['cancelled_ids'].append(stem)
+                    else:
+                        try:
+                            os.remove(fp_real)
+                            summary['deleted_job_files'] += 1
+                        except OSError:
+                            pass
 
         cancelled_set = set(summary['cancelled_ids'])
         if cancelled_set:
@@ -591,49 +600,72 @@ class JobManager:
         if not owner_token or not filename:
             return None
         jobs_dir = cls._get_jobs_dir()
+        if os.path.islink(jobs_dir) or not os.path.isdir(jobs_dir):
+            return None
         now = time.time()
-        for filepath in glob.glob(os.path.join(jobs_dir, "*.json")):
-            stem = os.path.splitext(os.path.basename(filepath))[0]
-            if not cls.is_valid_job_id(stem):
-                continue
-            try:
-                job_data = cls.get_job(stem, timeout_seconds=timeout_seconds)
-                if (
-                    isinstance(job_data, dict)
-                    and job_data.get('status') in ('queued', 'running')
-                    and job_data.get('owner_token') == owner_token
-                    and job_data.get('filename') == filename
-                    and job_data.get('role') == role
-                ):
-                    created_at = job_data.get('created_at', 0)
-                    if isinstance(created_at, (int, float)) and (now - created_at) <= timeout_seconds:
-                        return stem
-            except Exception:
-                continue
+        scanned = 0
+        with os.scandir(jobs_dir) as entries:
+            for entry in entries:
+                if scanned >= cls._MAX_SCAN_ENTRIES:
+                    break
+                scanned += 1
+                if not entry.name.endswith('.json'):
+                    continue
+                stem = os.path.splitext(entry.name)[0]
+                if not cls.is_valid_job_id(stem):
+                    continue
+                try:
+                    job_data = cls.get_job(stem, timeout_seconds=timeout_seconds)
+                    if (
+                        isinstance(job_data, dict)
+                        and job_data.get('status') in ('queued', 'running')
+                        and job_data.get('owner_token') == owner_token
+                        and job_data.get('filename') == filename
+                        and job_data.get('role') == role
+                    ):
+                        created_at = job_data.get('created_at', 0)
+                        if isinstance(created_at, (int, float)) and (now - created_at) <= timeout_seconds:
+                            return stem
+                except Exception:
+                    continue
         return None
 
     @classmethod
-    def cleanup_stale_jobs(cls, max_age_seconds=900):
-        """Deletes job files and leftover temp files older than max_age_seconds (default 15 min)."""
+    def cleanup_stale_jobs(cls, max_age_seconds=900, max_entries=None):
+        """Deletes job files and leftover temp files older than max_age_seconds (bounded scan)."""
         jobs_dir = cls._get_jobs_dir()
+        if os.path.islink(jobs_dir) or not os.path.isdir(jobs_dir):
+            return
+        limit = cls._MAX_SCAN_ENTRIES if max_entries is None else max(1, int(max_entries))
         now = time.time()
+        scanned = 0
 
-        for pattern in ("*.json", "*.tmp"):
-            for filepath in glob.glob(os.path.join(jobs_dir, pattern)):
-                try:
-                    if os.path.isfile(filepath) and not os.path.islink(filepath):
-                        file_mtime = os.path.getmtime(filepath)
-                        if now - file_mtime > max_age_seconds:
-                            stem = os.path.splitext(os.path.basename(filepath))[0]
-                            if cls.is_valid_job_id(stem):
-                                with cls._job_lock(stem):
-                                    if os.path.isfile(filepath) and not os.path.islink(filepath):
-                                        os.remove(filepath)
-                                with cls._locks_guard:
-                                    entry = cls._job_locks.get(stem)
-                                    if entry and entry[1] <= 0:
-                                        cls._job_locks.pop(stem, None)
-                            else:
-                                os.remove(filepath)
-                except Exception:
-                    pass  # Ignore permission errors or concurrent deletions
+        try:
+            with os.scandir(jobs_dir) as entries:
+                for entry in entries:
+                    if scanned >= limit:
+                        break
+                    scanned += 1
+                    name = entry.name
+                    if not (name.endswith('.json') or name.endswith('.tmp')):
+                        continue
+                    filepath = os.path.join(jobs_dir, name)
+                    try:
+                        if os.path.isfile(filepath) and not os.path.islink(filepath):
+                            file_mtime = os.path.getmtime(filepath)
+                            if now - file_mtime > max_age_seconds:
+                                stem = os.path.splitext(name)[0]
+                                if cls.is_valid_job_id(stem):
+                                    with cls._job_lock(stem):
+                                        if os.path.isfile(filepath) and not os.path.islink(filepath):
+                                            os.remove(filepath)
+                                    with cls._locks_guard:
+                                        entry_lock = cls._job_locks.get(stem)
+                                        if entry_lock and entry_lock[1] <= 0:
+                                            cls._job_locks.pop(stem, None)
+                                else:
+                                    os.remove(filepath)
+                    except Exception:
+                        pass  # Ignore permission errors or concurrent deletions
+        except OSError:
+            pass

@@ -140,7 +140,9 @@ def handle_upload():
     max_upload_pages = int(current_app.config.get('PDF_MAX_UPLOAD_PAGES', MAX_UPLOAD_PAGES))
     is_valid, error_message = validate_file(file, max_file_size=max_file_size, max_pages=max_upload_pages)
     if not is_valid:
-        return jsonify({'status': 'error', 'message': error_message}), 400
+        from utils.file_validator import PDF_VALIDATION_BUSY_MESSAGE
+        status_code = 503 if error_message == PDF_VALIDATION_BUSY_MESSAGE else 400
+        return jsonify({'status': 'error', 'message': error_message}), status_code
 
     # 2. Secure and Save within canonical resumes directory BEFORE clearing existing session progress
     safe_filepath = None

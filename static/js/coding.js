@@ -615,7 +615,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
             const jobId = generateJobId();
             activeJobId = jobId;
-            initJobId = null;
+            const waitingForActiveInit = Boolean(
+                initJobId && activeFrameLang === lang && !runtimeLoadedForLang[lang]
+            );
+            if (!waitingForActiveInit) {
+                initJobId = null;
+            }
 
             if (updateConsole) {
                 setRunnerBanner("");
@@ -628,7 +633,12 @@ document.addEventListener("DOMContentLoaded", () => {
             }
 
             setRunControlsBusy(true);
-            setRunnerStatus(`Starting ${lang} locally in browser...`, true);
+            setRunnerStatus(
+                waitingForActiveInit
+                    ? `Waiting for self-hosted ${lang} runtime to finish initializing...`
+                    : `Starting ${lang} locally in browser...`,
+                true
+            );
 
             const req = {
                 type: "RUN_REQUEST",
@@ -673,7 +683,10 @@ document.addEventListener("DOMContentLoaded", () => {
                 resolve(timeoutRes);
             }, 85000);
 
-            if (iframeReady && activeFrameLang === lang) {
+            if (waitingForActiveInit) {
+                // Keep the in-flight INIT_RUNTIME alive instead of colliding with BUSY.
+                pendingRequestAfterReady = req;
+            } else if (iframeReady && activeFrameLang === lang) {
                 postToRunner(req);
             } else {
                 pendingRequestAfterReady = req;
@@ -780,10 +793,12 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         const jobId = activeJobId;
         const lang = activeFrameLang;
+        const cancelTargetId = (pendingRequestAfterReady && initJobId) ? initJobId : jobId;
+        pendingRequestAfterReady = null;
         setRunnerStatus("Stopping execution...", true);
         postToRunner({
             type: "RUN_CANCEL",
-            jobId,
+            jobId: cancelTargetId,
             language: lang,
         });
         clearParentWatchdog();
@@ -867,9 +882,21 @@ document.addEventListener("DOMContentLoaded", () => {
             clearParentWatchdog();
             if (matchesInit) {
                 initJobId = null;
+                runtimeLoadedForLang[msg.language] = false;
+                pendingRequestAfterReady = null;
                 setRunnerBanner(msg.message || "Runtime loading timed out.", "warning");
                 setRunnerStatus("Runtime load timed out.", false);
                 showRecoveryBar("init_failure", { language: msg.language });
+                if (activeJobId) {
+                    activeJobId = null;
+                    if (!isBatchRunning) setRunControlsBusy(false);
+                    settleActiveJob({
+                        ...msg,
+                        type: "RUN_ERROR",
+                        errorCode: "RUNTIME_INIT_TIMEOUT",
+                        stderr: msg.message || "Runtime loading timed out.",
+                    });
+                }
                 return;
             }
             activeJobId = null;
@@ -881,8 +908,10 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         }
 
-        if (msg.type === "RUN_CANCEL" && matchesActive) {
+        if (msg.type === "RUN_CANCEL" && (matchesActive || (matchesInit && activeJobId))) {
             clearParentWatchdog();
+            if (matchesInit) initJobId = null;
+            pendingRequestAfterReady = null;
             activeJobId = null;
             if (!isBatchRunning) setRunControlsBusy(false);
             settleActiveJob(msg);
@@ -893,12 +922,24 @@ document.addEventListener("DOMContentLoaded", () => {
             clearParentWatchdog();
             if (matchesInit) {
                 initJobId = null;
-                runtimeLoadedForLang[msg.language] = false;
-                const errMsg = msg.message || msg.stderr || "Runner error.";
+                pendingRequestAfterReady = null;
+                const isBusy = msg.errorCode === "BUSY";
+                if (!isBusy) runtimeLoadedForLang[msg.language] = false;
+                const errMsg = isBusy
+                    ? "Runtime is busy completing another operation. Please retry shortly."
+                    : (msg.message || msg.stderr || "Runner error.");
                 if (stderrEl) stderrEl.textContent = String(errMsg);
-                setRunnerBanner(errMsg, "danger");
-                setRunnerStatus(`Error (${msg.errorCode || "RUNNER_ERROR"}).`, false);
-                showRecoveryBar("init_failure", { language: msg.language });
+                setRunnerBanner(errMsg, isBusy ? "warning" : "danger");
+                setRunnerStatus(
+                    isBusy ? "Runtime busy — retry in a moment." : `Error (${msg.errorCode || "RUNNER_ERROR"}).`,
+                    false
+                );
+                if (!isBusy) showRecoveryBar("init_failure", { language: msg.language });
+                if (activeJobId) {
+                    activeJobId = null;
+                    if (!isBatchRunning) setRunControlsBusy(false);
+                    settleActiveJob({ ...msg, message: errMsg, stderr: errMsg });
+                }
                 return;
             }
             activeJobId = null;
@@ -2253,12 +2294,14 @@ document.addEventListener("DOMContentLoaded", () => {
         }, 1000);
     }
 
-    window.addEventListener("beforeunload", () => {
+    function handlePageExit() {
         flushLocalDraftSave();
         if (timerIntervalId !== null) {
             clearInterval(timerIntervalId);
             timerIntervalId = null;
         }
         destroyRunnerIframe();
-    });
+    }
+    window.addEventListener("pagehide", handlePageExit);
+    window.addEventListener("beforeunload", handlePageExit);
 });

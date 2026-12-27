@@ -642,6 +642,15 @@ window.addEventListener('message', (event) => {
   else if (msg.type === 'RUN_CANCEL') handleCancel(msg);
 });
 
+// Terminate active workers cleanly when iframe navigates away or tab closes.
+function cleanupWorkersOnUnload() {
+  terminateJavaExecWorker();
+  terminatePrimaryWorker();
+  finishJob();
+}
+window.addEventListener('pagehide', cleanupWorkersOnUnload);
+window.addEventListener('beforeunload', cleanupWorkersOnUnload);
+
 // Announce readiness strictly to validated parent origin (never '*')
 if (PARENT_ORIGIN && ALLOWED_LANGUAGES.has(LANG)) {
   if (LANG === 'javascript') {

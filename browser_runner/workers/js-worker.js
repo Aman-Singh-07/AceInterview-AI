@@ -49,11 +49,11 @@ function makeBoundedByteBuffer(streamName, limitBytes) {
   };
 }
 
-// Permanently block network and script-loading globals before candidate code executes.
+// Permanently block network, nested-worker, cross-tab, and script-loading globals before candidate code executes.
 const _blockNet = (name) => () => {
   throw new Error(`Network access blocked in JavaScript sandbox (${name})`);
 };
-for (const api of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts']) {
+for (const api of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'Worker', 'SharedWorker', 'BroadcastChannel']) {
   try {
     Object.defineProperty(self, api, { value: _blockNet(api), writable: false, configurable: false });
   } catch (_) {}
