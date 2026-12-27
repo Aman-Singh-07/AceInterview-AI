@@ -1,13 +1,16 @@
+/* Upload Drop Zone — Dual-Theme Semantic Tokens (Phase 9E) */
 .drop-zone {
-    background-color: rgba(30, 41, 59, 0.5); /* Subtle surface color */
+    background-color: var(--surface-secondary);
     border-style: dashed !important;
-    transition: background-color 0.25s ease, border-color 0.25s ease;
+    border-color: var(--interactive-outline) !important;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
     overflow-wrap: anywhere;
 }
 
-.drop-zone:hover, .drop-zone.dragover {
-    background-color: rgba(15, 98, 254, 0.1); /* IBM Blue tint */
-    border-color: var(--ibm-blue) !important;
+.drop-zone:hover,
+.drop-zone.dragover {
+    background-color: var(--status-info-bg);
+    border-color: var(--action-primary) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -20,19 +23,17 @@
     cursor: pointer;
 }
 
-/* --- Force Dark Theme on Dropdown --- */
 select.form-select {
-    background-color: var(--bg-surface) !important;
+    background-color: var(--surface-primary) !important;
     color: var(--text-primary) !important;
-    color-scheme: dark; /* Tells the OS to use a dark native dropdown */
 }
 
 select.form-select:focus {
-    border-color: var(--ibm-blue) !important;
-    box-shadow: 0 0 0 0.25rem rgba(15, 98, 254, 0.25) !important;
+    border-color: var(--action-primary) !important;
+    box-shadow: 0 0 0 0.2rem var(--focus-ring-soft) !important;
 }
 
 select.form-select option {
-    background-color: var(--bg-surface) !important;
+    background-color: var(--surface-primary) !important;
     color: var(--text-primary) !important;
 }

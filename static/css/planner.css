@@ -1,60 +1,61 @@
-/* AceInterview AI — Phase 6 Personalized DSA Roadmap & Career Planner */
+/* AceInterview AI — Preparation Workspace / Study Planner (Phase 9E Dual-Theme) */
 
 .planner-header-card {
-    background: linear-gradient(135deg, rgba(15, 98, 254, 0.14), rgba(30, 41, 59, 0.96));
-    border: 1px solid var(--border-subtle);
+    background-color: var(--surface-primary) !important;
+    border: 1px solid var(--border-default);
+    border-top: 4px solid var(--action-primary);
 }
 
 .planner-rec-card {
-    background-color: var(--bg-dark-slate);
-    border: 1px solid #334155;
-    border-left: 4px solid var(--ibm-blue-text);
+    background-color: var(--app-bg);
+    border: 1px solid var(--border-default);
+    border-left: 4px solid var(--action-primary);
     transition: border-color 0.15s ease, transform 0.15s ease;
 }
 
 .planner-rec-card:hover {
-    border-color: var(--ibm-blue-text);
+    border-color: var(--action-primary);
     transform: translateY(-2px);
 }
 
 .planner-rec-card.is-blocked {
-    border-left-color: #F1C21B;
+    border-left-color: var(--status-warning-border);
 }
 
 .planner-stage-card {
-    background-color: var(--bg-dark-slate);
-    border: 1px solid var(--border-subtle);
+    background-color: var(--surface-primary) !important;
+    border: 1px solid var(--border-default);
 }
 
 .planner-item-row {
-    background-color: rgba(30, 41, 59, 0.65);
-    border: 1px solid var(--border-subtle);
+    background-color: var(--surface-secondary);
+    border: 1px solid var(--border-default);
     border-radius: 0.75rem;
     padding: 0.9rem 1rem;
 }
 
 .planner-item-row.status-self_reported_complete {
-    border-color: #24A148;
+    border-color: var(--status-success-border);
 }
 
 .planner-item-row.status-needs_revision {
-    border-color: #F1C21B;
+    border-color: var(--status-warning-border);
 }
 
 .planner-item-row.status-in_progress {
-    border-color: var(--ibm-blue-text);
+    border-color: var(--action-primary);
 }
 
 .planner-day-card {
-    background-color: var(--bg-dark-slate);
-    border: 1px solid var(--border-subtle);
+    background-color: var(--surface-secondary);
+    border: 1px solid var(--border-default);
     border-radius: 0.75rem;
     padding: 0.85rem;
 }
 
 .planner-day-card.is-today {
-    border-color: var(--ibm-blue-text);
-    background-color: rgba(15, 98, 254, 0.08);
+    border-color: var(--action-primary);
+    background-color: var(--status-info-bg);
 }
 
 .planner-provenance-chip {
@@ -68,8 +69,8 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.35rem;
-    background-color: var(--bg-dark-slate);
-    border: 1px solid #475569;
+    background-color: var(--surface-primary);
+    border: 1px solid var(--border-strong);
     border-radius: 0.5rem;
     padding: 0.35rem 0.6rem;
     font-size: 0.82rem;
@@ -77,10 +78,12 @@
 
 .planner-progress-bar {
     height: 0.55rem;
+    background-color: var(--surface-elevated) !important;
+    border: 1px solid var(--border-default);
 }
 
 .planner-evidence-grid .card {
-    background-color: var(--bg-dark-slate) !important;
+    background-color: var(--app-bg) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

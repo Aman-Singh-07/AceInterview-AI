@@ -16,7 +16,9 @@ class TestPhase2DUIAccessibility:
 
         csp = res.headers.get("Content-Security-Policy", "")
         assert "img-src 'self' data:" in csp
-        assert 'data-bs-theme="dark"' in html
+        assert 'data-theme-preference="system"' in html
+        assert 'data-bs-theme="light"' in html
+        assert 'theme_init.js' in html
         assert 'class="skip-link' in html
         assert 'href="#main-content"' in html
         assert '<main id="main-content"' in html
@@ -36,7 +38,8 @@ class TestPhase2DUIAccessibility:
         assert 'data-action="start-fresh-opportunity"' in html
         assert "workflow-stepper" not in html
         assert "Dashboard" in html
-        assert "Upload" in html
+        assert "Resume" in html
+        assert "Prepare" in html
 
     def test_single_navbar_unlocks_dashboard_after_resume_upload(self, client, synthetic_pdf_bytes):
         import io
@@ -193,7 +196,8 @@ class TestPhase2DUIAccessibility:
         assert '<header class="report-header pr-header">' in rep_html
         assert rep_html.count("<main ") == 1  # Single landmark (from base.html)
         assert 'class="container report-container pr-sheet p-3 p-md-5 mx-auto"' in rep_html
-        assert 'data-bs-theme="light"' in rep_html
+        # Phase 9E: On-screen /report follows the active theme (no forced light override)
+        assert '<div class="pr-body p-2 p-md-4">' in rep_html
         assert 'id="print-report-btn"' in rep_html
         assert 'id="download-report-btn"' in rep_html
         assert "onclick=" not in rep_html.lower()
@@ -214,20 +218,21 @@ class TestPhase2DUIAccessibility:
         roadmap_js = _read_static("static/js/roadmap.js")
         interview_js = _read_static("static/js/interview.js")
 
-        assert "--ibm-blue-text: #78A9FF;" in main_css
-        assert "--text-secondary: #CBD5E1;" in main_css
-        assert "--text-muted: #94A3B8;" in main_css
-        assert "#75B798" in main_css
-        assert "#EA868F" in main_css
+        assert "--link-text: #A6B9FF;" in main_css
+        assert "--text-secondary: #B1BDD0;" in main_css
+        assert "--text-muted: #8FA1B8;" in main_css
+        assert "--status-success: #7EE2A8;" in main_css
+        assert "--status-error: #FCA5A5;" in main_css
         for css_text in (main_css, anim_css, interview_css, roadmap_css, upload_css):
             assert "prefers-reduced-motion: reduce" in css_text
 
-        # Coach user bubbles must remain light text on blue background, not .text-dark
+        # Coach bubbles use semantic dual-theme classes (no hardcoded inline colors)
         assert "ms-auto text-dark" not in roadmap_js
-        assert "ms-auto text-white" in roadmap_js
+        assert "coach-msg-user" in roadmap_js
+        assert "coach-msg-ai" in roadmap_js
         assert "aria-valuenow" in interview_js
 
-        for js_name in ("main.js", "upload.js", "dashboard.js", "interview.js", "coding.js", "roadmap.js", "report.js"):
+        for js_name in ("theme_init.js", "main.js", "upload.js", "dashboard.js", "interview.js", "coding.js", "roadmap.js", "report.js"):
             js_src = _read_static(f"static/js/{js_name}")
             assert re.search(r"\.innerHTML\b", js_src) is None
             assert "onclick=" not in js_src.lower()

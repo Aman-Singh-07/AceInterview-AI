@@ -107,7 +107,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 const retryBtn = document.createElement('button');
                 retryBtn.type = 'button';
                 retryBtn.id = 'roadmap-fallback-retry-btn';
-                retryBtn.className = 'btn btn-sm btn-outline-dark rounded-pill px-3';
+                retryBtn.className = 'btn btn-sm btn-outline-warning rounded-pill px-3';
                 retryBtn.textContent = 'Retry Roadmap';
                 retryBtn.addEventListener('click', () => generateRoadmap());
                 alertBox.appendChild(retryBtn);
@@ -341,18 +341,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function appendMessage(sender, text, id = '') {
         const div = document.createElement('div');
-        div.className = `mb-3 p-3 rounded ${sender === 'user' ? 'ms-auto text-white' : ''}`;
-        div.style.width = "85%";
+        div.className = `mb-3 p-3 rounded coach-msg ${sender === 'user' ? 'ms-auto coach-msg-user' : 'coach-msg-ai'}`;
         if (id) div.id = id;
-        
+
         if (sender === 'user') {
-            div.style.backgroundColor = '#0F62FE';
-            div.style.color = '#FFFFFF';
             div.textContent = String(text);
         } else {
-            div.style.backgroundColor = '#1E293B';
-            div.style.borderLeft = '3px solid #0F62FE';
-            div.style.color = '#E2E8F0';
             const lines = String(text).split(/\r?\n/);
             lines.forEach((line, idx) => {
                 div.appendChild(document.createTextNode(line));
@@ -361,7 +355,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 }
             });
         }
-        
+
         chatHistory.appendChild(div);
         chatHistory.scrollTop = chatHistory.scrollHeight;
     }

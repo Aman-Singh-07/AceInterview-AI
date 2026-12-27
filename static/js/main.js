@@ -1,10 +1,26 @@
 // Global scripts for AceInterview AI
 document.addEventListener("DOMContentLoaded", () => {
     console.log("AceInterview AI initialized successfully.");
-    
+
+    // Synchronize and bind shared appearance selector (Light / Dark / System)
+    if (window.AceTheme) {
+        const current = window.AceTheme.getState();
+        window.AceTheme.syncControls(document, current.preference, current.resolved);
+        document.querySelectorAll('[data-theme-choice]').forEach((btn) => {
+            if (btn.dataset.themeBound === '1') return;
+            btn.dataset.themeBound = '1';
+            btn.addEventListener('click', () => {
+                const choice = btn.getAttribute('data-theme-choice');
+                window.AceTheme.setPreference(choice);
+                const menuBtn = document.getElementById('theme-menu-btn');
+                if (menuBtn) menuBtn.focus();
+            });
+        });
+    }
+
     // Auto-initialize any Bootstrap tooltips if we add them later
     const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]');
-    const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl));
+    [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl));
 });
 
 // Safely parse JSON API responses (handles non-JSON 400/429/502 HTML errors cleanly)
@@ -38,7 +54,7 @@ window.syncNavbarWorkflow = function(workflow) {
         {
             stage: 'upload',
             href: '/upload',
-            label: 'Upload',
+            label: 'Resume',
             active: path === '/upload',
             completed: Boolean(workflow.resume_uploaded),
             completedLabel: ' (Uploaded)',
@@ -70,7 +86,7 @@ window.syncNavbarWorkflow = function(workflow) {
         {
             stage: 'roadmap',
             href: '/roadmap',
-            label: 'Roadmap',
+            label: 'Prepare',
             active: path === '/roadmap',
             completed: Boolean(workflow.roadmap_completed),
             completedLabel: ' (Completed)',

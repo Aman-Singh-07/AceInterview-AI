@@ -1,63 +1,215 @@
-/* AceInterview AI Design System Tokens */
-:root {
-    --bg-dark-slate: #0F172A;
-    --bg-console: #0B1120;
-    --bg-surface: #1E293B;
-    --bg-surface-elevated: #273549;
-    --border-subtle: #334155;
-    --border-strong: #475569;
-    --ibm-blue: #0F62FE;
-    --ibm-blue-hover: #0353E9;
-    --ibm-blue-text: #78A9FF;
-    --text-primary: #F8FAFC;
-    --text-secondary: #CBD5E1;
-    --text-muted: #94A3B8;
-    --focus-ring: #78A9FF;
-    --color-success-text: #75B798;
-    --color-warning-text: #FCD34D;
-    --color-danger-text: #EA868F;
-    --color-info-text: #7DD3FC;
+/* ==========================================================================
+   AceInterview AI — Phase 9E Centralized Dual-Theme Design System
+   Calm Professional Blue + Neutral Slate (Light, Dark, System)
+   All semantic tokens pass WCAG 2.2 AA contrast verification.
+   ========================================================================== */
+
+:root,
+[data-bs-theme="light"] {
+    color-scheme: light;
+
+    /* Core semantic surfaces */
+    --app-bg: #F7F8FA;
+    --surface-primary: #FFFFFF;
+    --surface-secondary: #F1F5F9;
+    --surface-elevated: #E9EEF5;
+    --surface-console: #F8FAFC;
+    --navbar-bg: rgba(255, 255, 255, 0.94);
+
+    /* Semantic text */
+    --text-primary: #172033;
+    --text-secondary: #4B596D;
+    --text-muted: #59677A;
+
+    /* Semantic borders & interactive outlines */
+    --border-default: #D7DFEA;
+    --border-strong: #64748B;
+    --interactive-outline: #64748B;
+
+    /* Actions & links */
+    --action-primary: #3157D5;
+    --action-hover: #2545B3;
+    --action-disabled: #6B82C9;
+    --action-primary-text: #FFFFFF;
+    --link-text: #2747B8;
+    --focus-ring: #3157D5;
+    --focus-ring-soft: rgba(49, 87, 213, 0.22);
+
+    /* Status semantic colors (paired text / bg / border) */
+    --status-success: #166534;
+    --status-success-bg: #ECFDF5;
+    --status-success-border: #15803D;
+    --status-warning: #854D0E;
+    --status-warning-bg: #FEFCE8;
+    --status-warning-border: #A16207;
+    --status-error: #991B1B;
+    --status-error-bg: #FEF2F2;
+    --status-error-border: #B91C1C;
+    --status-info: #075985;
+    --status-info-bg: #F0F9FF;
+    --status-info-border: #0369A1;
+
+    /* Subtle neutral elevation */
+    --shadow-card: 0 2px 10px rgba(23, 32, 51, 0.06);
+    --shadow-elevated: 0 8px 24px rgba(23, 32, 51, 0.10);
+
+    /* Shared layout metrics */
     --radius-sm: 0.375rem;
     --radius-md: 0.5rem;
     --radius-lg: 0.75rem;
     --radius-xl: 1rem;
-    --shadow-elevated: 0 10px 24px rgba(0, 0, 0, 0.28);
     --touch-target-min: 40px;
 
-    /* Align Bootstrap 5.3 dark-mode semantic tokens with design system */
-    --bs-body-bg: var(--bg-dark-slate);
+    /* Back-compatible semantic aliases used by existing feature CSS */
+    --bg-dark-slate: var(--app-bg);
+    --bg-console: var(--surface-console);
+    --bg-surface: var(--surface-primary);
+    --bg-surface-elevated: var(--surface-elevated);
+    --border-subtle: var(--border-default);
+    --ibm-blue: var(--action-primary);
+    --ibm-blue-hover: var(--action-hover);
+    --ibm-blue-text: var(--link-text);
+    --color-success-text: var(--status-success);
+    --color-warning-text: var(--status-warning);
+    --color-danger-text: var(--status-error);
+    --color-info-text: var(--status-info);
+
+    /* Bootstrap 5.3 variable mappings */
+    --bs-body-bg: var(--app-bg);
     --bs-body-color: var(--text-primary);
+    --bs-heading-color: var(--text-primary);
+    --bs-emphasis-color: var(--text-primary);
     --bs-secondary-color: var(--text-secondary);
-    --bs-secondary-rgb: 203, 213, 225;
-    --bs-border-color: var(--border-subtle);
+    --bs-secondary-rgb: 75, 89, 109;
+    --bs-border-color: var(--border-default);
+    --bs-link-color: var(--link-text);
+    --bs-link-hover-color: var(--action-hover);
+    --bs-tertiary-bg: var(--surface-secondary);
+    --bs-card-bg: var(--surface-primary);
+    --bs-card-border-color: var(--border-default);
+}
+
+[data-bs-theme="dark"] {
+    color-scheme: dark;
+
+    /* Core semantic surfaces */
+    --app-bg: #0D1321;
+    --surface-primary: #151E2E;
+    --surface-secondary: #1D2A40;
+    --surface-elevated: #24344D;
+    --surface-console: #0B1120;
+    --navbar-bg: rgba(13, 19, 33, 0.94);
+
+    /* Semantic text */
+    --text-primary: #EEF2F8;
+    --text-secondary: #B1BDD0;
+    --text-muted: #8FA1B8;
+
+    /* Semantic borders & interactive outlines (adjusted #6C7E99 >= 3.49:1 on #1D2A40) */
+    --border-default: #40516B;
+    --border-strong: #5E6F89;
+    --interactive-outline: #6C7E99;
+
+    /* Actions & links */
+    --action-primary: #6E8FFF;
+    --action-hover: #8BA6FF;
+    --action-disabled: #3D518A;
+    --action-primary-text: #0D1321;
+    --link-text: #A6B9FF;
+    --focus-ring: #A6B9FF;
+    --focus-ring-soft: rgba(166, 185, 255, 0.25);
+
+    /* Status semantic colors (paired text / bg / border) */
+    --status-success: #7EE2A8;
+    --status-success-bg: #112921;
+    --status-success-border: #34D399;
+    --status-warning: #FCD34D;
+    --status-warning-bg: #2B220F;
+    --status-warning-border: #F59E0B;
+    --status-error: #FCA5A5;
+    --status-error-bg: #31151B;
+    --status-error-border: #F87171;
+    --status-info: #7DD3FC;
+    --status-info-bg: #112438;
+    --status-info-border: #38BDF8;
+
+    /* Subtle neutral elevation */
+    --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.28);
+    --shadow-elevated: 0 10px 26px rgba(0, 0, 0, 0.36);
+
+    /* Back-compatible semantic aliases */
+    --bg-dark-slate: var(--app-bg);
+    --bg-console: var(--surface-console);
+    --bg-surface: var(--surface-primary);
+    --bg-surface-elevated: var(--surface-elevated);
+    --border-subtle: var(--border-default);
+    --ibm-blue: var(--action-primary);
+    --ibm-blue-hover: var(--action-hover);
+    --ibm-blue-text: var(--link-text);
+    --color-success-text: var(--status-success);
+    --color-warning-text: var(--status-warning);
+    --color-danger-text: var(--status-error);
+    --color-info-text: var(--status-info);
+
+    /* Bootstrap 5.3 variable mappings */
+    --bs-body-bg: var(--app-bg);
+    --bs-body-color: var(--text-primary);
+    --bs-heading-color: var(--text-primary);
+    --bs-emphasis-color: var(--text-primary);
+    --bs-secondary-color: var(--text-secondary);
+    --bs-secondary-rgb: 177, 189, 208;
+    --bs-border-color: var(--border-default);
+    --bs-link-color: var(--link-text);
+    --bs-link-hover-color: var(--action-hover);
+    --bs-tertiary-bg: var(--surface-secondary);
+    --bs-card-bg: var(--surface-primary);
+    --bs-card-border-color: var(--border-default);
 }
 
 html {
     scroll-behavior: smooth;
+    background-color: var(--app-bg);
 }
 
+body.app-body,
 body.bg-dark-slate {
-    background-color: var(--bg-dark-slate);
+    background-color: var(--app-bg);
     color: var(--text-primary);
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
     line-height: 1.6;
 }
 
+/* Semantic surface utility mappings (preserves existing template class names) */
 .bg-dark-slate {
-    background-color: var(--bg-dark-slate) !important;
+    background-color: var(--app-bg) !important;
 }
 
 .bg-surface {
-    background-color: var(--bg-surface) !important;
+    background-color: var(--surface-primary) !important;
 }
 
-/* High-contrast accessible IBM blue for text/icons on dark slate surfaces */
+/* In Light Mode, map legacy dark container helpers to calm secondary surfaces */
+[data-bs-theme="light"] .bg-dark:not(.badge) {
+    background-color: var(--surface-secondary) !important;
+    color: var(--text-primary) !important;
+}
+
+[data-bs-theme="light"] .badge.bg-dark {
+    background-color: var(--surface-secondary) !important;
+    color: var(--text-primary) !important;
+    border-color: var(--border-default) !important;
+}
+
 .text-ibm-blue {
-    color: var(--ibm-blue-text) !important;
+    color: var(--link-text) !important;
 }
 
 .border-ibm-blue {
-    border-color: var(--ibm-blue) !important;
+    border-color: var(--action-primary) !important;
+}
+
+.border-secondary {
+    border-color: var(--border-default) !important;
 }
 
 .text-secondary {
@@ -69,11 +221,126 @@ body.bg-dark-slate {
 }
 
 .text-success {
-    color: #75B798 !important;
+    color: var(--status-success) !important;
+}
+
+.text-warning {
+    color: var(--status-warning) !important;
 }
 
 .text-danger {
-    color: #EA868F !important;
+    color: var(--status-error) !important;
+}
+
+.text-info {
+    color: var(--status-info) !important;
+}
+
+.text-light {
+    color: var(--text-primary) !important;
+}
+
+/* Protect filled high-contrast status badges & solid buttons from text-light inversion */
+.badge.bg-success,
+.badge.bg-success.text-light,
+.badge.bg-danger,
+.badge.bg-danger.text-light,
+.badge.bg-primary,
+.badge.bg-primary.text-light,
+.badge.bg-secondary.text-light,
+.bg-primary.text-white,
+.bg-danger.text-white,
+.bg-success.text-white {
+    color: #FFFFFF !important;
+}
+
+[data-bs-theme="light"] .badge.bg-success {
+    background-color: #166534 !important;
+    color: #FFFFFF !important;
+}
+
+[data-bs-theme="light"] .badge.bg-danger {
+    background-color: #991B1B !important;
+    color: #FFFFFF !important;
+}
+
+[data-bs-theme="light"] .badge.bg-secondary {
+    background-color: #475569 !important;
+    color: #FFFFFF !important;
+}
+
+[data-bs-theme="light"] .badge.bg-info.text-dark {
+    background-color: #E0F2FE !important;
+    color: #075985 !important;
+    border: 1px solid #0369A1;
+}
+
+[data-bs-theme="light"] .badge.bg-warning.text-dark {
+    background-color: #FEF3C7 !important;
+    color: #854D0E !important;
+    border: 1px solid #A16207;
+}
+
+[data-bs-theme="dark"] .badge.bg-dark {
+    background-color: var(--surface-secondary) !important;
+    color: var(--text-primary) !important;
+}
+
+/* Semantic subtle status surfaces */
+.bg-success-subtle {
+    background-color: var(--status-success-bg) !important;
+    color: var(--status-success) !important;
+}
+
+.bg-danger-subtle {
+    background-color: var(--status-error-bg) !important;
+    color: var(--status-error) !important;
+}
+
+.bg-info-subtle {
+    background-color: var(--status-info-bg) !important;
+    color: var(--status-info) !important;
+}
+
+.bg-warning-subtle {
+    background-color: var(--status-warning-bg) !important;
+    color: var(--status-warning) !important;
+}
+
+.bg-secondary-subtle {
+    background-color: var(--surface-secondary) !important;
+    color: var(--text-secondary) !important;
+}
+
+/* Accessible Bootstrap alerts in both themes */
+.alert-secondary {
+    background-color: var(--surface-secondary);
+    border-color: var(--border-default);
+    color: var(--text-primary);
+}
+
+.alert-info {
+    background-color: var(--status-info-bg);
+    border-color: var(--status-info-border);
+    color: var(--status-info);
+}
+
+.alert-warning {
+    background-color: var(--status-warning-bg);
+    border-color: var(--status-warning-border);
+    color: var(--status-warning);
+}
+
+.alert-danger {
+    background-color: var(--status-error-bg);
+    border-color: var(--status-error-border);
+    color: var(--status-error);
+}
+
+.alert-success {
+    background-color: var(--status-success-bg);
+    border-color: var(--status-success-border);
+    color: var(--status-success);
 }
 
 .font-poppins { font-family: 'Poppins', system-ui, -apple-system, sans-serif; }
@@ -85,8 +352,8 @@ body.bg-dark-slate {
     top: 0.75rem;
     left: 0.75rem;
     z-index: 2000;
-    background-color: var(--ibm-blue);
-    color: #FFFFFF;
+    background-color: var(--action-primary);
+    color: var(--action-primary-text);
     padding: 0.5rem 1rem;
     border-radius: 0.5rem;
     font-weight: 600;
@@ -99,136 +366,226 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
+summary:focus-visible,
 [tabindex]:focus-visible {
     outline: 2px solid var(--focus-ring) !important;
     outline-offset: 2px !important;
-    box-shadow: 0 0 0 4px rgba(120, 169, 255, 0.25) !important;
+    box-shadow: 0 0 0 4px var(--focus-ring-soft) !important;
 }
 
 /* Navbar */
 .app-navbar {
-    background-color: rgba(15, 23, 42, 0.94);
+    background-color: var(--navbar-bg);
     backdrop-filter: blur(10px);
-    border-bottom: 1px solid var(--border-subtle);
+    border-bottom: 1px solid var(--border-default);
+}
+
+.app-navbar .navbar-brand {
+    color: var(--text-primary);
+}
+
+.app-navbar .navbar-brand:hover {
+    color: var(--text-primary);
 }
 
 .app-navbar .nav-link {
     color: var(--text-secondary);
     font-weight: 500;
-    padding: 0.5rem 0.75rem;
+    padding: 0.45rem 0.65rem;
     border-radius: 0.375rem;
-    transition: color 0.15s ease, background-color 0.15s ease;
+    white-space: nowrap;
 }
 
 .app-navbar .nav-link:hover,
 .app-navbar .nav-link.active {
-    color: #FFFFFF;
-    background-color: rgba(120, 169, 255, 0.12);
+    color: var(--text-primary);
+    background-color: var(--surface-secondary);
 }
 
 .app-navbar .nav-link.disabled {
     color: var(--text-muted);
-    opacity: 0.6;
+    opacity: 0.65;
 }
 
-/* Workflow Stepper */
-.workflow-stepper {
-    background-color: rgba(30, 41, 59, 0.7);
-    border-bottom: 1px solid var(--border-subtle);
+.app-navbar .navbar-toggler {
+    border-color: var(--interactive-outline);
 }
 
-.stepper-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.4rem 0.8rem;
-    border-radius: 999px;
-    font-size: 0.85rem;
+/* Appearance Switcher (Light / Dark / System) */
+.btn-theme-toggle {
+    background-color: var(--surface-secondary);
+    color: var(--text-primary);
+    border: 1px solid var(--interactive-outline);
     font-weight: 500;
-    text-decoration: none;
-    color: var(--text-secondary);
-    background-color: var(--bg-dark-slate);
-    border: 1px solid var(--border-subtle);
-    white-space: nowrap;
-    transition: border-color 0.15s ease, background-color 0.15s ease;
+    min-height: 36px;
 }
 
-.stepper-pill:hover:not(.disabled) {
-    color: #FFFFFF;
-    border-color: var(--ibm-blue-text);
+.btn-theme-toggle:hover,
+.btn-theme-toggle:focus-visible {
+    background-color: var(--surface-elevated);
+    color: var(--text-primary);
+    border-color: var(--action-primary);
 }
 
-.stepper-pill.is-current {
-    background-color: rgba(15, 98, 254, 0.22);
-    border-color: var(--ibm-blue-text);
-    color: #FFFFFF;
+.theme-menu {
+    background-color: var(--surface-primary);
+    border: 1px solid var(--border-default);
+    min-width: 10.5rem;
+    padding: 0.35rem;
+}
+
+.theme-menu .dropdown-item {
+    color: var(--text-primary);
+    border-radius: var(--radius-sm);
+    font-size: 0.875rem;
+    padding: 0.45rem 0.65rem;
+}
+
+.theme-menu .dropdown-item:hover,
+.theme-menu .dropdown-item:focus {
+    background-color: var(--surface-secondary);
+    color: var(--text-primary);
+}
+
+.theme-menu .dropdown-item .theme-check {
+    visibility: hidden;
+    color: var(--link-text);
+}
+
+.theme-menu .dropdown-item.is-selected {
+    background-color: var(--surface-secondary);
     font-weight: 600;
 }
 
-.stepper-pill.is-completed {
-    border-color: #24A148;
-    color: #E2F8EA;
+.theme-menu .dropdown-item.is-selected .theme-check {
+    visibility: visible;
 }
 
-.stepper-pill.is-warning {
-    border-color: #F1C21B;
-    color: #FEF3C7;
+/* Footer */
+.app-footer {
+    background-color: var(--surface-primary);
+    border-top: 1px solid var(--border-default);
+    color: var(--text-secondary);
 }
 
-.stepper-pill.disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-    pointer-events: none;
+.footer-link {
+    color: var(--text-secondary);
+}
+
+.footer-link:hover,
+.footer-link:focus-visible {
+    color: var(--link-text);
+}
+
+.hover-white:hover {
+    color: var(--link-text) !important;
+}
+
+/* Workflow Stepper (legacy compat) */
+.workflow-stepper {
+    background-color: var(--surface-secondary);
+    border-bottom: 1px solid var(--border-default);
 }
 
 /* Custom Buttons */
 .btn-ibm-blue {
-    background-color: var(--ibm-blue);
-    color: #FFFFFF;
+    background-color: var(--action-primary);
+    color: var(--action-primary-text);
     border: 1px solid transparent;
-    font-weight: 500;
+    font-weight: 600;
     min-height: 44px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.4rem;
-    transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
 }
 
 .btn-ibm-blue:hover:not(:disabled) {
-    background-color: var(--ibm-blue-hover);
-    color: #FFFFFF;
-    transform: translateY(-1px);
-    box-shadow: 0 4px 14px rgba(15, 98, 254, 0.35);
+    background-color: var(--action-hover);
+    color: var(--action-primary-text);
 }
 
 .btn-ibm-blue:disabled {
-    background-color: #1D4ED8;
-    color: #E2E8F0;
+    background-color: var(--action-disabled);
+    color: var(--action-primary-text);
     opacity: 0.72;
 }
 
 .btn-outline-light {
-    color: var(--text-primary);
-    border-color: #64748B;
+    color: var(--text-primary) !important;
+    border-color: var(--interactive-outline) !important;
+    background-color: transparent;
+}
+
+.btn-outline-light:hover,
+.btn-outline-light:focus-visible {
+    color: var(--text-primary) !important;
+    background-color: var(--surface-secondary) !important;
+    border-color: var(--action-primary) !important;
 }
 
 .btn-outline-secondary {
-    color: var(--text-secondary);
-    border-color: #64748B;
+    color: var(--text-secondary) !important;
+    border-color: var(--interactive-outline) !important;
+    background-color: transparent;
 }
 
-.btn-outline-secondary:hover {
-    color: #FFFFFF;
-    background-color: var(--bg-surface-elevated);
-    border-color: var(--text-secondary);
+.btn-outline-secondary:hover,
+.btn-outline-secondary:focus-visible {
+    color: var(--text-primary) !important;
+    background-color: var(--surface-secondary) !important;
+    border-color: var(--text-secondary) !important;
+}
+
+.btn-outline-info {
+    color: var(--status-info) !important;
+    border-color: var(--status-info-border) !important;
+}
+
+.btn-outline-info:hover,
+.btn-outline-info:focus-visible {
+    background-color: var(--status-info-bg) !important;
+    color: var(--status-info) !important;
+}
+
+.btn-outline-success {
+    color: var(--status-success) !important;
+    border-color: var(--status-success-border) !important;
+}
+
+.btn-outline-success:hover,
+.btn-outline-success:focus-visible {
+    background-color: var(--status-success-bg) !important;
+    color: var(--status-success) !important;
+}
+
+.btn-outline-warning {
+    color: var(--status-warning) !important;
+    border-color: var(--status-warning-border) !important;
+}
+
+.btn-outline-warning:hover,
+.btn-outline-warning:focus-visible {
+    background-color: var(--status-warning-bg) !important;
+    color: var(--status-warning) !important;
+}
+
+.btn-outline-danger {
+    color: var(--status-error) !important;
+    border-color: var(--status-error-border) !important;
+}
+
+.btn-outline-danger:hover,
+.btn-outline-danger:focus-visible {
+    background-color: var(--status-error-bg) !important;
+    color: var(--status-error) !important;
 }
 
 /* Cards */
 .card {
-    background-color: var(--bg-surface) !important;
+    background-color: var(--surface-primary) !important;
     color: var(--text-primary) !important;
-    border-color: var(--border-subtle);
+    border-color: var(--border-default);
 }
 
 .card-text {
@@ -240,56 +597,66 @@ textarea:focus-visible,
 }
 
 .feature-card:hover {
-    transform: translateY(-4px);
-    border-color: var(--ibm-blue-text) !important;
-    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
+    transform: translateY(-2px);
+    border-color: var(--action-primary) !important;
+    box-shadow: var(--shadow-elevated);
 }
 
-/* Dark Forms */
+/* Theme-aware Forms */
 .form-dark,
+.form-control,
+.form-select,
 .form-control.bg-dark-slate,
 .form-select.bg-dark-slate {
-    background-color: var(--bg-dark-slate) !important;
+    background-color: var(--surface-primary) !important;
     color: var(--text-primary) !important;
-    border-color: var(--border-strong) !important;
+    border-color: var(--interactive-outline) !important;
 }
 
-.form-dark::placeholder {
+.form-dark::placeholder,
+.form-control::placeholder {
     color: var(--text-muted);
 }
 
-/* Consistent high-contrast dark-theme native dropdowns across all modules */
-select.form-select {
-    color-scheme: dark;
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--action-primary) !important;
+    box-shadow: 0 0 0 0.2rem var(--focus-ring-soft) !important;
 }
 
 select.form-select option {
-    background-color: var(--bg-surface);
+    background-color: var(--surface-primary);
     color: var(--text-primary);
 }
 
 /* Shared accessible high-contrast compact pill tabs (WCAG 2.2 AA) */
 .nav-pills-compact .nav-link {
-    background-color: var(--bg-surface);
-    border: 1px solid var(--border-subtle);
+    background-color: var(--surface-primary);
+    border: 1px solid var(--border-default);
     color: var(--text-secondary);
     min-height: 38px;
-    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .nav-pills-compact .nav-link:hover {
-    color: #FFFFFF;
-    border-color: var(--ibm-blue-text);
-    background-color: var(--bg-surface-elevated);
+    color: var(--text-primary);
+    border-color: var(--action-primary);
+    background-color: var(--surface-secondary);
 }
 
 .nav-pills-compact .nav-link.active {
-    background-color: rgba(15, 98, 254, 0.28);
-    border-color: var(--ibm-blue-text);
-    color: var(--text-primary);
+    background-color: var(--surface-secondary);
+    border-color: var(--action-primary);
+    color: var(--link-text);
 }
 
-/* Navbar divider separating self-directed zero-cost tools from official pipeline */
+/* Tables */
+.table {
+    --bs-table-color: var(--text-primary);
+    --bs-table-bg: var(--surface-primary);
+    --bs-table-border-color: var(--border-default);
+}
+
+/* Navbar divider separating resume setup from preparation workspace tools */
 .nav-section-divider {
     border-color: var(--border-strong);
 }
@@ -298,7 +665,7 @@ select.form-select option {
     .nav-section-divider {
         width: 1px;
         height: 1.4rem;
-        background-color: var(--border-strong);
+        background-color: var(--border-default);
         margin: 0 0.35rem;
     }
 }
@@ -311,17 +678,13 @@ select.form-select option {
     justify-content: center;
 }
 
-.hover-white:hover {
-    color: #FFFFFF !important;
-}
-
 /* Base Animations */
-.animate-fade-in { animation: fadeIn 0.5s ease-out; }
-.animate-fade-in-up { animation: fadeInUp 0.5s ease-out; }
+.animate-fade-in { animation: fadeIn 0.45s ease-out; }
+.animate-fade-in-up { animation: fadeInUp 0.45s ease-out; }
 
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes fadeInUp {
-    from { opacity: 0; transform: translateY(14px); }
+    from { opacity: 0; transform: translateY(12px); }
     to { opacity: 1; transform: translateY(0); }
 }
 
