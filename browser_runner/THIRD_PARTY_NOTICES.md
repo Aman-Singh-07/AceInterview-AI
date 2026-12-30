@@ -66,7 +66,7 @@ for exact obligations and source-availability disclosures.
 | `assets/clang/LICENSE` | 1,505 | `CCCF6B6FDB3DC9D59BE406AD89F05B44AA54A233F75EBC302AEE6F6563F2F617` |
 | `assets/clang/THIRD-PARTY-NOTICES.md` | 6,443 | `3FCB0BB5521ED2A4E769794A2C27413B62F3F7A2DECB11E395A7E484EADB6AE2` |
 
-*Note on `memfs.wasm.gz`:* Per upstream `assets/clang/THIRD-PARTY-NOTICES.md`, `binji/memfs.c` carries no per-file license header of its own (containing repositories are Apache-2.0 and Apache-2.0 WITH LLVM-exception). Per Apache-2.0 §4(b), notice of modification is required (no date mandated). Retain this caveat while awaiting upstream author confirmation (`docs/licensing/MEMFS_UPSTREAM_ISSUE_DRAFT.md`).
+*Note on `memfs.wasm.gz`:* Per upstream `assets/clang/THIRD-PARTY-NOTICES.md`, `binji/memfs.c` carries no per-file license header of its own (containing repositories are Apache-2.0 and Apache-2.0 WITH LLVM-exception). Per Apache-2.0 §4(b), notice of modification is required (no date mandated). Retain this caveat while awaiting upstream author confirmation (draft maintained outside the public repository).
 
 ---
 

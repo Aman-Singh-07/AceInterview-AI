@@ -16,7 +16,7 @@ AceInterview AI helps candidates prepare for one target opportunity per temporar
 
 - **Existing Hosted URL:** [https://aceinterview-ai-26i2.onrender.com/](https://aceinterview-ai-26i2.onrender.com/)
 
-> **Release Status:** The hosted Render deployment reflects an earlier `main` revision. The consolidated Phase 9D–9E features documented here (unified `/roadmap` Preparation Workspace, unified `/report` with offline HTML download, dual-theme design system, temporary session lifecycle, verified 12-problem DSA bank, browser-local four-language execution, and current test suite) live on the local development branch (`fix/production-regression`) pending release approval.
+> **Release Status:** The hosted Render deployment at the existing URL above reflects an earlier `main` revision and has **not** yet been updated to this branch. The consolidated features documented here (unified `/roadmap` Preparation Workspace, unified `/report` with offline HTML download, dual-theme design system, temporary session lifecycle, verified 12-problem DSA bank, browser-local four-language execution, and third-party licensing notices) reside on `fix/production-regression` pending review and release approval.
 
 ---
 
@@ -150,7 +150,7 @@ WATSONX_API_KEY=mock_key WATSONX_PROJECT_ID=mock_id SECRET_KEY=test_secret_key \
   pytest -q
 ```
 
-Verified prior to Phase 9E at **`471 passed, 0 failed, 0 skipped`** on commit `50e4b66` (see Phase 9E report for the updated test count including dual-theme and navigation tests).
+Verified prior to Phase 9E at **`471 passed, 0 failed, 0 skipped`** on commit `50e4b66`, and verified at **`558 passed, 0 failed`** on commit `4ddf31f` (WSL Python 3.13 pytest).
 
 ---
 
@@ -226,5 +226,5 @@ docker run -p 5000:5000 \
   - Mozilla Rhino `1.7.15`: [rhino-1.7.15-sources.jar (Maven Central)](https://repo1.maven.org/maven2/org/mozilla/rhino/1.7.15/rhino-1.7.15-sources.jar)
   - Pyodide `0.29.5`: [pyodide/pyodide v0.29.5](https://github.com/pyodide/pyodide/releases/tag/0.29.5)
   - `teavm-javac` (`b414fa1f`): [konsoletyper/teavm-javac@b414fa1f](https://github.com/konsoletyper/teavm-javac/tree/b414fa1fa7601ac21c593893a0a3f45607061698)
-- **Manual Pre-Release Note:** See [docs/licensing/OWNERSHIP_AND_INTERNSHIP_CHECKLIST.md](docs/licensing/OWNERSHIP_AND_INTERNSHIP_CHECKLIST.md) and [docs/licensing/MEMFS_UPSTREAM_ISSUE_DRAFT.md](docs/licensing/MEMFS_UPSTREAM_ISSUE_DRAFT.md). Notice collection and archive preparation do not constitute formal legal certification.
+- **Manual Pre-Release Note:** Manual ownership/contributor confirmation and upstream license-header confirmation for `memfs.wasm.gz` remain open before public redistribution. Notice collection and archive preparation do not constitute formal legal certification.
 - **Author:** **Aman Singh** — [GitHub (@Aman-Singh-07)](https://github.com/Aman-Singh-07) · [LinkedIn](https://www.linkedin.com/in/aman-singh-3a4a06327/)
