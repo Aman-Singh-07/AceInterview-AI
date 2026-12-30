@@ -51,7 +51,7 @@ def test_symlink_escape_rejected_and_target_preserved(app, client):
 
     resumes_dir = Path(app.config["UPLOAD_FOLDER"]) / "resumes"
     resumes_dir.mkdir(parents=True, exist_ok=True)
-    symlink_name = "resume_symlink_deadbeef.pdf"
+    symlink_name = "resume_" + "0" * 32 + ".pdf"
     symlink_path = resumes_dir / symlink_name
 
     try:
@@ -81,7 +81,7 @@ def test_background_cleanup_only_deletes_authorized_resume_files(app):
     outside_file.write_text("important", encoding="utf-8")
 
     with app.app_context():
-        job_id = JobManager.create_job(filename="resume_valid_1234abcd.pdf", role="SWE")
+        job_id = JobManager.create_job(filename="resume_" + "3" * 32 + ".pdf", role="SWE")
 
     run_dashboard_analysis(
         app,
@@ -185,9 +185,10 @@ def test_stale_job_cannot_contaminate_new_upload_session(client, mock_granite_ai
 
 
 def test_legitimate_upload_and_dashboard_analysis_workflow(app, client, mock_granite_ai, synthetic_pdf_bytes):
+    quote = "Python Flask Developer with AWS and SQL experience in backend engineering"
     mock_granite_ai.return_value = (json.dumps({
         "candidate_summary": "Strong Python backend developer.",
-        "ats_score": 91,
+        "ats_score": 91,  # Ignored by Phase 3C deterministic scoring engine
         "interview_score": 86,
         "technical_skills": ["Python", "Flask", "SQL"],
         "missing_skills": ["Docker"],
@@ -195,6 +196,19 @@ def test_legitimate_upload_and_dashboard_analysis_workflow(app, client, mock_gra
         "improvements": ["Containers"],
         "recommended_topics": ["Microservices"],
         "suggestions": ["Containerize services"],
+        "profile": {
+            "experience_level": "entry_level",
+            "programming_languages": [
+                {"name": "Python", "usage": "listed", "ref": "L1", "q": quote},
+                {"name": "SQL", "usage": "listed", "ref": "L1", "q": quote},
+            ],
+            "frameworks": [
+                {"name": "Flask", "usage": "listed", "ref": "L1", "q": quote},
+            ],
+            "cloud_devops_tools": [
+                {"name": "AWS", "usage": "listed", "ref": "L1", "q": quote},
+            ],
+        },
     }), None)
 
     up_res = client.post(
@@ -205,9 +219,9 @@ def test_legitimate_upload_and_dashboard_analysis_workflow(app, client, mock_gra
     assert up_res.status_code == 200
     filename = up_res.get_json()["filename"]
 
-    loading_page = client.get(f"/dashboard?filename={filename}&role=Backend+Developer")
+    loading_page = client.get("/dashboard")
     assert loading_page.status_code == 200
-    assert b"IBM Granite is analyzing your resume" in loading_page.data
+    assert b"Analyzing your resume..." in loading_page.data
 
     start_res = client.post(
         "/api/dashboard/start",
@@ -230,11 +244,15 @@ def test_legitimate_upload_and_dashboard_analysis_workflow(app, client, mock_gra
     assert status_data is not None
     assert status_data["status"] == "completed"
 
+    det_score = status_data["data"]["ats_score"]
+    assert isinstance(det_score, int) and 0 <= det_score <= 100
+    assert det_score != 91  # LLM-emitted score never controls official score
     # Reload dashboard renders cached analysis
-    rendered = client.get(f"/dashboard?filename={filename}&role=Backend+Developer")
+    rendered = client.get("/dashboard")
     assert rendered.status_code == 200
     assert b"Strong Python backend developer." in rendered.data
-    assert b"91%" in rendered.data
+    assert f"{det_score}%".encode() in rendered.data
+    assert b"Score Breakdown (100 Points)" in rendered.data
 
 
 # ---------------------------------------------------------------------------
@@ -302,6 +320,20 @@ def test_oversized_pdf_rejected(client):
     ],
 )
 def test_invalid_inputs_return_400(client, endpoint, body, content_type):
+    if endpoint.startswith(("/api/interview/", "/api/coding/", "/api/roadmap/")):
+        with client.session_transaction() as sess:
+            sess["analyzed_filename"] = "resume.pdf"
+            sess["uploaded_filename"] = "resume.pdf"
+            sess["resume_status"] = "completed"
+            sess["ats_score"] = 80
+            sess["interview_status"] = "completed"
+            sess["interview_score"] = 75
+            sess["coding_status"] = "completed"
+            sess["coding_score"] = 80
+            if endpoint == "/api/roadmap/chat":
+                sess["roadmap_status"] = "completed"
+                sess["roadmap_stale"] = False
+                sess["overall_readiness"] = 78
     res = client.post(endpoint, data=body, content_type=content_type)
     assert res.status_code == 400
     assert res.get_json()["status"] == "error"
@@ -312,6 +344,16 @@ def test_invalid_inputs_return_400(client, endpoint, body, content_type):
 # ---------------------------------------------------------------------------
 
 def test_report_csp_preserved_and_no_inline_handlers(client):
+    with client.session_transaction() as sess:
+        sess["analyzed_filename"] = "resume.pdf"
+        sess["resume_status"] = "completed"
+        sess["ats_score"] = 80
+        sess["interview_status"] = "completed"
+        sess["interview_score"] = 75
+        sess["coding_status"] = "completed"
+        sess["coding_score"] = 80
+        sess["roadmap_status"] = "completed"
+        sess["overall_readiness"] = 79
     res = client.get("/report")
     assert res.status_code == 200
 

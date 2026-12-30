@@ -60,11 +60,12 @@ def test_watsonx_timeout_classified_as_transient_and_retried(monkeypatch):
     granite_client.reset_watsonx_model()
     fake_model = MagicMock()
     with patch("agents.clients.granite_client.get_watsonx_model", return_value=fake_model), \
-         patch("agents.clients.granite_client._invoke_chat_with_timeout", side_effect=FuturesTimeoutError()), \
+         patch("agents.clients.granite_client._invoke_chat_with_timeout", side_effect=FuturesTimeoutError()) as mock_inv, \
          patch("time.sleep", return_value=None):
         text, err = granite_client.generate_ai_response("sys", "usr")
         assert text is None
-        assert "wait a moment" in err.lower()
+        assert mock_inv.call_count == 2
+        assert "took too long" in err.lower()
 
 
 def test_env_example_uses_valid_model_and_app_respects_debug_config():
@@ -121,6 +122,11 @@ def test_interview_question_count_and_structure_validation(mock_granite_ai):
 
 
 def test_interview_failure_preserves_state_and_prevents_duplicate_submission(client, mock_granite_ai):
+    with client.session_transaction() as sess:
+        sess["analyzed_filename"] = "resume.pdf"
+        sess["uploaded_filename"] = "resume.pdf"
+        sess["resume_status"] = "completed"
+        sess["ats_score"] = 80
     mock_granite_ai.return_value = (json.dumps({
         "questions": [
             {"id": 1, "category": "Technical", "difficulty": "Medium", "question": "Q1?"},
@@ -140,7 +146,15 @@ def test_interview_failure_preserves_state_and_prevents_duplicate_submission(cli
 
     # Retry succeeds and advances to index 1
     mock_granite_ai.return_value = (json.dumps({
-        "score": 8.0, "strengths": ["Clear"], "weaknesses": ["None"],
+        "rubric_type": "Technical",
+        "dimensions": [
+            {"key": "technical_correctness", "applicable": True, "rating": 3, "rationale": "Accurate."},
+            {"key": "reasoning_problem_solving", "applicable": True, "rating": 3, "rationale": "Good."},
+            {"key": "completeness_relevance", "applicable": True, "rating": 4, "rationale": "Complete."},
+            {"key": "practical_application", "applicable": True, "rating": 3, "rationale": "Practical."},
+            {"key": "clarity_precision", "applicable": True, "rating": 3, "rationale": "Clear."},
+        ],
+        "strengths": ["Clear"], "weaknesses": ["None"],
         "improved_answer": "Better", "interview_tip": "Keep going"
     }), None)
     ok_res = client.post("/api/interview/answer", json={"answer": "My detailed answer for Q1", "question_index": 0})
@@ -158,7 +172,12 @@ def test_interview_failure_preserves_state_and_prevents_duplicate_submission(cli
 
 def test_coding_language_propagated_and_invalid_language_rejected(client, mock_granite_ai):
     with client.session_transaction() as sess:
+        sess["analyzed_filename"] = "resume.pdf"
+        sess["uploaded_filename"] = "resume.pdf"
+        sess["resume_status"] = "completed"
+        sess["ats_score"] = 80
         sess["active_problem"] = {"title": "Reverse Array", "problem": "Reverse an array in-place."}
+        sess["coding_status"] = "in_progress"
 
     # Invalid language rejected
     bad_lang = client.post("/api/coding/submit", json={"code": "int main(){}", "language": "cobol"})
@@ -176,13 +195,14 @@ def test_coding_language_propagated_and_invalid_language_rejected(client, mock_g
     assert ok.status_code == 200
 
     _, user_prompt = mock_granite_ai.call_args[0]
-    assert "Programming Language: Java" in user_prompt
+    sent_payload = json.loads(user_prompt.split("\n", 1)[1])
+    assert sent_payload["language"] == "Java"
 
     res_html = client.get("/coding/result").get_data(as_text=True)
     assert "Language: Java" in res_html
     assert "Clean Java syntax." in res_html
     assert "Good naming." in res_html
-    assert "Advisory Static Analysis" in res_html
+    assert "AI-assisted static review" in res_html
 
     # Duplicate submission of identical completed code returns 409
     dup = client.post("/api/coding/submit", json={"code": "class Solution { void rev(int[] a) {} }", "language": "java"})
@@ -202,16 +222,31 @@ def test_coding_problem_structure_validation(mock_granite_ai):
     }), None)
     res = generate_coding_problem("Cloud Engineer", "Python", "Docker", "Hard")
     assert res["status"] == "success"
-    assert res["is_partial"] is True
+    assert res["is_fallback"] is True
+    assert res["eligible_for_official_score"] is False
     assert res["data"]["title"] == "Two Sum"
     assert res["data"]["difficulty"] == "Hard"
-    assert res["data"]["expected_time"] == "20 mins"
+    assert res["data"]["expected_time"] == "45 mins"
     assert isinstance(res["data"]["examples"], list) and len(res["data"]["examples"]) >= 1
     assert isinstance(res["data"]["constraints"], list) and len(res["data"]["constraints"]) >= 1
 
 
 def test_coding_individual_axis_maximums_and_invalid_scores_enforced(mock_granite_ai):
-    # Axis values exceeding maximums are clamped to (40, 20, 15, 15, 10) -> max 100
+    # Valid exact axis maximums (20, 40, 15, 15, 10) -> total 100
+    mock_granite_ai.return_value = (json.dumps({
+        "syntax_score": 20, "logic_score": 40, "readability_score": 15,
+        "complexity_score": 15, "edge_cases_score": 10,
+        "syntax_feedback": "ok", "logic_feedback": "ok", "readability_feedback": "ok",
+        "time_complexity": "O(1)", "space_complexity": "O(1)",
+        "bugs": [], "improvements": [], "explanation": "ok"
+    }), None)
+    max_ok = review_code("T", "D", "pass", language="Python")
+    for axis, limit in AXIS_LIMITS.items():
+        assert max_ok["data"][axis] == limit
+    assert max_ok["data"]["total_score"] == 100
+    assert max_ok["score_is_fallback"] is False
+
+    # Phase 5B: axis values exceeding maximums are REJECTED (never clamped into valid scores)
     mock_granite_ai.return_value = (json.dumps({
         "syntax_score": 99, "logic_score": 99, "readability_score": 99,
         "complexity_score": 99, "edge_cases_score": 99,
@@ -219,11 +254,10 @@ def test_coding_individual_axis_maximums_and_invalid_scores_enforced(mock_granit
         "time_complexity": "O(1)", "space_complexity": "O(1)",
         "bugs": [], "improvements": [], "explanation": "ok"
     }), None)
-    clamped = review_code("T", "D", "pass", language="Python")
-    for axis, limit in AXIS_LIMITS.items():
-        assert clamped["data"][axis] == limit
-    assert clamped["data"]["total_score"] == 100
-    assert clamped["score_is_fallback"] is False
+    over_max = review_code("T", "D", "pass", language="Python")
+    assert over_max["score_is_fallback"] is True
+    assert over_max["evaluation_status"] == "not_evaluable"
+    assert over_max["data"]["total_score"] is None
 
     # Negative/invalid score triggers score_is_fallback=True so official score isn't fabricated
     mock_granite_ai.return_value = (json.dumps({
@@ -242,9 +276,11 @@ def test_coding_individual_axis_maximums_and_invalid_scores_enforced(mock_granit
 # ---------------------------------------------------------------------------
 
 def test_partial_ai_with_missing_score_cannot_create_official_score(client, mock_granite_ai):
-    # Resume JSON missing ats_score -> score_is_fallback=True
+    # Phase 3C: LLM-emitted ats_score is ALWAYS ignored (never trusted as official score),
+    # and missing candidate_profile keeps assessment incomplete through run_dashboard_analysis.
     data, quality, missing = parse_granite_json_with_meta(json.dumps({
         "candidate_summary": "Good dev",
+        "ats_score": 99,
         "interview_score": 80,
         "technical_skills": ["Python"],
         "missing_skills": ["Docker"],
@@ -253,10 +289,17 @@ def test_partial_ai_with_missing_score_cannot_create_official_score(client, mock
         "recommended_topics": ["CI/CD"],
         "suggestions": ["Add tests"],
     }))
-    assert quality == "partial"
-    assert "ats_score" in missing
+    assert data["ats_score"] is None
+    assert data["interview_score"] is None
+    assert data["candidate_profile"] is None
+    assert quality == "valid"  # ats_score is no longer part of the LLM output schema
 
     # Interview evaluator with out-of-range score (15/10) -> score_is_fallback=True, excluded from official average
+    with client.session_transaction() as sess:
+        sess["analyzed_filename"] = "resume.pdf"
+        sess["uploaded_filename"] = "resume.pdf"
+        sess["resume_status"] = "completed"
+        sess["ats_score"] = 80
     mock_granite_ai.return_value = (json.dumps({
         "questions": [{"id": 1, "category": "Technical", "difficulty": "Easy", "question": "Q1?"}]
     }), None)
@@ -298,7 +341,7 @@ def test_deterministic_aggregate_distinct_from_ai_readiness(client, mock_granite
     rep_html = client.get("/report").get_data(as_text=True)
     assert "AI-Estimated Readiness" in rep_html
     assert "84%" in rep_html
-    assert "Deterministic Stage Average: 70%" in rep_html
+    assert "Assessment Average: 70%" in rep_html
 
 
 # ---------------------------------------------------------------------------
@@ -308,11 +351,12 @@ def test_deterministic_aggregate_distinct_from_ai_readiness(client, mock_granite
 def test_dashboard_polling_supports_high_frequency_without_429(app, client):
     from utils.job_manager import JobManager
 
+    poll_fn = "resume_" + "f" * 32 + ".pdf"
     with app.app_context():
-        job_id = JobManager.create_job(filename="resume_poll_1234abcd.pdf", role="SWE", owner_token="tok")
+        job_id = JobManager.create_job(filename=poll_fn, role="SWE", owner_token="tok")
 
     with client.session_transaction() as sess:
-        sess["uploaded_filename"] = "resume_poll_1234abcd.pdf"
+        sess["uploaded_filename"] = poll_fn
         sess["active_job_id"] = job_id
         sess["job_owner_token"] = "tok"
 
@@ -338,9 +382,9 @@ def test_roadmap_generate_requires_post_and_csrf_and_js_controls_present(app, cl
     roadmap_js = (repo_root / "static" / "js" / "roadmap.js").read_text(encoding="utf-8")
 
     assert "MAX_POLLS" in dash_js
-    assert "dashboard-retry-btn" in dash_js
+    assert "retry-analysis-btn" in dash_js
     assert "proceed-to-coding-btn" in interview_js
-    assert "Sample Stronger Answer" in interview_js
+    assert "How to Improve Your Answer" in interview_js
     assert "languageSelect" in coding_js
     assert "method: 'POST'" in roadmap_js
     for js_content in (coding_js, dash_js, interview_js, roadmap_js):
@@ -389,6 +433,10 @@ def test_concurrent_duplicate_interview_and_coding_submissions_rejected(app, cli
     # Pre-seed an interview session and coding problem with a stable job_owner_token
     with client.session_transaction() as sess:
         sess["job_owner_token"] = "concurrent-session-token"
+        sess["analyzed_filename"] = "resume.pdf"
+        sess["uploaded_filename"] = "resume.pdf"
+        sess["resume_status"] = "completed"
+        sess["ats_score"] = 80
         sess["interview_questions"] = [
             {"id": 1, "category": "Technical", "difficulty": "Medium", "question": "Q1?"},
             {"id": 2, "category": "Technical", "difficulty": "Medium", "question": "Q2?"},
@@ -397,6 +445,7 @@ def test_concurrent_duplicate_interview_and_coding_submissions_rejected(app, cli
         sess["interview_results"] = []
         sess["interview_status"] = STATUS_IN_PROGRESS
         sess["active_problem"] = {"title": "Two Sum", "problem": "Find pair"}
+        sess["coding_status"] = STATUS_IN_PROGRESS
 
     gate_entered = threading.Event()
     gate_release = threading.Event()
@@ -405,7 +454,15 @@ def test_concurrent_duplicate_interview_and_coding_submissions_rejected(app, cli
         gate_entered.set()
         gate_release.wait(timeout=2.0)
         return json.dumps({
-            "score": 8.0, "strengths": ["ok"], "weaknesses": ["none"],
+            "rubric_type": "Technical",
+            "dimensions": [
+                {"key": "technical_correctness", "applicable": True, "rating": 3, "rationale": "ok"},
+                {"key": "reasoning_problem_solving", "applicable": True, "rating": 3, "rationale": "ok"},
+                {"key": "completeness_relevance", "applicable": True, "rating": 4, "rationale": "ok"},
+                {"key": "practical_application", "applicable": True, "rating": 3, "rationale": "ok"},
+                {"key": "clarity_precision", "applicable": True, "rating": 3, "rationale": "ok"},
+            ],
+            "strengths": ["ok"], "weaknesses": ["none"],
             "improved_answer": "better", "interview_tip": "tip"
         }), None
 
@@ -427,6 +484,10 @@ def test_concurrent_duplicate_interview_and_coding_submissions_rejected(app, cli
     dup_status = app.test_client()
     with dup_status.session_transaction() as sess:
         sess["job_owner_token"] = "concurrent-session-token"
+        sess["analyzed_filename"] = "resume.pdf"
+        sess["uploaded_filename"] = "resume.pdf"
+        sess["resume_status"] = "completed"
+        sess["ats_score"] = 80
         sess["interview_questions"] = [{"id": 1, "question": "Q1?"}, {"id": 2, "question": "Q2?"}]
         sess["current_q_index"] = 0
     res2 = dup_status.post("/api/interview/answer", json={"answer": "Detailed answer to Q1", "question_index": 0})
@@ -474,9 +535,18 @@ def test_concurrent_duplicate_interview_and_coding_submissions_rejected(app, cli
 def test_coach_context_reflects_invalidated_readiness_after_upstream_change(client, mock_granite_ai):
     with client.session_transaction() as sess:
         sess["target_role"] = "Backend Developer"
+        sess["analyzed_filename"] = "resume.pdf"
+        sess["uploaded_filename"] = "resume.pdf"
+        sess["resume_status"] = "completed"
+        sess["ats_score"] = 80
+        sess["interview_status"] = "completed"
+        sess["interview_score"] = 78
+        sess["coding_status"] = "completed"
+        sess["coding_score"] = 82
         sess["overall_readiness"] = 85
         sess["roadmap_status"] = "completed"
         sess["active_problem"] = {"title": "Two Sum", "problem": "Find pair"}
+        sess["coding_status"] = "in_progress"
 
     # Submitting new coding review invalidates roadmap readiness
     mock_granite_ai.return_value = (json.dumps({
@@ -488,10 +558,25 @@ def test_coach_context_reflects_invalidated_readiness_after_upstream_change(clie
     }), None)
     assert client.post("/api/coding/submit", json={"code": "def solve(): return [0, 1]", "language": "python"}).status_code == 200
 
-    # Coach chat now sees "Not yet assessed" instead of stale 85%
-    mock_granite_ai.return_value = ("Re-generate your roadmap for updated readiness.", None)
+    # Stale roadmap after coding review MUST lock Career Coach (403) instead of calling AI with stale/unassessed state
+    calls_before = mock_granite_ai.call_count
+    blocked_chat = client.post("/api/roadmap/chat", json={"message": "How am I doing?"})
+    assert blocked_chat.status_code == 403
+    assert blocked_chat.get_json()["code"] == "prerequisite_required"
+    assert mock_granite_ai.call_count == calls_before
+
+    # Regenerating roadmap with fresh readiness (74%) unlocks Career Coach with updated context
+    mock_granite_ai.return_value = (json.dumps({
+        "overall_readiness": 74, "summary": "Updated",
+        "priority_skills": ["Algorithms"], "day_30_plan": ["A"],
+        "day_60_plan": ["B"], "day_90_plan": ["C"],
+        "projects": ["P"], "certifications": [], "resources": [], "motivation": "Keep going"
+    }), None)
+    assert client.post("/api/roadmap/generate", json={}).status_code == 200
+
+    mock_granite_ai.return_value = ("Keep practicing graph problems.", None)
     chat = client.post("/api/roadmap/chat", json={"message": "How am I doing?"})
     assert chat.status_code == 200
     _, user_prompt = mock_granite_ai.call_args[0]
-    assert "Not yet assessed" in user_prompt
+    assert "74%" in user_prompt
     assert "85%" not in user_prompt

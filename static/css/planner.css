@@ -1,0 +1,96 @@
+/* AceInterview AI — Preparation Workspace / Study Planner (Phase 9E Dual-Theme) */
+
+.planner-header-card {
+    background-color: var(--surface-primary) !important;
+    border: 1px solid var(--border-default);
+    border-top: 4px solid var(--action-primary);
+}
+
+.planner-rec-card {
+    background-color: var(--app-bg);
+    border: 1px solid var(--border-default);
+    border-left: 4px solid var(--action-primary);
+    transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.planner-rec-card:hover {
+    border-color: var(--action-primary);
+    transform: translateY(-2px);
+}
+
+.planner-rec-card.is-blocked {
+    border-left-color: var(--status-warning-border);
+}
+
+.planner-stage-card {
+    background-color: var(--surface-primary) !important;
+    border: 1px solid var(--border-default);
+}
+
+.planner-item-row {
+    background-color: var(--surface-secondary);
+    border: 1px solid var(--border-default);
+    border-radius: 0.75rem;
+    padding: 0.9rem 1rem;
+}
+
+.planner-item-row.status-self_reported_complete {
+    border-color: var(--status-success-border);
+}
+
+.planner-item-row.status-needs_revision {
+    border-color: var(--status-warning-border);
+}
+
+.planner-item-row.status-in_progress {
+    border-color: var(--action-primary);
+}
+
+.planner-day-card {
+    background-color: var(--surface-secondary);
+    border: 1px solid var(--border-default);
+    border-radius: 0.75rem;
+    padding: 0.85rem;
+}
+
+.planner-day-card.is-today {
+    border-color: var(--action-primary);
+    background-color: var(--status-info-bg);
+}
+
+.planner-provenance-chip {
+    font-size: 0.72rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+}
+
+.planner-problem-chip {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    background-color: var(--surface-primary);
+    border: 1px solid var(--border-strong);
+    border-radius: 0.5rem;
+    padding: 0.35rem 0.6rem;
+    font-size: 0.82rem;
+}
+
+.planner-progress-bar {
+    height: 0.55rem;
+    background-color: var(--surface-elevated) !important;
+    border: 1px solid var(--border-default);
+}
+
+.planner-evidence-grid .card {
+    background-color: var(--app-bg) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .planner-rec-card {
+        transition: none;
+    }
+    .planner-rec-card:hover {
+        transform: none;
+    }
+}

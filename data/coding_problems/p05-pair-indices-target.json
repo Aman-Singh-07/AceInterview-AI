@@ -1,0 +1,168 @@
+{
+  "schema_version": "1.0",
+  "problem_id": "p05-pair-indices-target",
+  "problem_version": "1.0.0",
+  "title": "Pair Indices for a Target",
+  "difficulty": "Medium",
+  "topics": [
+    "Arrays",
+    "Hash Map"
+  ],
+  "role_tags": [
+    "General Software Engineering",
+    "Backend Engineering",
+    "AI/ML Engineering"
+  ],
+  "skills": [
+    "Hash Map",
+    "Complement Lookup",
+    "Tie Breaking"
+  ],
+  "statement": "An e-commerce checkout service holds n voucher values. Find two distinct indices (i, j) with 0 <= i < j < n whose voucher values add up to exactly target T. If multiple valid pairs exist, print the pair with the smallest j; if tied on j, print the pair with the smallest i. If no pair sums to T, print NONE.",
+  "input_format": "Line 1 contains n and T (2 <= n <= 10000, -10^10 <= T <= 10^10). Line 2 contains n space-separated integers (-10^9 <= a[i] <= 10^9).",
+  "output_format": "Print two 0-based indices `i j` with i < j, or NONE if no pair exists.",
+  "constraints": [
+    "2 <= n <= 10000",
+    "-10^10 <= T <= 10^10",
+    "-10^9 <= a[i] <= 10^9",
+    "Expected time complexity: O(n), space complexity: O(n)."
+  ],
+  "examples": [
+    {
+      "input": "4 9\n2 7 11 15",
+      "output": "0 1",
+      "explanation": "a[0] + a[1] = 2 + 7 = 9."
+    },
+    {
+      "input": "4 6\n1 2 4 5",
+      "output": "1 2",
+      "explanation": "Both (1, 2) and (0, 3) sum to 6; (1, 2) has smaller j=2."
+    }
+  ],
+  "hints": [
+    "When inspecting index j, you already know every earlier element i < j and want to know if (T - a[j]) appeared earlier.",
+    "Use a hash map from value to its earliest seen index so complement lookup takes O(1) average time.",
+    "Check for (T - a[j]) before inserting a[j], and insert a[j] only if it is not yet present — this automatically yields the smallest j and, on ties, the smallest i."
+  ],
+  "expected_time": "20 mins",
+  "expected_time_complexity": "O(n)",
+  "expected_space_complexity": "O(n)",
+  "complexity_explanation": "A single-pass complement hash map avoids checking all O(n^2) pairs and guarantees O(n) average time with O(n) extra space for up to n = 10,000 items.",
+  "starter_code": {
+    "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Use a Map storing earliest index per value",
+    "python": "import sys\n\nraw = sys.stdin.read()\n# Use dict storing first index per value",
+    "cpp": "#include <iostream>\n\nint main() {\n    // Use std::unordered_map<long long, int>\n    return 0;\n}",
+    "java": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        // Use HashMap<Long, Integer>\n    }\n}"
+  },
+  "supported_languages": [
+    "javascript",
+    "python",
+    "cpp",
+    "java"
+  ],
+  "public_test_suite_id": "suite-p05-pair-indices-target",
+  "test_suite_version": "1.0.0",
+  "public_tests": [
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p05_tc01",
+      "name": "Basic match",
+      "stdin": "4 9\n2 7 11 15\n",
+      "expected_stdout": "0 1",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "example",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Simple positive complement."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p05_tc02",
+      "name": "No pair exists",
+      "stdin": "4 100\n1 2 3 4\n",
+      "expected_stdout": "NONE",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "normal",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Missing target returns NONE."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p05_tc03",
+      "name": "Duplicate values sum",
+      "stdin": "2 6\n3 3\n",
+      "expected_stdout": "0 1",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "duplicates",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Minimum size n=2 with identical elements."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p05_tc04",
+      "name": "Tie-break smallest j",
+      "stdin": "4 6\n1 2 4 5\n",
+      "expected_stdout": "1 2",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "adversarial",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Pair (1,2) beats (0,3) because j=2 < j=3."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p05_tc05",
+      "name": "Tie-break smallest i",
+      "stdin": "3 6\n2 2 4\n",
+      "expected_stdout": "0 2",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "duplicates",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Both (0,2) and (1,2) have j=2; choose smallest i=0."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p05_tc06",
+      "name": "Negatives and zero",
+      "stdin": "5 -3\n0 4 -7 2 -3\n",
+      "expected_stdout": "1 2",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "negative_zero_large",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "4 + (-7) = -3 completes at j=2 before (0,4) at j=4."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p05_tc07",
+      "name": "64-bit target sum",
+      "stdin": "3 2000000000\n1000000000 -5 1000000000\n",
+      "expected_stdout": "0 2",
+      "comparison_mode": "tokens",
+      "comparator_options": null,
+      "category": "negative_zero_large",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Checks complement lookup with values near 10^9."
+    }
+  ],
+  "provenance": {
+    "content_origin": "aceinterview_original",
+    "author": "AceInterview Engineering",
+    "created_version": "1.0.0",
+    "license_note": "Original AceInterview educational content; separate from third-party browser runtime dependency licenses.",
+    "review_note": "Coupon-pairing hash-map problem independently authored with explicit earliest-j tie-break rules.",
+    "reference_outputs_independently_derived": true
+  },
+  "content_origin": "aceinterview_original",
+  "verification_status": "verified"
+}

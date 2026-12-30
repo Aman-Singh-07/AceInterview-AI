@@ -1,0 +1,15 @@
+# Verbatim License section from https://github.com/konsoletyper/teavm/blob/0.13.0/README.md
+
+## License
+ 
+TeaVM is distributed under [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+TeaVM does not rely on OpenJDK or code or other (L)GPL code.
+TeaVM has its own reimplementation of Java class library, which is either implemented from scratch or
+based on non-(L)GPL projects:
+
+* [Apache Harmony](https://harmony.apache.org/) (Apache 2.0)
+* [Joda-Time](https://github.com/JodaOrg/joda-time) (Apache 2.0)
+* [jzlib](https://github.com/ymnk/jzlib) (BSD style license)
+
+If you want to contribute code to implementation of Java class library, 
+please make sure it's not based on OpenJDK or other code licensed under (L)GPL.

@@ -1,0 +1,168 @@
+{
+  "schema_version": "1.0",
+  "problem_id": "p10-min-covering-window",
+  "problem_version": "1.0.0",
+  "title": "Minimum Covering Window",
+  "difficulty": "Hard",
+  "topics": [
+    "Strings",
+    "Sliding Window",
+    "Hash Map"
+  ],
+  "role_tags": [
+    "General Software Engineering",
+    "Backend Engineering",
+    "Competitive Programming"
+  ],
+  "skills": [
+    "Sliding Window",
+    "Frequency Counting",
+    "Edge Case Analysis"
+  ],
+  "statement": "An audit tool scans a printable non-space ASCII log string S and looks for the shortest contiguous substring that contains every character of a required pattern T with at least the same multiplicity (case-sensitive). If multiple windows tie for the shortest length, return the leftmost one. If no valid window exists, print NONE.",
+  "input_format": "Line 1 contains S (0 <= |S| <= 20000). Line 2 contains T (1 <= |T| <= 10000). Both consist of printable non-space ASCII characters (S may be empty).",
+  "output_format": "Print the shortest leftmost covering substring of S, or NONE if no window satisfies T, followed by a newline.",
+  "constraints": [
+    "0 <= |S| <= 20000, 1 <= |T| <= 10000",
+    "Matching is case-sensitive and respects duplicate multiplicities in T.",
+    "Expected time complexity: O(|S| + |T|), space complexity: O(1) for ASCII table."
+  ],
+  "examples": [
+    {
+      "input": "XABYCAZBC\nABC",
+      "output": "ABYC",
+      "explanation": "Windows 'ABYC' (index 1), 'BYCA' (index 2), and 'AZBC' (index 5) all have length 4; the leftmost is 'ABYC'."
+    },
+    {
+      "input": "AB\nAA",
+      "output": "NONE",
+      "explanation": "S contains only one 'A', fewer than the two required."
+    }
+  ],
+  "hints": [
+    "Only the character multiplicities required by T matter; extra occurrences of characters in S are allowed as long as all counts in T are met.",
+    "Use a sliding window with a 128-entry ASCII frequency deficit array and a counter tracking how many required character slots remain unmatched.",
+    "Once all required counts are satisfied, shrink from the left while valid, updating best strictly on smaller length (len < bestLen) so ties automatically return the leftmost substring."
+  ],
+  "expected_time": "35 mins",
+  "expected_time_complexity": "O(|S| + |T|)",
+  "expected_space_complexity": "O(1) (fixed ASCII frequency arrays)",
+  "complexity_explanation": "Right and left pointers each traverse S at most once after counting T, achieving O(|S| + |T|) time and O(1) extra space with a fixed ASCII array.",
+  "starter_code": {
+    "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Split lines preserving empty line 1; use Int32Array(128)",
+    "python": "import sys\n\nraw = sys.stdin.read()\n# Read two lines with readline().rstrip('\\r\\n')",
+    "cpp": "#include <iostream>\n\nint main() {\n    // Use std::getline for both lines\n    return 0;\n}",
+    "java": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        // Use sc.hasNextLine() for both lines\n    }\n}"
+  },
+  "supported_languages": [
+    "javascript",
+    "python",
+    "cpp",
+    "java"
+  ],
+  "public_test_suite_id": "suite-p10-min-covering-window",
+  "test_suite_version": "1.0.0",
+  "public_tests": [
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p10_tc01",
+      "name": "Leftmost minimum tie",
+      "stdin": "XABYCAZBC\nABC\n",
+      "expected_stdout": "ABYC\n",
+      "comparison_mode": "exact",
+      "comparator_options": null,
+      "category": "example",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Three length-4 windows cover ABC ('ABYC', 'BYCA', 'AZBC'); choose leftmost ('ABYC')."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p10_tc02",
+      "name": "Exact full string",
+      "stdin": "aAbB1\nAB1\n",
+      "expected_stdout": "AbB1\n",
+      "comparison_mode": "exact",
+      "comparator_options": null,
+      "category": "normal",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Case-sensitive covering window."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p10_tc03",
+      "name": "Empty source string",
+      "stdin": "\nABC\n",
+      "expected_stdout": "NONE\n",
+      "comparison_mode": "exact",
+      "comparator_options": null,
+      "category": "empty_or_minimum",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Empty S cannot cover non-empty T."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p10_tc04",
+      "name": "Duplicate shortfall",
+      "stdin": "AB\nAA\n",
+      "expected_stdout": "NONE\n",
+      "comparison_mode": "exact",
+      "comparator_options": null,
+      "category": "duplicates",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Catches set-based logic ignoring multiplicity."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p10_tc05",
+      "name": "Duplicate exact match",
+      "stdin": "ZAAXABA\nAA\n",
+      "expected_stdout": "AA\n",
+      "comparison_mode": "exact",
+      "comparator_options": null,
+      "category": "duplicates",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Window of length 2 beats later 'ABA' of length 3."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p10_tc06",
+      "name": "Missing symbol",
+      "stdin": "abcdefg\nh\n",
+      "expected_stdout": "NONE\n",
+      "comparison_mode": "exact",
+      "comparator_options": null,
+      "category": "boundary",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Single missing character yields NONE."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p10_tc07",
+      "name": "Shrink trap with excess char",
+      "stdin": "aaabbc\nabc\n",
+      "expected_stdout": "abbc\n",
+      "comparison_mode": "exact",
+      "comparator_options": null,
+      "category": "adversarial",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Must drop excess leading 'a's before updating minimum window."
+    }
+  ],
+  "provenance": {
+    "content_origin": "aceinterview_original",
+    "author": "AceInterview Engineering",
+    "created_version": "1.0.0",
+    "license_note": "Original AceInterview educational content; separate from third-party browser runtime dependency licenses.",
+    "review_note": "Audit-log minimum-covering-window problem independently authored with leftmost tie and multiplicity traps.",
+    "reference_outputs_independently_derived": true
+  },
+  "content_origin": "aceinterview_original",
+  "verification_status": "verified"
+}

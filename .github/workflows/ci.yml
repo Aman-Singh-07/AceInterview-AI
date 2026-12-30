@@ -2,44 +2,202 @@ name: AceInterview AI CI/CD
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "fix/production-regression" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "fix/production-regression" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  build-and-test:
+  quality-and-tests:
     runs-on: ubuntu-latest
-    
+    timeout-minutes: 20
+
     steps:
-    - uses: actions/checkout@v4
-    
+    - name: Check out repository
+      uses: actions/checkout@v4
+
     - name: Set up Python 3.13
       uses: actions/setup-python@v5
       with:
         python-version: "3.13"
         cache: "pip"
-        
-    - name: Install dependencies
+        cache-dependency-path: |
+          requirements.txt
+          requirements-dev.txt
+
+    - name: Set up Node.js 22
+      uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+
+    - name: Install dependencies (pinned runtime, dev, lint, and audit tools)
       run: |
-        python -m pip install --upgrade pip
-        pip install -r requirements.txt
-        pip install flake8
-        
-    - name: Lint with flake8
+        python -m pip install --no-cache-dir -r requirements-dev.txt
+        python -m pip install --no-cache-dir flake8==7.5.0 pip-audit==2.10.1
+        python -m pip check
+
+    - name: Python syntax and undefined-name check (flake8)
       run: |
-        # stop the build if there are Python syntax errors or undefined names
         flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
-        # exit-zero treats all errors as warnings
+        python -m py_compile app.py config.py tools/verify_third_party_manifest.py
+
+    - name: Python style advisory report (non-blocking metrics only)
+      run: |
         flake8 . --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
-        
-    - name: Test with pytest
+
+    - name: JavaScript syntax checks (node --check)
       run: |
-        # Mock environment variables needed for tests
-        export WATSONX_API_KEY="mock_key"
-        export WATSONX_PROJECT_ID="mock_id"
-        export SECRET_KEY="test_secret_key"
+        set -euo pipefail
+        count=0
+        while IFS= read -r -d '' file; do
+          node --check "$file"
+          count=$((count + 1))
+        done < <(find static/js browser_runner/workers browser_runner/compat -type f -name '*.js' -print0)
+        while IFS= read -r -d '' file; do
+          node --check "$file"
+          count=$((count + 1))
+        done < <(find browser_runner -maxdepth 1 -type f \( -name '*.js' -o -name '*.mjs' \) -print0)
+        while IFS= read -r -d '' file; do
+          node --check "$file"
+          count=$((count + 1))
+        done < <(find tools -maxdepth 1 -type f -name '*.mjs' -print0)
+        echo "Checked $count JavaScript/MJS files with node --check."
+
+    - name: Browser runner headers verification
+      run: |
+        node browser_runner/build_headers.mjs --check
+
+    - name: Third-party asset manifest and license notice verification
+      run: |
+        python tools/verify_third_party_manifest.py
+
+    - name: Lightweight secret-pattern scan (tracked files)
+      run: |
+        python - <<'PY'
+        import re, subprocess, sys
+        from pathlib import Path
+
+        PATTERNS = [
+            ("private_key_block", re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----")),
+            ("github_classic_token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b")),
+            ("github_fine_grained_token", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{60,}\b")),
+            ("aws_access_key_id", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+            ("ibm_api_key_assignment", re.compile(r"""(?i)\bWATSONX_API_KEY\s*=\s*['"]?(?!your_|mock_|test_|placeholder|\$|os\.environ|<)[A-Za-z0-9_-]{32,}""")),
+        ]
+        SKIP_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".pdf", ".pptx", ".wasm", ".gz", ".zip", ".bin", ".ico", ".woff", ".woff2"}
+
+        files = subprocess.check_output(["git", "ls-files", "-z"]).decode("utf-8").split("\0")
+        findings = []
+        for rel in files:
+            if not rel:
+                continue
+            p = Path(rel)
+            if p.suffix.lower() in SKIP_SUFFIXES or not p.is_file():
+                continue
+            try:
+                text = p.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            for lineno, line in enumerate(text.splitlines(), start=1):
+                for label, rx in PATTERNS:
+                    if rx.search(line):
+                        findings.append(f"{rel}:{lineno}: matched {label}")
+
+        if findings:
+            print("SECRET SCAN FAILED:")
+            for f in findings:
+                print(f"  - {f}")
+            sys.exit(1)
+        print(f"SECRET SCAN PASSED ({len([f for f in files if f])} tracked files inspected).")
+        PY
+
+    - name: Dependency vulnerability audit (pip-audit)
+      run: |
+        # CVE-2026-137940 (Pillow ImageMath INT32_MIN / -1 SIGFPE) has no upstream
+        # patched release yet; AceInterview does not invoke PIL.ImageMath.
+        # Remove --ignore-vuln as soon as an upstream fix is published.
+        pip-audit -r requirements.txt --strict --progress-spinner off --ignore-vuln CVE-2026-137940
+        pip-audit -r requirements-dev.txt --strict --progress-spinner off --ignore-vuln CVE-2026-137940
+
+    - name: Run full pytest suite
+      env:
+        WATSONX_API_KEY: "mock_key"
+        WATSONX_PROJECT_ID: "mock_id"
+        SECRET_KEY: "test_secret_key_for_ci_012345"
+      run: |
         pytest tests/ -v
-        
-    - name: Build Docker Image
+
+  docker-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+    - name: Check out repository
+      uses: actions/checkout@v4
+
+    - name: Build production Docker image
       run: |
-        docker build -t aceinterview-ai:latest .
+        docker build -t aceinterview-ai:ci .
+
+    - name: Verify non-root user, permissions, and .dockerignore exclusions
+      run: |
+        docker run --rm --entrypoint sh aceinterview-ai:ci -c '
+          set -eu
+          uid=$(id -u)
+          user=$(id -un)
+          echo "Container user: $user (uid=$uid)"
+          test "$uid" -ne 0
+          test "$user" = "myuser"
+          test -w /app/uploads
+          test -w /app/flask_session
+          test ! -w /app/app.py
+          test ! -w /app/requirements.txt
+          test ! -e /app/.env
+          test ! -e /app/.git
+          test ! -d /app/tests
+          test ! -d /app/browser_runner
+          test ! -e /app/test_watsonx.py
+          echo "Permissions and .dockerignore checks PASSED."
+        '
+
+    - name: Smoke test /health and /ready endpoints inside container
+      run: |
+        set -euo pipefail
+        SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))")
+        docker run -d --name ace-ci-smoke -p 127.0.0.1:5000:5000 \
+          -e FLASK_ENV=production \
+          -e FLASK_DEBUG=0 \
+          -e SECRET_KEY="$SECRET" \
+          -e SESSION_COOKIE_SECURE=0 \
+          aceinterview-ai:ci
+        trap 'docker rm -f ace-ci-smoke >/dev/null 2>&1 || true' EXIT
+
+        for i in $(seq 1 30); do
+          if curl -fsS http://127.0.0.1:5000/health >/dev/null 2>&1; then
+            break
+          fi
+          sleep 1
+        done
+
+        python3 - <<'PY'
+        import json, urllib.request
+
+        with urllib.request.urlopen("http://127.0.0.1:5000/health", timeout=5) as r:
+            assert r.status == 200, r.status
+            body = json.loads(r.read())
+            assert body == {"status": "ok"}, body
+
+        with urllib.request.urlopen("http://127.0.0.1:5000/ready", timeout=5) as r:
+            assert r.status == 200, r.status
+            body = json.loads(r.read())
+            assert body["status"] == "ready", body
+            assert body["ai_configured"] is False, body
+            assert body["checks"] == {"session_dir": "ok", "upload_dir": "ok"}, body
+            assert "no-store" in (r.headers.get("Cache-Control") or "").lower()
+            assert "Set-Cookie" not in r.headers
+
+        print("Container /health and /ready smoke checks PASSED.")
+        PY

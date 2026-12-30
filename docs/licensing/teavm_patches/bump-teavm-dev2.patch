@@ -1,0 +1,12 @@
+diff --git a/gradle/libs.versions.toml b/gradle/libs.versions.toml
+index 0ffbf23..63fceca 100644
+--- a/gradle/libs.versions.toml
++++ b/gradle/libs.versions.toml
+@@ -1,6 +1,6 @@
+ [versions]
+ 
+-teavm = "0.13.0-dev-1"
++teavm = "0.13.0-dev-2"
+ asm = "9.8"
+ 
+ [libraries]

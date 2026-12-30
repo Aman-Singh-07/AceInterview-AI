@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="data:,">
+    <title>Progress Review Report | AceInterview AI</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/progress_report.css') }}">
+</head>
+<body class="pr-body p-2 p-md-4">
+
+    <main class="container pr-sheet p-3 p-md-5 mx-auto">
+        <nav class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 no-print" aria-label="Report actions">
+            <div class="d-flex flex-wrap gap-2">
+                <a href="/planner" class="btn btn-outline-secondary btn-sm px-3">Back to Study Plan</a>
+                <a href="/coding" class="btn btn-outline-secondary btn-sm px-3">Coding Practice</a>
+                <a href="/" class="btn btn-outline-secondary btn-sm px-3">Home</a>
+            </div>
+            <button type="button" id="pr-print-btn" class="btn btn-primary btn-sm px-4">Save as PDF / Print</button>
+        </nav>
+
+        <header class="pr-header">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                <div>
+                    <p class="small text-uppercase fw-bold text-primary mb-1">AceInterview AI · Preparation Report (Not Certified)</p>
+                    <h1 class="h2 fw-bold mb-1">Evidence-Based Preparation Progress Review</h1>
+                </div>
+                <span class="pr-chip pr-chip-verified">Deterministic · Zero AI Cost</span>
+            </div>
+            <p class="pr-muted small mb-1">
+                Generated: <strong class="font-monospace">{{ report.generated_at[:19] }}Z</strong> · Live session snapshot (not digitally signed, certified, or immutable historical history).
+            </p>
+            <p class="pr-muted small mb-0">
+                Composite readiness score: <strong>Not calculated</strong> (disparate evaluation scales are never arbitrarily combined).
+            </p>
+        </header>
+
+        <!-- 1. Candidate Preparation Overview -->
+        <section class="pr-section" aria-labelledby="sec-overview">
+            <h2 id="sec-overview" class="h5 fw-bold pr-section-title">1. Candidate Preparation Overview</h2>
+            <div class="row g-3 mb-3">
+                <div class="col-6 col-md-3">
+                    <div class="pr-metric-box">
+                        <div class="small pr-muted">Target Track</div>
+                        <div class="fw-bold">{{ report.overview.target_track }}</div>
+                        <span class="pr-chip mt-1">{{ report.overview.target_track_source | replace('_', ' ') | title }}</span>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="pr-metric-box">
+                        <div class="small pr-muted">Primary Language</div>
+                        <div class="fw-bold text-capitalize">{{ report.overview.primary_language }}</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="pr-metric-box">
+                        <div class="small pr-muted">Experience Level</div>
+                        <div class="fw-bold text-capitalize">{{ report.overview.experience_level }}</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="pr-metric-box">
+                        <div class="small pr-muted">Server-Verified DSA</div>
+                        <div class="fw-bold">Not available</div>
+                        <span class="pr-chip pr-chip-unavailable mt-1">Unavailable</span>
+                    </div>
+                </div>
+            </div>
+            <div class="small">
+                <strong>Evidence Coverage:</strong>
+                <span class="pr-chip {{ 'pr-chip-verified' if report.overview.evidence_coverage.resume_evaluated else 'pr-chip-unavailable' }} ms-1">Resume: {{ 'Evaluated' if report.overview.evidence_coverage.resume_evaluated else 'Not assessed' }}</span>
+                <span class="pr-chip {{ 'pr-chip-ai' if report.overview.evidence_coverage.interview_evaluated else 'pr-chip-unavailable' }} ms-1">Interview: {{ 'AI-evaluated' if report.overview.evidence_coverage.interview_evaluated else 'Not assessed' }}</span>
+                <span class="pr-chip {{ 'pr-chip-ai' if report.overview.evidence_coverage.coding_static_reviewed else 'pr-chip-unavailable' }} ms-1">Coding Review: {{ 'Static review' if report.overview.evidence_coverage.coding_static_reviewed else 'Not assessed' }}</span>
+                <span class="pr-chip pr-chip-unavailable ms-1">Server-Verified DSA: Unavailable</span>
+            </div>
+            <p class="small pr-muted mt-2 mb-0">
+                <strong>Not yet assessed:</strong> {{ report.overview.evidence_coverage.unassessed_areas | join(', ') }}.
+            </p>
+        </section>
+
+        <!-- 2. Executive Summary -->
+        <section class="pr-section" aria-labelledby="sec-exec">
+            <h2 id="sec-exec" class="h5 fw-bold pr-section-title">2. Executive Summary</h2>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <h3 class="h6 fw-bold">Strengths Supported by Available Evidence</h3>
+                    {% if report.executive_summary.strengths %}
+                    <ul class="small mb-2">
+                        {% for item in report.executive_summary.strengths %}
+                        <li>{{ item.text }} <span class="pr-muted">({{ item.source }})</span></li>
+                        {% endfor %}
+                    </ul>
+                    {% else %}
+                    <p class="small pr-muted mb-2">No strengths recorded yet. Complete an assessment or declare strengths in Study Plan.</p>
+                    {% endif %}
+                </div>
+                <div class="col-md-6">
+                    <h3 class="h6 fw-bold">Main Preparation Gaps</h3>
+                    {% if report.executive_summary.gaps %}
+                    <ul class="small mb-2">
+                        {% for item in report.executive_summary.gaps %}
+                        <li>{{ item.text }} <span class="pr-muted">({{ item.source }})</span></li>
+                        {% endfor %}
+                    </ul>
+                    {% else %}
+                    <p class="small pr-muted mb-2">No explicit gaps recorded yet. Missing assessments are not treated as weaknesses.</p>
+                    {% endif %}
+                </div>
+                <div class="col-md-6">
+                    <h3 class="h6 fw-bold">Completed Preparation Activities</h3>
+                    {% if report.executive_summary.completed_activities %}
+                    <ul class="small mb-0">
+                        {% for item in report.executive_summary.completed_activities %}
+                        <li>{{ item.text }} <span class="pr-muted">({{ item.source }})</span></li>
+                        {% endfor %}
+                    </ul>
+                    {% else %}
+                    <p class="small pr-muted mb-0">No completed preparation activities recorded in this session yet.</p>
+                    {% endif %}
+                </div>
+                <div class="col-md-6">
+                    <h3 class="h6 fw-bold">Key Limitations</h3>
+                    <ul class="small pr-muted mb-0">
+                        {% for lim in report.executive_summary.limitations %}
+                        <li>{{ lim }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+            <p class="small pr-muted mt-2 mb-0"><strong>Disclaimer:</strong> {{ report.executive_summary.guarantees_disclaimer }}</p>
+        </section>
+
+        <!-- 3. Resume Evaluation -->
+        <section class="pr-section" aria-labelledby="sec-resume">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pr-section-title">
+                <h2 id="sec-resume" class="h5 fw-bold mb-0">3. Resume Evaluation</h2>
+                <span class="pr-chip {{ 'pr-chip-verified' if report.resume_evaluation.score is not none else 'pr-chip-unavailable' }}">
+                    {{ 'Deterministic rubric over AI extraction' if report.resume_evaluation.score is not none else 'Not assessed' }}
+                </span>
+            </div>
+            {% if not report.resume_evaluation.available %}
+            <p class="small pr-muted mb-0">{{ report.resume_evaluation.limitations[0] }}</p>
+            {% else %}
+            <div class="row g-3 mb-3">
+                <div class="col-md-4">
+                    <div class="pr-metric-box text-center">
+                        <div class="small pr-muted">{{ report.resume_evaluation.score_label or 'Resume Match' }}</div>
+                        {% if report.resume_evaluation.score is not none %}
+                        <div class="pr-metric-val">{{ report.resume_evaluation.score }}%</div>
+                        {% else %}
+                        <div class="fw-bold py-2">{{ report.resume_evaluation.status_label }}</div>
+                        {% endif %}
+                        {% if report.resume_evaluation.rubric_version %}
+                        <div class="small pr-muted font-monospace">{{ report.resume_evaluation.rubric_version }}</div>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="col-md-8">
+                    {% if report.resume_evaluation.parsed_skill_categories %}
+                    <h3 class="h6 fw-bold">Parsed Skill Categories <span class="pr-chip">Resume-derived · unauthenticated</span></h3>
+                    {% for cat, vals in report.resume_evaluation.parsed_skill_categories.items() %}
+                    <div class="small mb-1"><strong>{{ cat }}:</strong> {{ vals | join(', ') }}</div>
+                    {% endfor %}
+                    {% elif report.resume_evaluation.technical_skills %}
+                    <h3 class="h6 fw-bold">Extracted Skills <span class="pr-chip">Resume-derived</span></h3>
+                    <p class="small mb-1">{{ report.resume_evaluation.technical_skills | join(', ') }}</p>
+                    {% endif %}
+                    {% if report.resume_evaluation.coverage_counts %}
+                    <div class="small pr-muted mt-2">
+                        Parsed counts:
+                        {% for k, v in report.resume_evaluation.coverage_counts.items() %}
+                        <span class="me-2">{{ k }}: <strong>{{ v }}</strong></span>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% if report.resume_evaluation.missing_skills %}
+            <p class="small mb-1"><strong>Missing / Underrepresented Skills:</strong> {{ report.resume_evaluation.missing_skills | join(', ') }}</p>
+            {% endif %}
+            {% if report.resume_evaluation.improvements %}
+            <div class="small mb-2">
+                <strong>Improvement Recommendations:</strong>
+                <ul class="mb-0">{% for imp in report.resume_evaluation.improvements %}<li>{{ imp }}</li>{% endfor %}</ul>
+            </div>
+            {% endif %}
+            <ul class="small pr-muted mb-0">
+                {% for lim in report.resume_evaluation.limitations %}<li>{{ lim }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </section>
+
+        <!-- 4. Technical Interview Evaluation -->
+        <section class="pr-section" aria-labelledby="sec-interview">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pr-section-title">
+                <h2 id="sec-interview" class="h5 fw-bold mb-0">4. Technical Interview Evaluation</h2>
+                <span class="pr-chip {{ 'pr-chip-ai' if report.interview_evaluation.available else 'pr-chip-unavailable' }}">
+                    {{ 'AI-generated evaluation (rubric-weighted)' if report.interview_evaluation.available else 'Not attempted' }}
+                </span>
+            </div>
+            {% if not report.interview_evaluation.available %}
+            <p class="small pr-muted mb-0">{{ report.interview_evaluation.limitations[0] }}</p>
+            {% else %}
+            <div class="row g-3 mb-2">
+                <div class="col-md-4">
+                    <div class="pr-metric-box text-center">
+                        <div class="small pr-muted">{{ report.interview_evaluation.score_label or 'Mock Interview' }}</div>
+                        {% if report.interview_evaluation.score is not none %}
+                        <div class="pr-metric-val">{{ report.interview_evaluation.score }}%</div>
+                        {% else %}
+                        <div class="fw-bold py-2">{{ report.interview_evaluation.status_label }}</div>
+                        {% endif %}
+                        <div class="small pr-muted font-monospace">{{ report.interview_evaluation.rubric_version }}</div>
+                    </div>
+                </div>
+                <div class="col-md-8 small">
+                    <div><strong>Attempts recorded:</strong> {{ report.interview_evaluation.attempts_recorded }} (valid: {{ report.interview_evaluation.valid_evaluations }}, fallback: {{ report.interview_evaluation.fallback_evaluations }})</div>
+                    {% if report.interview_evaluation.categories_assessed %}
+                    <div><strong>Categories assessed:</strong> {{ report.interview_evaluation.categories_assessed | join(', ') }}</div>
+                    {% endif %}
+                    {% if report.interview_evaluation.last_updated %}
+                    <div class="pr-muted">Last recorded: <span class="font-monospace">{{ report.interview_evaluation.last_updated[:19] }}Z</span></div>
+                    {% endif %}
+                    {% if report.interview_evaluation.strengths %}
+                    <div class="mt-2"><strong>Strengths:</strong> {{ report.interview_evaluation.strengths | join('; ') }}</div>
+                    {% endif %}
+                    {% if report.interview_evaluation.weaknesses %}
+                    <div class="mt-1"><strong>Weaknesses:</strong> {{ report.interview_evaluation.weaknesses | join('; ') }}</div>
+                    {% endif %}
+                    {% if report.interview_evaluation.communication_tips %}
+                    <div class="mt-1"><strong>Suggested practice:</strong> {{ report.interview_evaluation.communication_tips | join('; ') }}</div>
+                    {% endif %}
+                </div>
+            </div>
+            <ul class="small pr-muted mb-0">
+                {% for lim in report.interview_evaluation.limitations %}<li>{{ lim }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </section>
+
+        <!-- 5. Coding & DSA Practice -->
+        <section class="pr-section" aria-labelledby="sec-coding">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pr-section-title">
+                <h2 id="sec-coding" class="h5 fw-bold mb-0">5. Coding &amp; DSA Practice</h2>
+                <span class="pr-chip pr-chip-unavailable">Server-verified DSA assessment: Not available</span>
+            </div>
+            <div class="row g-3 mb-3">
+                <div class="col-md-4">
+                    <div class="pr-metric-box text-center">
+                        <div class="small pr-muted">{{ report.coding_and_dsa.ai_static_review.score_label or 'AI Static Code Review' }}</div>
+                        {% if report.coding_and_dsa.ai_static_review.score is not none %}
+                        <div class="pr-metric-val">{{ report.coding_and_dsa.ai_static_review.score }}%</div>
+                        <span class="pr-chip pr-chip-ai">AI static review · NOT executed</span>
+                        {% else %}
+                        <div class="fw-bold py-2">Not assessed</div>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="col-md-8 small">
+                    <div class="mb-1"><strong>Verified Problem Bank:</strong> {{ report.coding_and_dsa.problem_bank_coverage.total_verified_problems }} original curated problems (specs/public tests only — not tamper-proof grading).</div>
+                    <div class="mb-1"><strong>Topics with 0 verified exercises:</strong> {{ report.coding_and_dsa.problem_bank_coverage.uncovered_future_topics | join(', ') }}</div>
+                    {% if report.coding_and_dsa.ai_static_review.problem_title %}
+                    <div class="mb-1"><strong>Last static review problem:</strong> {{ report.coding_and_dsa.ai_static_review.problem_title }} ({{ report.coding_and_dsa.ai_static_review.language or 'language unspecified' }}, provenance: <code>{{ report.coding_and_dsa.ai_static_review.problem_provenance or 'unspecified' }}</code>)</div>
+                    {% endif %}
+                    {% if report.coding_and_dsa.ai_static_review.axis_scores %}
+                    <div class="mt-2">
+                        {% for k, v in report.coding_and_dsa.ai_static_review.axis_scores.items() %}
+                        <span class="pr-chip me-1 mb-1">{{ k }}: {{ v }}</span>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="border rounded-3 p-3 bg-light mb-2">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                    <strong class="small">Browser-Local Practice Activity</strong>
+                    <span class="pr-chip pr-chip-untrusted">Browser-local practice — untrusted</span>
+                </div>
+                <p class="small pr-muted mb-2">{{ report.coding_and_dsa.browser_local_practice.note }}</p>
+                <div id="pr-local-practice-box" class="small">Loading browser-local history (if present)...</div>
+            </div>
+
+            <ul class="small pr-muted mb-0">
+                {% for lim in report.coding_and_dsa.limitations %}<li>{{ lim }}</li>{% endfor %}
+            </ul>
+        </section>
+
+        <!-- 6. Personalized Roadmap Progress -->
+        <section class="pr-section" aria-labelledby="sec-roadmap">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pr-section-title">
+                <h2 id="sec-roadmap" class="h5 fw-bold mb-0">6. Personalized Roadmap Progress</h2>
+                <span class="pr-chip">Self-reported progress</span>
+            </div>
+            <div class="row g-2 small mb-2">
+                <div class="col-6 col-md-3"><strong>Track:</strong> {{ report.roadmap_progress.track_label }}</div>
+                <div class="col-6 col-md-3"><strong>DSA Complete:</strong> {{ report.roadmap_progress.dsa_self_reported_complete }}/{{ report.roadmap_progress.dsa_total }} (self-reported)</div>
+                <div class="col-6 col-md-3"><strong>Track Complete:</strong> {{ report.roadmap_progress.track_self_reported_complete }}/{{ report.roadmap_progress.track_total }}</div>
+                <div class="col-6 col-md-3"><strong>Weekly Budget:</strong> {{ report.roadmap_progress.weekly_allocated_minutes }} / {{ report.roadmap_progress.weekly_budget_minutes }} min ({{ report.roadmap_progress.intensity }})</div>
+            </div>
+            {% if report.roadmap_progress.dsa_in_progress %}
+            <div class="small mb-1"><strong>In progress:</strong> {{ report.roadmap_progress.dsa_in_progress | join(', ') }}</div>
+            {% endif %}
+            {% if report.roadmap_progress.dsa_needs_revision %}
+            <div class="small mb-1"><strong>Needs revision:</strong> {{ report.roadmap_progress.dsa_needs_revision | join(', ') }}</div>
+            {% endif %}
+            {% if report.roadmap_progress.upcoming_milestones %}
+            <div class="small mb-1"><strong>Upcoming milestones:</strong> {% for m in report.roadmap_progress.upcoming_milestones[:4] %}{{ m.title }}{% if not loop.last %}, {% endif %}{% endfor %}</div>
+            {% endif %}
+            <p class="small pr-muted mb-0">{{ report.roadmap_progress.expiration_disclosure }}</p>
+        </section>
+
+        <!-- 7. Cross-Module Skill-Gap Analysis -->
+        <section class="pr-section" aria-labelledby="sec-gaps">
+            <h2 id="sec-gaps" class="h5 fw-bold pr-section-title">7. Cross-Module Skill-Gap Analysis</h2>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered pr-table mb-0">
+                    <thead>
+                        <tr>
+                            <th scope="col">Skill / Topic</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Evidence &amp; Source</th>
+                            <th scope="col">Suggested Improvement</th>
+                            <th scope="col">Verified Problem</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in report.skill_gap_analysis %}
+                        <tr>
+                            <td class="fw-semibold">{{ row.skill }}</td>
+                            <td><span class="pr-chip">{{ row.status }}</span></td>
+                            <td>{{ row.evidence }} <span class="pr-muted">[{{ row.source }}]</span></td>
+                            <td>{{ row.suggested_activity }}</td>
+                            <td>{{ row.verified_problem or 'None in current bank' }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 8. Recommended Action Plan -->
+        <section class="pr-section" aria-labelledby="sec-actions">
+            <h2 id="sec-actions" class="h5 fw-bold pr-section-title">8. Recommended Action Plan</h2>
+            {% if report.action_plan %}
+            <div class="d-flex flex-column gap-2">
+                {% for act in report.action_plan %}
+                <div class="pr-action-card">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                        <strong class="small">{{ loop.index }}. {{ act.title }}</strong>
+                        <span class="pr-chip">~{{ act.estimated_hours }} h estimated</span>
+                    </div>
+                    <div class="small mb-1">{{ act.what_to_do }}</div>
+                    <div class="small pr-muted">Why: {{ act.why }}</div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="small pr-muted mb-0">All current active roadmap objectives are marked self-reported complete or postponed.</p>
+            {% endif %}
+        </section>
+
+        <!-- Provenance Matrix & Freshness -->
+        <section class="pr-section" aria-labelledby="sec-prov">
+            <h2 id="sec-prov" class="h5 fw-bold pr-section-title">Evidence Provenance Matrix &amp; Freshness</h2>
+            <p class="small pr-muted mb-2">{{ report.freshness.note }}</p>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered pr-table mb-0">
+                    <thead>
+                        <tr>
+                            <th scope="col">Field / Signal</th>
+                            <th scope="col">Source</th>
+                            <th scope="col">Generation</th>
+                            <th scope="col">Trust Category</th>
+                            <th scope="col">Limitation</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in report.provenance_matrix %}
+                        <tr>
+                            <td class="fw-semibold">{{ row.field }}</td>
+                            <td class="font-monospace">{{ row.source }}</td>
+                            <td>{{ row.generation }}</td>
+                            <td><span class="pr-chip">{{ row.trust }}</span></td>
+                            <td>{{ row.limitation }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <script type="module" src="{{ url_for('static', filename='js/progress_report.js') }}"></script>
+</body>
+</html>

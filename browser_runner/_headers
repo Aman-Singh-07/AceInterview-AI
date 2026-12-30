@@ -1,0 +1,57 @@
+# Cloudflare Pages response headers for AceInterview Browser Runner (Phase 9F-B).
+#
+# Checked-in default fails CLOSED (`frame-ancestors 'none'`) so deploying this
+# directory without configuring the verified production Flask origin never ships
+# a placeholder or allows unintended embedding.
+#
+# Before publishing to Cloudflare Pages, generate the exact origin headers:
+#   ACE_APP_ORIGIN=https://<verified-flask-origin> node browser_runner/build_headers.mjs
+# Verify before publish:
+#   node browser_runner/build_headers.mjs --check
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Cross-Origin-Resource-Policy: cross-origin
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
+  Cache-Control: no-cache
+
+/js.html
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-eval'; worker-src 'self'; connect-src 'none'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
+  Cache-Control: no-cache
+
+/py.html
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
+  Cache-Control: no-cache
+
+/cpp.html
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
+  Cache-Control: no-cache
+
+/java.html
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
+  Cache-Control: no-cache
+
+/workers/js-worker.js
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-eval'; connect-src 'none'; object-src 'none'; base-uri 'none'
+  Cache-Control: no-cache
+
+/workers/py-worker.js
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; object-src 'none'; base-uri 'none'
+  Cache-Control: no-cache
+
+/workers/cpp-worker.js
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; object-src 'none'; base-uri 'none'
+  Cache-Control: no-cache
+
+/workers/teavm-worker.js
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'self'; object-src 'none'; base-uri 'none'
+  Cache-Control: no-cache
+
+/workers/teavm-exec-worker.js
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'none'; object-src 'none'; base-uri 'none'
+  Cache-Control: no-cache
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

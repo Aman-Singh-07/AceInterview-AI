@@ -1,0 +1,7 @@
+{
+  "name": "aceinterview-browser-runner",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone cross-origin browser-local code execution runner for AceInterview AI (Phase 5D-B)."
+}

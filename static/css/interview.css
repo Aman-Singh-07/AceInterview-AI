@@ -1,16 +1,15 @@
-/* Custom Scrollbar for Chat */
+/* Mock Interview — Dual-Theme Semantic Tokens (Phase 9E) */
 #chat-history::-webkit-scrollbar {
     width: 8px;
 }
 #chat-history::-webkit-scrollbar-track {
-    background: var(--bg-dark-slate);
+    background: var(--app-bg);
 }
 #chat-history::-webkit-scrollbar-thumb {
-    background-color: var(--bg-surface);
+    background-color: var(--border-strong);
     border-radius: 10px;
 }
 
-/* Chat Bubbles */
 .chat-bubble {
     max-width: 92%;
     margin-bottom: 1.5rem;
@@ -36,34 +35,95 @@
 }
 
 .chat-bubble.ai-msg {
-    background-color: var(--bg-surface);
+    background-color: var(--surface-primary);
     color: var(--text-primary);
-    border: 1px solid #334155;
+    border: 1px solid var(--border-default);
     border-top-left-radius: 2px;
     align-self: flex-start;
 }
 
 .chat-bubble.user-msg {
-    background-color: var(--ibm-blue);
-    color: white; 
+    background-color: var(--action-primary);
+    color: var(--action-primary-text);
     border-top-right-radius: 2px;
     align-self: flex-end;
     margin-left: auto;
 }
 
-/* AI Feedback Card Styling */
-.feedback-card {
-    background-color: rgba(30, 41, 59, 0.7);
-    border-left: 4px solid var(--ibm-blue);
-    padding: 1rem;
-    margin-top: 1rem;
-    border-radius: 8px;
-    font-size: 0.9rem;
+.chat-bubble.w-100 {
+    max-width: 100%;
 }
 
-/* Typing Indicator Animation */
+.rubric-breakdown {
+    background-color: var(--app-bg);
+    border: 1px solid var(--border-default);
+    border-radius: 8px;
+    padding: 0.75rem 0.9rem;
+}
+
+.rubric-dim-row + .rubric-dim-row {
+    margin-top: 0.65rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid var(--border-default);
+}
+
+.interview-turn {
+    display: flex;
+    flex-direction: column;
+}
+
+.followup-card {
+    background-color: var(--surface-secondary);
+    border: 1px dashed var(--interactive-outline);
+    border-radius: 10px;
+    padding: 0.9rem 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.retry-badge {
+    font-size: 0.72rem;
+}
+
+.preset-option-card {
+    cursor: pointer;
+    transition: border-color 0.15s ease-in-out;
+}
+
+.preset-option-card:has(input:checked) {
+    border-color: var(--action-primary) !important;
+    background-color: var(--status-info-bg) !important;
+}
+
+.preset-option-card:focus-within {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+.preset-advanced-summary {
+    cursor: pointer;
+}
+
+.study-next-item {
+    border-color: var(--border-default) !important;
+}
+
+.char-counter {
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 575.98px) {
+    .interview-chat-card {
+        height: clamp(340px, 68vh, 560px);
+    }
+    .chat-bubble {
+        max-width: 98%;
+        padding: 0.85rem 1rem;
+    }
+}
+
 .typing-dot {
-    height: 8px; width: 8px;
+    height: 8px;
+    width: 8px;
     background-color: var(--text-secondary);
     border-radius: 50%;
     display: inline-block;
@@ -72,24 +132,22 @@
 .typing-dot:nth-child(1) { animation-delay: -0.32s; }
 .typing-dot:nth-child(2) { animation-delay: -0.16s; }
 
-
 @keyframes bounce {
     0%, 80%, 100% { transform: scale(0); }
     40% { transform: scale(1); }
 }
 
-/* Dark Theme Input Styling with Accessible Focus Indicator */
 #user-answer,
 #user-answer:focus {
-    background-color: #1E293B !important;
-    color: #F8FAFC !important;
-    border: 1px solid #0F62FE !important;
+    background-color: var(--surface-primary) !important;
+    color: var(--text-primary) !important;
+    border: 1px solid var(--action-primary) !important;
 }
 
 #user-answer:focus-visible {
-    outline: 2px solid var(--focus-ring, #78A9FF);
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
-    box-shadow: 0 0 0 0.2rem rgba(120, 169, 255, 0.25);
+    box-shadow: 0 0 0 0.2rem var(--focus-ring-soft);
 }
 
 @media (prefers-reduced-motion: reduce) {

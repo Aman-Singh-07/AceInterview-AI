@@ -350,11 +350,17 @@ def clean_and_parse_json(
     return unwrap_known_wrappers(parsed, expected_keys=expected_keys)
 
 
-def merge_with_fallback_meta(parsed: Any, fallback: dict) -> tuple[dict, str, list[str]]:
+def merge_with_fallback_meta(
+    parsed: Any,
+    fallback: dict,
+    reject_blank_strings: bool = False,
+) -> tuple[dict, str, list[str]]:
     """
     Merges `parsed` with `fallback` and reports data quality metadata:
     returns `(merged_dict, quality, missing_fields)` where `quality` is one of
     `'valid'`, `'partial'`, or `'fallback'`. Preserves legitimate zero scores.
+    When `reject_blank_strings=True`, empty or whitespace-only strings are
+    treated as missing rather than valid values.
     """
     if not isinstance(parsed, dict):
         return dict(fallback), "fallback", list(fallback.keys())
@@ -375,6 +381,9 @@ def merge_with_fallback_meta(parsed: Any, fallback: dict) -> tuple[dict, str, li
                     merged[key] = ", ".join(str(x) for x in val)
                 else:
                     merged[key] = str(val)
+            elif reject_blank_strings and isinstance(default_value, str) and isinstance(val, str) and not val.strip():
+                merged[key] = default_value
+                missing_fields.append(key)
             elif isinstance(default_value, (int, float)) and not isinstance(default_value, bool):
                 if isinstance(val, bool) or not isinstance(val, (int, float)):
                     try:

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="no-referrer">
+  <title>AceInterview Browser Runner</title>
+  <link rel="stylesheet" href="./runner.css">
+</head>
+<body>
+  <main>
+    <h1>AceInterview Browser Execution Runner</h1>
+    <p>
+      Standalone, cookie-free static runner origin for browser-local code execution
+      (Protocol <code>1.0</code>). During local execution (<code>Run Code</code> /
+      <code>Run Tests</code>), candidate code runs strictly in your browser with no
+      external compiler API. Optional AI static review in the main AceInterview web
+      application sends submitted code to the Flask server and configured external AI provider.
+    </p>
+    <table>
+      <thead>
+        <tr><th>Language</th><th>Entry</th><th>Runtime</th><th>Exec Timeout</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>JavaScript</td><td><code>/js.html</code></td><td>Native Web Worker (not Node.js)</td><td>3 s</td></tr>
+        <tr><td>Python</td><td><code>/py.html</code></td><td>Self-hosted Pyodide 0.29.5 (MPL-2.0)</td><td>3 s</td></tr>
+        <tr><td>C++</td><td><code>/cpp.html</code></td><td>Self-hosted Clang-WASM 0.3.0 / WASI Preview 1 (128 MiB max memory)</td><td>5 s</td></tr>
+        <tr><td>Java</td><td><code>/java.html</code></td><td>Source-built TeaVM-Javac (0.13.0-dev-2 / jdk21) + AceCompat (GPLv2+CE / MPL-2.0 / Apache-2.0 / BSD-3)</td><td>5 s</td></tr>
+      </tbody>
+    </table>
+    <p>
+      This origin is intended to be embedded by the AceInterview web application via a
+      validated cross-origin <code>&lt;iframe&gt;</code> using <code>?parentOrigin=&lt;origin&gt;</code>.
+      See <a href="./THIRD_PARTY_NOTICES.md">THIRD_PARTY_NOTICES.md</a> for runtime notices, and the
+      main application's <code>/licenses/</code> page (and repository
+      <a href="https://github.com/Aman-Singh-07/AceInterview-AI/tree/main/licenses">licenses/</a>)
+      for complete third-party license texts.
+    </p>
+    <p>
+      Corresponding source references:
+      <a href="https://github.com/openjdk/jdk21/tree/890adb6410dab4606a4f26a942aed02fb2f55387">OpenJDK jdk21 (890adb64)</a>,
+      <a href="https://repo1.maven.org/maven2/org/mozilla/rhino/1.7.15/rhino-1.7.15-sources.jar">Mozilla Rhino 1.7.15 sources</a>,
+      <a href="https://github.com/pyodide/pyodide/releases/tag/0.29.5">Pyodide 0.29.5</a>,
+      <a href="https://github.com/konsoletyper/teavm-javac/tree/b414fa1fa7601ac21c593893a0a3f45607061698">teavm-javac (b414fa1f)</a>.
+      AceInterview AI original project code is MIT-licensed; third-party runtimes keep their respective licenses.
+    </p>
+  </main>
+</body>
+</html>

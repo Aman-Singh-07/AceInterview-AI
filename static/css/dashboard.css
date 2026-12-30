@@ -1,9 +1,11 @@
+/* Dashboard — Dual-Theme Semantic Tokens (Phase 9E) */
 .dashboard-container .card {
     transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
 }
+
 .dashboard-container .card:hover {
-    transform: translateY(-5px);
-    box-shadow: 0 10px 25px rgba(0,0,0,0.3) !important;
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-elevated) !important;
 }
 
 /* Circular Progress Bar CSS */
@@ -15,8 +17,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    /* Default gradient before JS updates it */
-    background: conic-gradient(var(--ibm-blue) 0deg, #334155 0deg);
+    background: conic-gradient(var(--action-primary) 0deg, var(--border-default) 0deg);
 }
 
 .inner-circle {
@@ -27,9 +28,109 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    background-color: var(--surface-primary);
 }
 
-/* Subtler badge background overrides */
-.bg-success-subtle { background-color: rgba(36, 161, 72, 0.1) !important; }
-.bg-danger-subtle { background-color: rgba(218, 30, 40, 0.1) !important; }
-
+/* Evidence transparency disclosures (native HTML <details>/<summary>) */
+.evidence-disclosure {
+    background-color: var(--surface-secondary);
+    border: 1px solid var(--border-default);
+    border-radius: 0.5rem;
+    padding: 0.5rem 0.75rem;
+}
+
+.evidence-summary {
+    cursor: pointer;
+    color: var(--link-text);
+    font-size: 0.875rem;
+    font-weight: 500;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.evidence-summary::-webkit-details-marker {
+    display: none;
+}
+
+.evidence-summary::before {
+    content: "\25B8";
+    display: inline-block;
+    transition: transform 0.15s ease;
+    font-size: 0.85rem;
+}
+
+.evidence-disclosure[open] > .evidence-summary::before {
+    transform: rotate(90deg);
+}
+
+.evidence-summary:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+    border-radius: 0.25rem;
+}
+
+.evidence-ref-pill {
+    display: inline-block;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.75rem;
+    padding: 0.1rem 0.45rem;
+    border-radius: 0.3rem;
+    background-color: var(--surface-elevated);
+    border: 1px solid var(--border-strong);
+    color: var(--text-primary);
+}
+
+.evidence-item {
+    border-left: 2px solid var(--border-default);
+    padding-left: 0.65rem;
+}
+
+.confidence-pillar {
+    background-color: var(--surface-secondary);
+    border: 1px solid var(--border-default);
+    border-radius: 0.5rem;
+    padding: 0.75rem 0.9rem;
+    height: 100%;
+}
+
+.requirement-row {
+    background-color: var(--surface-secondary);
+    border: 1px solid var(--border-default);
+    border-radius: 0.5rem;
+    padding: 0.65rem 0.85rem;
+}
+
+.subcriteria-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 0.45rem;
+}
+
+.subcriteria-cell {
+    background-color: var(--surface-primary);
+    border: 1px solid var(--border-default);
+    border-radius: 0.375rem;
+    padding: 0.35rem 0.55rem;
+}
+
+.fact-review-row {
+    background-color: var(--surface-secondary);
+}
+
+.fact-edit-form .form-label {
+    color: var(--text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dashboard-container .card {
+        transition: none;
+    }
+    .dashboard-container .card:hover {
+        transform: none;
+    }
+    .evidence-summary::before {
+        transition: none;
+    }
+}

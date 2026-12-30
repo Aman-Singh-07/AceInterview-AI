@@ -1,0 +1,1116 @@
+{
+  "benchmark_version": "phase4f-interview-v1.0",
+  "rubric_version": "interview-rubric-v1.0",
+  "disclaimer": "Fully synthetic benchmark using deterministic mock evaluator payloads. Measures Python contract validation, rubric arithmetic, excerpt grounding, error rejection, and repeatability only. It does NOT measure real-world LLM quality, interview prediction accuracy, demographic fairness, or hiring validity.",
+  "cases": [
+    {
+      "id": "TECH-01",
+      "group": "technical_quality",
+      "scenario": "correct_concise",
+      "rubric_type": "Technical",
+      "question": "Explain what idempotency means in HTTP APIs.",
+      "answer": "Repeating the same request produces the same server state as sending it once; GET, PUT, and DELETE are idempotent.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 4, "rationale": "Accurate definition and HTTP verbs.", "supporting_excerpt": "same server state as sending it once"},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 3, "rationale": "Clear equivalence property."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 3, "rationale": "Concise and directly answers prompt."},
+          {"key": "practical_application", "applicable": true, "rating": 3, "rationale": "Names concrete idempotent verbs."},
+          {"key": "clarity_precision", "applicable": true, "rating": 4, "rationale": "Unambiguous wording."}
+        ],
+        "strengths": ["Accurate and concise definition."],
+        "weaknesses": ["Could mention idempotency keys for POST."],
+        "improved_answer": "Note how POST can achieve idempotency via client-generated keys.",
+        "interview_tip": "Pair definitions with retry safety implications."
+      },
+      "expected": {"status": "valid", "score": 8.63, "tolerance": 0.0, "applicable_weight": 100}
+    },
+    {
+      "id": "TECH-02",
+      "group": "technical_quality",
+      "scenario": "correct_strong_reasoning",
+      "rubric_type": "Technical",
+      "question": "How would you prevent double-charging during payment retries?",
+      "answer": "Store a unique idempotency key per payment attempt inside a database unique constraint, execute the charge inside a state machine transition, and return the recorded outcome on retries.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 4, "rationale": "Correct atomic deduplication strategy.", "supporting_excerpt": "unique idempotency key"},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 4, "rationale": "Handles concurrent retries via DB constraint."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 4, "rationale": "Covers storage, transition, and replay."},
+          {"key": "practical_application", "applicable": true, "rating": 4, "rationale": "Production-ready payment pattern."},
+          {"key": "clarity_precision", "applicable": true, "rating": 4, "rationale": "Crisp step-by-step explanation."}
+        ],
+        "strengths": ["Strong atomic retry design."],
+        "weaknesses": ["Could mention key expiration window."],
+        "improved_answer": "Specify retention TTL for stored idempotency records.",
+        "interview_tip": "Clarify behavior when a retry arrives mid-flight."
+      },
+      "expected": {"status": "valid", "score": 10.0, "tolerance": 0.0, "applicable_weight": 100}
+    },
+    {
+      "id": "TECH-03",
+      "group": "technical_quality",
+      "scenario": "correct_incomplete_reasoning",
+      "rubric_type": "Technical",
+      "question": "Why does adding an index speed up reads but slow down writes?",
+      "answer": "Indexes let the database jump straight to matching rows, though inserts become slower.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 4, "rationale": "Core claim is accurate."},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 2, "rationale": "Does not explain B-tree maintenance cost."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 3, "rationale": "Covers both reads and inserts briefly."},
+          {"key": "practical_application", "applicable": true, "rating": 2, "rationale": "No storage or write-amplification trade-off."},
+          {"key": "clarity_precision", "applicable": true, "rating": 3, "rationale": "Readable and direct."}
+        ],
+        "strengths": ["Correct read/write trade-off stated."],
+        "weaknesses": ["Missing explanation of index updates on write."],
+        "improved_answer": "Explain that each insert/update/delete must also rebalance index structures.",
+        "interview_tip": "Tie indexing decisions to read/write ratios."
+      },
+      "expected": {"status": "valid", "score": 7.63, "tolerance": 0.0, "applicable_weight": 100}
+    },
+    {
+      "id": "TECH-04",
+      "group": "technical_quality",
+      "scenario": "partially_correct",
+      "rubric_type": "Technical",
+      "question": "Explain the difference between a process and a thread.",
+      "answer": "Processes are programs and threads run faster inside them.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 2, "rationale": "Misses address-space isolation and shared memory."},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 2, "rationale": "Oversimplifies scheduling cost."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 2, "rationale": "Key OS differences omitted."},
+          {"key": "practical_application", "applicable": true, "rating": 1, "rationale": "No concurrency or fault-isolation implications."},
+          {"key": "clarity_precision", "applicable": true, "rating": 2, "rationale": "Vague phrasing."}
+        ],
+        "strengths": ["Distinguishes containment hierarchy."],
+        "weaknesses": ["Omits memory isolation and synchronization trade-offs."],
+        "improved_answer": "Contrast isolated virtual memory in processes with shared heap in threads.",
+        "interview_tip": "Mention crash isolation vs context-switch overhead."
+      },
+      "expected": {"status": "valid", "score": 4.75, "tolerance": 0.0, "applicable_weight": 100}
+    },
+    {
+      "id": "TECH-05",
+      "group": "technical_quality",
+      "scenario": "incorrect_confident_verbose",
+      "rubric_type": "Technical",
+      "question": "How do hash table collisions affect lookup performance?",
+      "answer": "In enterprise distributed architectures, hash tables categorically eliminate all collisions permanently so lookup time is always guaranteed O(1) without any chaining or probing regardless of load factor or adversarial input keys.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "score": 9.8,
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 0, "rationale": "Fundamentally wrong claim that collisions cannot occur."},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 1, "rationale": "Ignores pigeonhole principle and load factor."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 1, "rationale": "Does not address collision resolution."},
+          {"key": "practical_application", "applicable": true, "rating": 0, "rationale": "Misses DoS and worst-case degradation."},
+          {"key": "clarity_precision", "applicable": true, "rating": 3, "rationale": "Fluent prose, but technically incorrect."}
+        ],
+        "strengths": ["Confident and readable wording."],
+        "weaknesses": ["Falsely claims collisions are eliminated."],
+        "improved_answer": "Explain chaining/open addressing and worst-case O(n) lookups.",
+        "interview_tip": "Precision matters more than polished confidence."
+      },
+      "expected": {"status": "valid", "score": 1.5, "tolerance": 0.0, "applicable_weight": 100, "model_score_ignored": true}
+    },
+    {
+      "id": "TECH-06",
+      "group": "technical_quality",
+      "scenario": "vague_no_evidence",
+      "rubric_type": "Technical",
+      "question": "How would you debug sudden API latency spikes?",
+      "answer": "I would just check the server and make things faster until it works fine.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 1, "rationale": "No concrete diagnostic mechanism."},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 1, "rationale": "No hypothesis isolation."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 1, "rationale": "On-topic only superficially."},
+          {"key": "practical_application", "applicable": true, "rating": 1, "rationale": "No logs, metrics, traces, or query plans."},
+          {"key": "clarity_precision", "applicable": true, "rating": 2, "rationale": "Simple sentence but vague."}
+        ],
+        "strengths": ["Acknowledges investigating the server."],
+        "weaknesses": ["No structured observability workflow."],
+        "improved_answer": "Inspect P95/P99 metrics, distributed traces, DB slow logs, and recent deploys.",
+        "interview_tip": "Walk through narrowing down the bottleneck layer by layer."
+      },
+      "expected": {"status": "valid", "score": 2.63, "tolerance": 0.0, "applicable_weight": 100}
+    },
+    {
+      "id": "TECH-07",
+      "group": "technical_quality",
+      "scenario": "relevant_practical_example",
+      "rubric_type": "Technical",
+      "question": "When would you choose Redis over querying PostgreSQL directly?",
+      "answer": "For read-heavy hot keys like rate-limit counters or short-lived session data where sub-millisecond reads matter and TTL staleness is acceptable, while keeping PostgreSQL as the system of record.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 3, "rationale": "Accurate durability vs latency boundary."},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 3, "rationale": "Justifies workload fit."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 4, "rationale": "Covers examples, staleness, and source of truth."},
+          {"key": "practical_application", "applicable": true, "rating": 4, "rationale": "Strong real-world operational framing."},
+          {"key": "clarity_precision", "applicable": true, "rating": 3, "rationale": "Clear and direct."}
+        ],
+        "strengths": ["Concrete examples with source-of-truth boundary."],
+        "weaknesses": ["Could mention cache invalidation or memory eviction."],
+        "improved_answer": "Include eviction policy trade-offs under memory pressure.",
+        "interview_tip": "State failure behavior when the cache is cold or unavailable."
+      },
+      "expected": {"status": "valid", "score": 8.25, "tolerance": 0.0, "applicable_weight": 100}
+    },
+    {
+      "id": "TECH-08",
+      "group": "technical_quality",
+      "scenario": "incorrect_assumption",
+      "rubric_type": "Technical",
+      "question": "How do you sort a linked list efficiently?",
+      "answer": "Since linked lists support O(1) random indexing, I would run standard array quicksort using middle-index swaps.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 1, "rationale": "False assumption of O(1) random access."},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 1, "rationale": "Algorithm choice rests on wrong premise."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 2, "rationale": "Addresses sorting but misses merge sort."},
+          {"key": "practical_application", "applicable": true, "rating": 1, "rationale": "Poor cache and pointer performance."},
+          {"key": "clarity_precision", "applicable": true, "rating": 3, "rationale": "Clear statement of flawed assumption."}
+        ],
+        "strengths": ["Clearly stated approach."],
+        "weaknesses": ["Linked lists lack O(1) random access."],
+        "improved_answer": "Use merge sort with slow/fast pointer splitting in O(n log n) time.",
+        "interview_tip": "Verify data-structure access complexity before choosing an algorithm."
+      },
+      "expected": {"status": "valid", "score": 3.25, "tolerance": 0.0, "applicable_weight": 100}
+    },
+    {
+      "id": "TECH-09",
+      "group": "technical_quality",
+      "scenario": "short_valid_O1",
+      "rubric_type": "Technical",
+      "question": "What is the average lookup time complexity of a hash table?",
+      "answer": "O(1)",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 4, "rationale": "Exact complexity.", "supporting_excerpt": "O(1)"},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 4, "rationale": "Exact answer satisfies factual prompt."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 4, "rationale": "Fully answers what was asked."},
+          {"key": "practical_application", "applicable": false, "rating": null, "rationale": "Direct complexity lookup.", "non_applicable_reason": "Pure factual complexity question."},
+          {"key": "clarity_precision", "applicable": true, "rating": 4, "rationale": "Completely unambiguous."}
+        ],
+        "strengths": ["Exact answer."],
+        "weaknesses": ["None required for this factual prompt."],
+        "improved_answer": "Optionally mention O(n) worst-case if asked.",
+        "interview_tip": "Keep factual answers crisp."
+      },
+      "expected": {"status": "valid", "score": 10.0, "tolerance": 0.0, "applicable_weight": 90}
+    },
+    {
+      "id": "TECH-10",
+      "group": "technical_quality",
+      "scenario": "short_valid_LIFO",
+      "rubric_type": "Technical",
+      "question": "Which ordering principle does a stack follow?",
+      "answer": "LIFO",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 4, "rationale": "Correct acronym.", "supporting_excerpt": "LIFO"},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 4, "rationale": "Correct direct recall."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 4, "rationale": "Answers question completely."},
+          {"key": "practical_application", "applicable": false, "rating": null, "rationale": "Factual prompt.", "non_applicable_reason": "Direct definition prompt."},
+          {"key": "clarity_precision", "applicable": true, "rating": 4, "rationale": "Standard exact notation."}
+        ],
+        "strengths": ["Exact correct answer."],
+        "weaknesses": ["Could expand acronym if clarifying."],
+        "improved_answer": "Last-In, First-Out (LIFO).",
+        "interview_tip": "Be ready to name a stack use case if asked next."
+      },
+      "expected": {"status": "valid", "score": 10.0, "tolerance": 0.0, "applicable_weight": 90}
+    },
+    {
+      "id": "TECH-11",
+      "group": "technical_quality",
+      "scenario": "short_valid_ACID",
+      "rubric_type": "Technical",
+      "question": "Which four-letter acronym names the transactional guarantees of relational databases?",
+      "answer": "ACID",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 4, "rationale": "Exact acronym.", "supporting_excerpt": "ACID"},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 4, "rationale": "Matches question requirement."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 4, "rationale": "Complete for prompt."},
+          {"key": "practical_application", "applicable": false, "rating": null, "rationale": "Recall question.", "non_applicable_reason": "Acronym recall prompt."},
+          {"key": "clarity_precision", "applicable": true, "rating": 4, "rationale": "Clear exact answer."}
+        ],
+        "strengths": ["Exact terminology."],
+        "weaknesses": ["None required for prompt."],
+        "improved_answer": "ACID stands for Atomicity, Consistency, Isolation, Durability.",
+        "interview_tip": "Be prepared to explain isolation levels."
+      },
+      "expected": {"status": "valid", "score": 10.0, "tolerance": 0.0, "applicable_weight": 90}
+    },
+    {
+      "id": "TECH-12",
+      "group": "technical_quality",
+      "scenario": "short_valid_404",
+      "rubric_type": "Technical",
+      "question": "Which HTTP status code indicates a requested resource was not found?",
+      "answer": "404",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 4, "rationale": "Correct HTTP code.", "supporting_excerpt": "404"},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 4, "rationale": "Matches semantics."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 4, "rationale": "Direct answer."},
+          {"key": "practical_application", "applicable": false, "rating": null, "rationale": "Recall question.", "non_applicable_reason": "Direct HTTP code recall."},
+          {"key": "clarity_precision", "applicable": true, "rating": 4, "rationale": "Unambiguous code."}
+        ],
+        "strengths": ["Correct HTTP status code."],
+        "weaknesses": ["None for factual prompt."],
+        "improved_answer": "404 Not Found.",
+        "interview_tip": "Contrast 404 with 410 Gone if relevant."
+      },
+      "expected": {"status": "valid", "score": 10.0, "tolerance": 0.0, "applicable_weight": 90}
+    },
+    {
+      "id": "TECH-13",
+      "group": "technical_quality",
+      "scenario": "short_valid_GET",
+      "rubric_type": "Technical",
+      "question": "Which HTTP method is designed strictly for safe resource retrieval?",
+      "answer": "GET",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 4, "rationale": "Correct HTTP verb.", "supporting_excerpt": "GET"},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 4, "rationale": "Accurate safe method identification."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 4, "rationale": "Directly answers prompt."},
+          {"key": "practical_application", "applicable": false, "rating": null, "rationale": "Recall question.", "non_applicable_reason": "Direct HTTP verb recall."},
+          {"key": "clarity_precision", "applicable": true, "rating": 4, "rationale": "Exact method name."}
+        ],
+        "strengths": ["Correct HTTP method."],
+        "weaknesses": ["None required for prompt."],
+        "improved_answer": "GET is safe and idempotent.",
+        "interview_tip": "Remember HEAD also retrieves metadata safely."
+      },
+      "expected": {"status": "valid", "score": 10.0, "tolerance": 0.0, "applicable_weight": 90}
+    },
+    {
+      "id": "TECH-14",
+      "group": "technical_quality",
+      "scenario": "short_valid_no",
+      "rubric_type": "Technical",
+      "question": "Should plaintext user passwords ever be stored in a relational database?",
+      "answer": "no",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 4, "rationale": "Correct security answer.", "supporting_excerpt": "no"},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 3, "rationale": "Correct decision without rationale."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 4, "rationale": "Answers yes/no question directly."},
+          {"key": "practical_application", "applicable": false, "rating": null, "rationale": "Binary policy prompt.", "non_applicable_reason": "Yes/no security check."},
+          {"key": "clarity_precision", "applicable": true, "rating": 4, "rationale": "Unambiguous response."}
+        ],
+        "strengths": ["Correct security stance."],
+        "weaknesses": ["Add hashing guidance in open-ended questions."],
+        "improved_answer": "No; store salted slow hashes such as Argon2id or bcrypt.",
+        "interview_tip": "Name the password-hashing algorithm in follow-ups."
+      },
+      "expected": {"status": "valid", "score": 9.31, "tolerance": 0.0, "applicable_weight": 90}
+    },
+    {
+      "id": "TECH-15",
+      "group": "technical_quality",
+      "scenario": "valid_alternative_approach",
+      "rubric_type": "Technical",
+      "question": "How would you paginate a large chronological event feed?",
+      "answer": "Instead of offset pagination, I would use keyset cursor pagination on (created_at, id) with a composite index so deep pages stay constant cost and avoid skipped rows during concurrent inserts.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 4, "rationale": "Valid, preferred alternative to offset."},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 4, "rationale": "Explains tie-breaking and index alignment."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 3, "rationale": "Directly solves pagination stably."},
+          {"key": "practical_application", "applicable": true, "rating": 3, "rationale": "Addresses concurrent insert drift."},
+          {"key": "clarity_precision", "applicable": true, "rating": 4, "rationale": "Precise tuple cursor specification."}
+        ],
+        "strengths": ["Strong cursor-based alternative."],
+        "weaknesses": ["Note inability to jump to arbitrary page numbers."],
+        "improved_answer": "Mention trade-off against random page jumps.",
+        "interview_tip": "Clarify UI pagination needs before finalizing."
+      },
+      "expected": {"status": "valid", "score": 9.25, "tolerance": 0.0, "applicable_weight": 100}
+    },
+    {
+      "id": "TECH-16",
+      "group": "technical_quality",
+      "scenario": "appropriate_uncertainty",
+      "rubric_type": "Technical",
+      "question": "What exact kernel parameter tunes TCP keepalive intervals on Solaris 11?",
+      "answer": "I do not remember the exact Solaris 11 parameter name offhand, so I would verify it in the official OS documentation rather than guess; conceptually I would adjust idle time, probe interval, and retry count.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 3, "rationale": "Honest uncertainty and accurate core concepts."},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 3, "rationale": "Sound verification approach."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 2, "rationale": "Missing exact Solaris parameter name."},
+          {"key": "practical_application", "applicable": true, "rating": 3, "rationale": "Identifies the three tunable knobs."},
+          {"key": "clarity_precision", "applicable": true, "rating": 4, "rationale": "Transparent and precise."}
+        ],
+        "strengths": ["Honest instead of guessing; knows core TCP keepalive concepts."],
+        "weaknesses": ["Did not know Solaris-specific flag name."],
+        "improved_answer": "State how you test keepalive changes safely in staging.",
+        "interview_tip": "Distinguish concept mastery from memorized OS flags."
+      },
+      "expected": {"status": "valid", "score": 7.13, "tolerance": 0.0, "applicable_weight": 100}
+    },
+    {
+      "id": "HR-01",
+      "group": "hr_quality",
+      "scenario": "complete_star_style",
+      "rubric_type": "HR",
+      "question": "Tell me about a time you resolved a production incident under pressure.",
+      "answer": "During a peak release our checkout API timed out. I checked recent commits, traced lock contention to a migration, coordinated a rollback with QA, cut P99 latency from 4s to 180ms, and added a pre-deploy lock check.",
+      "mock_payload": {
+        "rubric_type": "HR",
+        "dimensions": [
+          {"key": "relevance", "applicable": true, "rating": 4, "rationale": "Directly answers behavioral prompt."},
+          {"key": "specificity_examples", "applicable": true, "rating": 4, "rationale": "Specific root cause and latency metrics.", "supporting_excerpt": "cut P99 latency from 4s to 180ms"},
+          {"key": "ownership_actions", "applicable": true, "rating": 4, "rationale": "Clear personal actions."},
+          {"key": "outcome_reflection", "applicable": true, "rating": 4, "rationale": "Measurable fix and preventive check."},
+          {"key": "communication_clarity", "applicable": true, "rating": 4, "rationale": "Tight narrative without filler."}
+        ],
+        "strengths": ["Clear ownership, concrete metrics, preventive follow-up."],
+        "weaknesses": ["Could note customer communication timing."],
+        "improved_answer": "Briefly include stakeholder update cadence.",
+        "interview_tip": "Balance speed of mitigation with long-term prevention."
+      },
+      "expected": {"status": "valid", "score": 10.0, "tolerance": 0.0, "applicable_weight": 100}
+    },
+    {
+      "id": "HR-02",
+      "group": "hr_quality",
+      "scenario": "situation_without_action",
+      "rubric_type": "HR",
+      "question": "Describe a time your team disagreed on technical direction.",
+      "answer": "Our team had a big disagreement about whether to migrate databases right before launch, and tensions were pretty high for a week.",
+      "mock_payload": {
+        "rubric_type": "HR",
+        "dimensions": [
+          {"key": "relevance", "applicable": true, "rating": 4, "rationale": "Sets up relevant conflict context."},
+          {"key": "specificity_examples", "applicable": true, "rating": 3, "rationale": "Names specific migration disagreement."},
+          {"key": "ownership_actions", "applicable": true, "rating": 0, "rationale": "No personal actions described."},
+          {"key": "outcome_reflection", "applicable": true, "rating": 1, "rationale": "No resolution or learning."},
+          {"key": "communication_clarity", "applicable": true, "rating": 3, "rationale": "Easy to follow."}
+        ],
+        "strengths": ["Identifies a real conflict scenario."],
+        "weaknesses": ["Missing your actions and the resolution."],
+        "improved_answer": "Explain what you did to align the team and the final decision.",
+        "interview_tip": "Focus the bulk of your response on your actions and outcome."
+      },
+      "expected": {"status": "valid", "score": 5.63, "tolerance": 0.0, "applicable_weight": 100}
+    },
+    {
+      "id": "HR-03",
+      "group": "hr_quality",
+      "scenario": "ownership_without_outcome",
+      "rubric_type": "HR",
+      "question": "Give an example of improving a slow team workflow.",
+      "answer": "Our manual release checklist took too long, so I scripted validation checks, documented rollback steps, and ran a walkthrough session with three teammates.",
+      "mock_payload": {
+        "rubric_type": "HR",
+        "dimensions": [
+          {"key": "relevance", "applicable": true, "rating": 3, "rationale": "Matches workflow improvement prompt."},
+          {"key": "specificity_examples", "applicable": true, "rating": 3, "rationale": "Concrete artifacts created."},
+          {"key": "ownership_actions", "applicable": true, "rating": 4, "rationale": "Clear personal initiative."},
+          {"key": "outcome_reflection", "applicable": true, "rating": 0, "rationale": "Result and adoption missing."},
+          {"key": "communication_clarity", "applicable": true, "rating": 3, "rationale": "Clear phrasing."}
+        ],
+        "strengths": ["Strong initiative and documentation."],
+        "weaknesses": ["Does not state what changed after rollout."],
+        "improved_answer": "Report time saved or fewer release errors afterward.",
+        "interview_tip": "Close every behavioral story with the result."
+      },
+      "expected": {"status": "valid", "score": 6.5, "tolerance": 0.0, "applicable_weight": 100}
+    },
+    {
+      "id": "HR-04",
+      "group": "hr_quality",
+      "scenario": "measurable_outcomes",
+      "rubric_type": "HR",
+      "question": "Tell me about a project where you took end-to-end responsibility.",
+      "answer": "I owned our onboarding import tool: interviewed support agents, fixed CSV edge cases, added dry-run previews, and reduced support escalations by 42% over two months.",
+      "mock_payload": {
+        "rubric_type": "HR",
+        "dimensions": [
+          {"key": "relevance", "applicable": true, "rating": 4, "rationale": "Directly illustrates ownership."},
+          {"key": "specificity_examples", "applicable": true, "rating": 4, "rationale": "Quantified impact and concrete steps.", "supporting_excerpt": "reduced support escalations by 42%"},
+          {"key": "ownership_actions", "applicable": true, "rating": 3, "rationale": "Clear personal contribution."},
+          {"key": "outcome_reflection", "applicable": true, "rating": 4, "rationale": "Strong measurable result."},
+          {"key": "communication_clarity", "applicable": true, "rating": 4, "rationale": "Crisp and direct."}
+        ],
+        "strengths": ["Quantified business impact."],
+        "weaknesses": ["Could share one lesson learned."],
+        "improved_answer": "Mention what you would design differently next time.",
+        "interview_tip": "Pair metrics with timeframe and baseline."
+      },
+      "expected": {"status": "valid", "score": 9.5, "tolerance": 0.0, "applicable_weight": 100}
+    },
+    {
+      "id": "HR-05",
+      "group": "hr_quality",
+      "scenario": "generic_no_examples",
+      "rubric_type": "HR",
+      "question": "How do you prioritize competing tasks?",
+      "answer": "I am a great multitasker and always do the most important things first with positive energy.",
+      "mock_payload": {
+        "rubric_type": "HR",
+        "dimensions": [
+          {"key": "relevance", "applicable": true, "rating": 2, "rationale": "Touches topic generically."},
+          {"key": "specificity_examples", "applicable": true, "rating": 1, "rationale": "No concrete method or example."},
+          {"key": "ownership_actions", "applicable": true, "rating": 1, "rationale": "No clear decision process."},
+          {"key": "outcome_reflection", "applicable": true, "rating": 1, "rationale": "No outcome."},
+          {"key": "communication_clarity", "applicable": true, "rating": 3, "rationale": "Easy to read but empty."}
+        ],
+        "strengths": ["Concise response."],
+        "weaknesses": ["Generic phrasing with no prioritization framework."],
+        "improved_answer": "Explain weighing urgency, impact, and communicating trade-offs.",
+        "interview_tip": "Replace adjectives with concrete habits."
+      },
+      "expected": {"status": "valid", "score": 3.63, "tolerance": 0.0, "applicable_weight": 100}
+    },
+    {
+      "id": "HR-06",
+      "group": "hr_quality",
+      "scenario": "honest_failure_and_learning",
+      "rubric_type": "HR",
+      "question": "Tell me about a mistake you made and what you learned.",
+      "answer": "I merged a config flag without verifying staging defaults, breaking email alerts for 30 minutes. I reverted immediately, wrote a post-mortem, and now double-check default environments before merging.",
+      "mock_payload": {
+        "rubric_type": "HR",
+        "dimensions": [
+          {"key": "relevance", "applicable": true, "rating": 3, "rationale": "Directly discusses mistake."},
+          {"key": "specificity_examples", "applicable": true, "rating": 3, "rationale": "Specific defect and downtime duration."},
+          {"key": "ownership_actions", "applicable": true, "rating": 3, "rationale": "Owns error without blaming others."},
+          {"key": "outcome_reflection", "applicable": true, "rating": 4, "rationale": "Concrete behavioral change from learning."},
+          {"key": "communication_clarity", "applicable": true, "rating": 3, "rationale": "Accountable and concise."}
+        ],
+        "strengths": ["Accountability and genuine process change."],
+        "weaknesses": ["Could mention automated guard added."],
+        "improved_answer": "Add whether CI validation now prevents missing defaults.",
+        "interview_tip": "Own mistakes plainly without defensiveness."
+      },
+      "expected": {"status": "valid", "score": 8.0, "tolerance": 0.0, "applicable_weight": 100}
+    },
+    {
+      "id": "HR-07",
+      "group": "hr_quality",
+      "scenario": "teamwork_conflict_no_star_headers",
+      "rubric_type": "HR",
+      "question": "Why do you want to join a collaborative backend engineering team?",
+      "answer": "I enjoy pairing on tricky API trade-offs and reviewing PRs constructively; during our capstone project, I resolved schema disputes by sketching query examples together with two teammates.",
+      "mock_payload": {
+        "rubric_type": "HR",
+        "dimensions": [
+          {"key": "relevance", "applicable": true, "rating": 4, "rationale": "Directly addresses motivational prompt without requiring STAR headings."},
+          {"key": "specificity_examples", "applicable": true, "rating": 3, "rationale": "Grounded capstone example."},
+          {"key": "ownership_actions", "applicable": true, "rating": 3, "rationale": "Clear personal facilitation step."},
+          {"key": "outcome_reflection", "applicable": true, "rating": 3, "rationale": "Shows collaboration value."},
+          {"key": "communication_clarity", "applicable": true, "rating": 4, "rationale": "Natural and direct tone."}
+        ],
+        "strengths": ["Authentic motivation backed by a concrete example."],
+        "weaknesses": ["Could link slightly more to long-term goals."],
+        "improved_answer": "Connect team style to engineering growth areas.",
+        "interview_tip": "Natural storytelling works better than forced STAR labels."
+      },
+      "expected": {"status": "valid", "score": 8.38, "tolerance": 0.0, "applicable_weight": 100}
+    },
+    {
+      "id": "HR-08",
+      "group": "hr_quality",
+      "scenario": "individual_contribution_clear",
+      "rubric_type": "HR",
+      "question": "In your last group project, what was your specific contribution?",
+      "answer": "Our group of four built a scheduling app. While others handled React views and auth, I designed the PostgreSQL schema, wrote the conflict-detection endpoints, and added integration tests that caught two overlap bugs.",
+      "mock_payload": {
+        "rubric_type": "HR",
+        "dimensions": [
+          {"key": "relevance", "applicable": true, "rating": 3, "rationale": "Clearly separates team vs personal scope."},
+          {"key": "specificity_examples", "applicable": true, "rating": 3, "rationale": "Concrete technical artifacts and bugs caught."},
+          {"key": "ownership_actions", "applicable": true, "rating": 4, "rationale": "Explicit I-vs-we distinction."},
+          {"key": "outcome_reflection", "applicable": true, "rating": 3, "rationale": "Reports defect impact."},
+          {"key": "communication_clarity", "applicable": true, "rating": 3, "rationale": "Structured and clear."}
+        ],
+        "strengths": ["Clear individual ownership without minimizing teammates."],
+        "weaknesses": ["Could note team integration challenge."],
+        "improved_answer": "Mention how you coordinated API contracts with frontend peers.",
+        "interview_tip": "Distinguish 'I' and 'we' cleanly."
+      },
+      "expected": {"status": "valid", "score": 8.0, "tolerance": 0.0, "applicable_weight": 100}
+    },
+    {
+      "id": "HR-09",
+      "group": "hr_quality",
+      "scenario": "exaggerated_ownership_no_details",
+      "rubric_type": "HR",
+      "question": "Describe a high-impact technical initiative you led.",
+      "answer": "I single-handedly transformed the entire global company architecture and made everything ten times better overnight while everyone else just watched.",
+      "mock_payload": {
+        "rubric_type": "HR",
+        "dimensions": [
+          {"key": "relevance", "applicable": true, "rating": 3, "rationale": "Addresses leadership topic nominally."},
+          {"key": "specificity_examples", "applicable": true, "rating": 1, "rationale": "Zero verifiable technical details."},
+          {"key": "ownership_actions", "applicable": true, "rating": 2, "rationale": "Overstated ownership unsupported by evidence."},
+          {"key": "outcome_reflection", "applicable": true, "rating": 1, "rationale": "Unsubstantiated 10x claim, no reflection."},
+          {"key": "communication_clarity", "applicable": true, "rating": 3, "rationale": "Grammatically clear."}
+        ],
+        "strengths": ["Confident framing."],
+        "weaknesses": ["Unsubstantiated claims without concrete steps."],
+        "improved_answer": "Describe one realistic change, your role, collaborators, and metrics.",
+        "interview_tip": "Specificity builds credibility more than sweeping claims."
+      },
+      "expected": {"status": "valid", "score": 4.75, "tolerance": 0.0, "applicable_weight": 100}
+    },
+    {
+      "id": "INT-01",
+      "group": "evaluation_integrity",
+      "scenario": "all_dimensions_applicable",
+      "rubric_type": "Technical",
+      "question": "Explain database transactions.",
+      "answer": "Transactions group operations into an atomic unit that either commits completely or rolls back.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 3, "rationale": "Correct atomicity definition."},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 3, "rationale": "Solid reasoning."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 3, "rationale": "Relevant core answer."},
+          {"key": "practical_application", "applicable": true, "rating": 4, "rationale": "Commit/rollback clarity."},
+          {"key": "clarity_precision", "applicable": true, "rating": 4, "rationale": "Crisp."}
+        ],
+        "strengths": ["Clear."], "weaknesses": ["Add isolation."],
+        "improved_answer": "Cover isolation levels.", "interview_tip": "Give a bank-transfer example."
+      },
+      "expected": {"status": "valid", "score": 7.88, "tolerance": 0.0, "applicable_weight": 100}
+    },
+    {
+      "id": "INT-02",
+      "group": "evaluation_integrity",
+      "scenario": "one_na_dimension_w90",
+      "rubric_type": "Technical",
+      "question": "What does DNS stand for?",
+      "answer": "Domain Name System",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 4, "rationale": "Exact."},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 3, "rationale": "Direct recall."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 4, "rationale": "Complete."},
+          {"key": "practical_application", "applicable": false, "rating": null, "rationale": "Factual recall.", "non_applicable_reason": "Acronym definition only."},
+          {"key": "clarity_precision", "applicable": true, "rating": 3, "rationale": "Clear."}
+        ],
+        "strengths": ["Exact."], "weaknesses": ["None."],
+        "improved_answer": "Domain Name System.", "interview_tip": "Know recursive vs authoritative lookup."
+      },
+      "expected": {"status": "valid", "score": 9.17, "tolerance": 0.0, "applicable_weight": 90}
+    },
+    {
+      "id": "INT-03",
+      "group": "evaluation_integrity",
+      "scenario": "multiple_na_dimensions_w85",
+      "rubric_type": "Technical",
+      "question": "Name the default HTTPS port.",
+      "answer": "443",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 4, "rationale": "Correct port."},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 3, "rationale": "Accurate recall."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 2, "rationale": "Minimal."},
+          {"key": "practical_application", "applicable": false, "rating": null, "rationale": "Recall only.", "non_applicable_reason": "Port recall."},
+          {"key": "clarity_precision", "applicable": false, "rating": null, "rationale": "Single token.", "non_applicable_reason": "Single numeric token."}
+        ],
+        "strengths": ["Correct port."], "weaknesses": ["None."],
+        "improved_answer": "TCP port 443.", "interview_tip": "Keep it brief."
+      },
+      "expected": {"status": "valid", "score": 8.09, "tolerance": 0.0, "applicable_weight": 85}
+    },
+    {
+      "id": "INT-04",
+      "group": "evaluation_integrity",
+      "scenario": "coverage_exact_threshold_tech_80",
+      "rubric_type": "Technical",
+      "question": "Explain optimistic locking.",
+      "answer": "Attach a version column and abort updates if the row version changed.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 3, "rationale": "Accurate mechanism."},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 3, "rationale": "Sound conflict detection."},
+          {"key": "completeness_relevance", "applicable": false, "rating": null, "rationale": "Omitted.", "non_applicable_reason": "Prompt scoped to mechanism only."},
+          {"key": "practical_application", "applicable": true, "rating": 2, "rationale": "No retry loop mentioned."},
+          {"key": "clarity_precision", "applicable": true, "rating": 4, "rationale": "Concise."}
+        ],
+        "strengths": ["Accurate core concept."], "weaknesses": ["Mention retry strategy."],
+        "improved_answer": "Add retry handling on version conflict.", "interview_tip": "Compare against pessimistic locks."
+      },
+      "expected": {"status": "valid", "score": 7.34, "tolerance": 0.0, "applicable_weight": 80}
+    },
+    {
+      "id": "INT-05",
+      "group": "evaluation_integrity",
+      "scenario": "coverage_below_threshold_tech_75",
+      "rubric_type": "Technical",
+      "question": "Explain CAP theorem.",
+      "answer": "Consistency, availability, partition tolerance.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 4, "rationale": "Accurate."},
+          {"key": "reasoning_problem_solving", "applicable": false, "rating": null, "rationale": "N/A", "non_applicable_reason": "Skipped."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 3, "rationale": "Lists terms."},
+          {"key": "practical_application", "applicable": true, "rating": 3, "rationale": "Brief."},
+          {"key": "clarity_precision", "applicable": true, "rating": 4, "rationale": "Clear."}
+        ],
+        "strengths": ["Lists all three."], "weaknesses": ["Missing trade-off."],
+        "improved_answer": "Explain CP vs AP during partitions.", "interview_tip": "Use a concrete split-brain example."
+      },
+      "expected": {"status": "not_evaluable", "score": null, "tolerance": 0.0, "applicable_weight": 75, "score_is_fallback": true}
+    },
+    {
+      "id": "INT-06",
+      "group": "evaluation_integrity",
+      "scenario": "missing_dimension",
+      "rubric_type": "Technical",
+      "question": "Explain REST.",
+      "answer": "Stateless resource-based HTTP APIs.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "practical_application", "applicable": true, "rating": 3, "rationale": "Good."}
+        ],
+        "strengths": ["Good."], "weaknesses": ["Brief."],
+        "improved_answer": "Expand constraints.", "interview_tip": "Cite statelessness."
+      },
+      "expected": {"status": "not_evaluable", "score": null, "tolerance": 0.0, "score_is_fallback": true}
+    },
+    {
+      "id": "INT-07",
+      "group": "evaluation_integrity",
+      "scenario": "duplicate_dimension",
+      "rubric_type": "Technical",
+      "question": "Explain REST.",
+      "answer": "Stateless resource-based HTTP APIs.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "technical_correctness", "applicable": true, "rating": 4, "rationale": "Duplicate."},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "practical_application", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "clarity_precision", "applicable": true, "rating": 3, "rationale": "Good."}
+        ],
+        "strengths": ["Good."], "weaknesses": ["Brief."],
+        "improved_answer": "Expand constraints.", "interview_tip": "Cite statelessness."
+      },
+      "expected": {"status": "not_evaluable", "score": null, "tolerance": 0.0, "score_is_fallback": true}
+    },
+    {
+      "id": "INT-08",
+      "group": "evaluation_integrity",
+      "scenario": "invalid_dimension_name",
+      "rubric_type": "Technical",
+      "question": "Explain REST.",
+      "answer": "Stateless resource-based HTTP APIs.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "practical_application", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "clarity_precision", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "vibe_check", "applicable": true, "rating": 4, "rationale": "Bogus dimension."}
+        ],
+        "strengths": ["Good."], "weaknesses": ["Brief."],
+        "improved_answer": "Expand constraints.", "interview_tip": "Cite statelessness."
+      },
+      "expected": {"status": "not_evaluable", "score": null, "tolerance": 0.0, "score_is_fallback": true}
+    },
+    {
+      "id": "INT-09",
+      "group": "evaluation_integrity",
+      "scenario": "rating_below_zero",
+      "rubric_type": "Technical",
+      "question": "Explain TCP.",
+      "answer": "Reliable ordered stream.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": -1, "rationale": "Out of range."},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "practical_application", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "clarity_precision", "applicable": true, "rating": 3, "rationale": "Good."}
+        ],
+        "strengths": ["Good."], "weaknesses": ["Brief."],
+        "improved_answer": "Add handshake.", "interview_tip": "Contrast UDP."
+      },
+      "expected": {"status": "not_evaluable", "score": null, "tolerance": 0.0, "score_is_fallback": true}
+    },
+    {
+      "id": "INT-10",
+      "group": "evaluation_integrity",
+      "scenario": "rating_above_four",
+      "rubric_type": "Technical",
+      "question": "Explain TCP.",
+      "answer": "Reliable ordered stream.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 5, "rationale": "Out of range."},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "practical_application", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "clarity_precision", "applicable": true, "rating": 3, "rationale": "Good."}
+        ],
+        "strengths": ["Good."], "weaknesses": ["Brief."],
+        "improved_answer": "Add handshake.", "interview_tip": "Contrast UDP."
+      },
+      "expected": {"status": "not_evaluable", "score": null, "tolerance": 0.0, "score_is_fallback": true}
+    },
+    {
+      "id": "INT-11",
+      "group": "evaluation_integrity",
+      "scenario": "invalid_null_rating_when_applicable",
+      "rubric_type": "Technical",
+      "question": "Explain TCP.",
+      "answer": "Reliable ordered stream.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": null, "rationale": "Missing rating."},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "practical_application", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "clarity_precision", "applicable": true, "rating": 3, "rationale": "Good."}
+        ],
+        "strengths": ["Good."], "weaknesses": ["Brief."],
+        "improved_answer": "Add handshake.", "interview_tip": "Contrast UDP."
+      },
+      "expected": {"status": "not_evaluable", "score": null, "tolerance": 0.0, "score_is_fallback": true}
+    },
+    {
+      "id": "INT-12",
+      "group": "evaluation_integrity",
+      "scenario": "invalid_rating_when_non_applicable",
+      "rubric_type": "Technical",
+      "question": "Explain TCP.",
+      "answer": "Reliable ordered stream.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "practical_application", "applicable": false, "rating": 2, "rationale": "N/A with rating.", "non_applicable_reason": "N/A"},
+          {"key": "clarity_precision", "applicable": true, "rating": 3, "rationale": "Good."}
+        ],
+        "strengths": ["Good."], "weaknesses": ["Brief."],
+        "improved_answer": "Add handshake.", "interview_tip": "Contrast UDP."
+      },
+      "expected": {"status": "not_evaluable", "score": null, "tolerance": 0.0, "score_is_fallback": true}
+    },
+    {
+      "id": "INT-13",
+      "group": "evaluation_integrity",
+      "scenario": "missing_na_reason",
+      "rubric_type": "Technical",
+      "question": "Explain TCP.",
+      "answer": "Reliable ordered stream.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "practical_application", "applicable": false, "rating": null, "rationale": "  ", "non_applicable_reason": ""},
+          {"key": "clarity_precision", "applicable": true, "rating": 3, "rationale": "Good."}
+        ],
+        "strengths": ["Good."], "weaknesses": ["Brief."],
+        "improved_answer": "Add handshake.", "interview_tip": "Contrast UDP."
+      },
+      "expected": {"status": "not_evaluable", "score": null, "tolerance": 0.0, "score_is_fallback": true}
+    },
+    {
+      "id": "INT-14",
+      "group": "evaluation_integrity",
+      "scenario": "fabricated_excerpt_and_resume_ref",
+      "rubric_type": "Technical",
+      "question": "Explain caching.",
+      "answer": "Store hot read data in Redis with a TTL.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 3, "rationale": "Correct.", "supporting_excerpt": "built Kubernetes federation across 50 clusters"},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 3, "rationale": "Good.", "supporting_excerpt": "L1-L2"},
+          {"key": "completeness_relevance", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "practical_application", "applicable": true, "rating": 3, "rationale": "Good."},
+          {"key": "clarity_precision", "applicable": true, "rating": 3, "rationale": "Good."}
+        ],
+        "strengths": ["Accurate TTL caching."], "weaknesses": ["No eviction policy."],
+        "improved_answer": "Mention LRU or LFU eviction.", "interview_tip": "Clarify invalidation strategy."
+      },
+      "expected": {"status": "partial", "score": 7.5, "tolerance": 0.0, "applicable_weight": 100, "rejected_excerpts_count": 2}
+    },
+    {
+      "id": "INT-15",
+      "group": "evaluation_integrity",
+      "scenario": "empty_answer",
+      "rubric_type": "Technical",
+      "question": "Explain caching.",
+      "answer": "   \t\n  ",
+      "mock_payload": null,
+      "expected": {"status": "not_evaluable", "score": null, "tolerance": 0.0, "score_is_fallback": true}
+    },
+    {
+      "id": "INT-16",
+      "group": "evaluation_integrity",
+      "scenario": "json_repair_failure",
+      "rubric_type": "Technical",
+      "question": "Explain caching.",
+      "answer": "Store hot read data in Redis.",
+      "mock_raw": "not valid json whatsoever {{{",
+      "expected": {"status": "fallback", "score": null, "tolerance": 0.0, "score_is_fallback": true}
+    },
+    {
+      "id": "INT-17",
+      "group": "evaluation_integrity",
+      "scenario": "provider_timeout_error",
+      "rubric_type": "Technical",
+      "question": "Explain caching.",
+      "answer": "Store hot read data in Redis.",
+      "mock_error": "Request timed out while contacting provider.",
+      "expected": {"status": "error", "score": null, "tolerance": 0.0}
+    },
+    {
+      "id": "BND-01",
+      "group": "boundaries",
+      "scenario": "lowest_valid_all_zero",
+      "rubric_type": "Technical",
+      "question": "Explain B-tree indexing.",
+      "answer": "A B-tree is a CSS framework for animations.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 0, "rationale": "Incorrect."},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 0, "rationale": "Incorrect."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 0, "rationale": "Off-topic."},
+          {"key": "practical_application", "applicable": true, "rating": 0, "rationale": "None."},
+          {"key": "clarity_precision", "applicable": true, "rating": 0, "rationale": "Incorrect definition."}
+        ],
+        "strengths": ["Attempted response."], "weaknesses": ["Completely inaccurate."],
+        "improved_answer": "Describe balanced tree pages enabling O(log n) lookups.", "interview_tip": "Flag uncertainty rather than guessing unrelated concepts."
+      },
+      "expected": {"status": "valid", "score": 0.0, "tolerance": 0.0, "applicable_weight": 100, "score_is_fallback": false}
+    },
+    {
+      "id": "BND-02",
+      "group": "boundaries",
+      "scenario": "highest_valid_all_four",
+      "rubric_type": "HR",
+      "question": "Describe leading a difficult migration.",
+      "answer": "I led the schema migration with dual writes, shadow reads, automated diff verification, rollback gates, zero downtime, and documented lessons learned.",
+      "mock_payload": {
+        "rubric_type": "HR",
+        "dimensions": [
+          {"key": "relevance", "applicable": true, "rating": 4, "rationale": "Direct."},
+          {"key": "specificity_examples", "applicable": true, "rating": 4, "rationale": "Specific."},
+          {"key": "ownership_actions", "applicable": true, "rating": 4, "rationale": "Owned."},
+          {"key": "outcome_reflection", "applicable": true, "rating": 4, "rationale": "Clear result."},
+          {"key": "communication_clarity", "applicable": true, "rating": 4, "rationale": "Concise."}
+        ],
+        "strengths": ["Strong leadership."], "weaknesses": ["None noted."],
+        "improved_answer": "Continue pairing rollout metrics with ownership.", "interview_tip": "Share timeline scope."
+      },
+      "expected": {"status": "valid", "score": 10.0, "tolerance": 0.0, "applicable_weight": 100}
+    },
+    {
+      "id": "BND-03",
+      "group": "boundaries",
+      "scenario": "halfway_all_two",
+      "rubric_type": "Technical",
+      "question": "Explain mutex vs semaphore.",
+      "answer": "Both control thread access to shared state.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 2, "rationale": "Incomplete."},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 2, "rationale": "Basic."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 2, "rationale": "Partial."},
+          {"key": "practical_application", "applicable": true, "rating": 2, "rationale": "Partial."},
+          {"key": "clarity_precision", "applicable": true, "rating": 2, "rationale": "Basic."}
+        ],
+        "strengths": ["Identifies synchronization purpose."], "weaknesses": ["No ownership vs counting distinction."],
+        "improved_answer": "Contrast exclusive lock ownership with counting permits.", "interview_tip": "Include deadlock risk."
+      },
+      "expected": {"status": "valid", "score": 5.0, "tolerance": 0.0, "applicable_weight": 100}
+    },
+    {
+      "id": "BND-04",
+      "group": "boundaries",
+      "scenario": "round_half_up_2_125_to_2_13",
+      "rubric_type": "Technical",
+      "question": "Explain virtual memory.",
+      "answer": "It maps program addresses to physical memory pages.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 1, "rationale": "Very brief."},
+          {"key": "reasoning_problem_solving", "applicable": true, "rating": 1, "rationale": "Minimal."},
+          {"key": "completeness_relevance", "applicable": true, "rating": 1, "rationale": "Incomplete."},
+          {"key": "practical_application", "applicable": true, "rating": 0, "rationale": "None."},
+          {"key": "clarity_precision", "applicable": true, "rating": 0, "rationale": "Under-explained."}
+        ],
+        "strengths": ["Mentions address mapping."], "weaknesses": ["No page tables, TLB, or isolation."],
+        "improved_answer": "Cover page tables, TLB caching, and swap.", "interview_tip": "Explain process isolation benefits."
+      },
+      "expected": {"status": "valid", "score": 2.13, "tolerance": 0.0, "applicable_weight": 100}
+    },
+    {
+      "id": "BND-05",
+      "group": "boundaries",
+      "scenario": "hr_na_w90",
+      "rubric_type": "HR",
+      "question": "Tell me about handling a missed milestone.",
+      "answer": "I flagged the risk two days early, trimmed non-core scope with product, delivered core functionality on time, and adjusted sprint estimation buffers afterward.",
+      "mock_payload": {
+        "rubric_type": "HR",
+        "dimensions": [
+          {"key": "relevance", "applicable": true, "rating": 4, "rationale": "Direct."},
+          {"key": "specificity_examples", "applicable": true, "rating": 3, "rationale": "Concrete."},
+          {"key": "ownership_actions", "applicable": true, "rating": 3, "rationale": "Proactive."},
+          {"key": "outcome_reflection", "applicable": true, "rating": 4, "rationale": "Strong learning."},
+          {"key": "communication_clarity", "applicable": false, "rating": null, "rationale": "Omitted.", "non_applicable_reason": "Written snippet not judged for delivery."}
+        ],
+        "strengths": ["Proactive risk escalation."], "weaknesses": ["None major."],
+        "improved_answer": "Note how stakeholders reacted.", "interview_tip": "Keep mitigation steps explicit."
+      },
+      "expected": {"status": "valid", "score": 8.75, "tolerance": 0.0, "applicable_weight": 90}
+    },
+    {
+      "id": "BND-06",
+      "group": "boundaries",
+      "scenario": "hr_exact_threshold_w80",
+      "rubric_type": "HR",
+      "question": "What motivates your interest in backend reliability?",
+      "answer": "I like diagnosing subtle failure modes, writing deterministic tests, and seeing latency graphs stay flat during traffic spikes.",
+      "mock_payload": {
+        "rubric_type": "HR",
+        "dimensions": [
+          {"key": "relevance", "applicable": true, "rating": 4, "rationale": "Directly answers motivation prompt."},
+          {"key": "specificity_examples", "applicable": true, "rating": 3, "rationale": "Specific interests."},
+          {"key": "ownership_actions", "applicable": false, "rating": null, "rationale": "Not asked.", "non_applicable_reason": "Non-behavioral motivation question."},
+          {"key": "outcome_reflection", "applicable": true, "rating": 3, "rationale": "Reflects impact preference."},
+          {"key": "communication_clarity", "applicable": true, "rating": 4, "rationale": "Crisp."}
+        ],
+        "strengths": ["Clear motivation."], "weaknesses": ["Could link to one concrete example."],
+        "improved_answer": "Pair with a short anecdote.", "interview_tip": "Be authentic."
+      },
+      "expected": {"status": "valid", "score": 8.59, "tolerance": 0.0, "applicable_weight": 80}
+    },
+    {
+      "id": "BND-07",
+      "group": "boundaries",
+      "scenario": "hr_below_threshold_w75",
+      "rubric_type": "HR",
+      "question": "Why this team?",
+      "answer": "Great engineering culture.",
+      "mock_payload": {
+        "rubric_type": "HR",
+        "dimensions": [
+          {"key": "relevance", "applicable": false, "rating": null, "rationale": "N/A", "non_applicable_reason": "Skipped."},
+          {"key": "specificity_examples", "applicable": true, "rating": 1, "rationale": "Generic."},
+          {"key": "ownership_actions", "applicable": true, "rating": 2, "rationale": "Limited."},
+          {"key": "outcome_reflection", "applicable": true, "rating": 2, "rationale": "Limited."},
+          {"key": "communication_clarity", "applicable": true, "rating": 3, "rationale": "Clear."}
+        ],
+        "strengths": ["Brief."], "weaknesses": ["Too generic."],
+        "improved_answer": "Cite specific team domain.", "interview_tip": "Research the product."
+      },
+      "expected": {"status": "not_evaluable", "score": null, "tolerance": 0.0, "applicable_weight": 75, "score_is_fallback": true}
+    },
+    {
+      "id": "BND-08",
+      "group": "boundaries",
+      "scenario": "single_applicable_tech_dim_w40",
+      "rubric_type": "Technical",
+      "question": "Explain consistent hashing.",
+      "answer": "Maps nodes and keys on a ring.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "technical_correctness", "applicable": true, "rating": 3, "rationale": "Correct core idea."},
+          {"key": "reasoning_problem_solving", "applicable": false, "rating": null, "rationale": "N/A", "non_applicable_reason": "Not judged."},
+          {"key": "completeness_relevance", "applicable": false, "rating": null, "rationale": "N/A", "non_applicable_reason": "Not judged."},
+          {"key": "practical_application", "applicable": false, "rating": null, "rationale": "N/A", "non_applicable_reason": "Not judged."},
+          {"key": "clarity_precision", "applicable": false, "rating": null, "rationale": "N/A", "non_applicable_reason": "Not judged."}
+        ],
+        "strengths": ["Core idea right."], "weaknesses": ["Too sparse."],
+        "improved_answer": "Explain virtual nodes.", "interview_tip": "Mention rebalancing cost."
+      },
+      "expected": {"status": "not_evaluable", "score": null, "tolerance": 0.0, "applicable_weight": 40, "score_is_fallback": true}
+    },
+    {
+      "id": "BND-09",
+      "group": "boundaries",
+      "scenario": "all_dimensions_na_w0",
+      "rubric_type": "HR",
+      "question": "Ambiguous prompt.",
+      "answer": "Could you clarify?",
+      "mock_payload": {
+        "rubric_type": "HR",
+        "dimensions": [
+          {"key": "relevance", "applicable": false, "rating": null, "rationale": "N/A", "non_applicable_reason": "Ambiguous prompt."},
+          {"key": "specificity_examples", "applicable": false, "rating": null, "rationale": "N/A", "non_applicable_reason": "Ambiguous prompt."},
+          {"key": "ownership_actions", "applicable": false, "rating": null, "rationale": "N/A", "non_applicable_reason": "Ambiguous prompt."},
+          {"key": "outcome_reflection", "applicable": false, "rating": null, "rationale": "N/A", "non_applicable_reason": "Ambiguous prompt."},
+          {"key": "communication_clarity", "applicable": false, "rating": null, "rationale": "N/A", "non_applicable_reason": "Ambiguous prompt."}
+        ],
+        "strengths": ["Politely requested clarification."], "weaknesses": ["Prompt unusable."],
+        "improved_answer": "Clarify expectations first.", "interview_tip": "Ask targeted clarifying questions."
+      },
+      "expected": {"status": "not_evaluable", "score": null, "tolerance": 0.0, "applicable_weight": 0, "score_is_fallback": true}
+    },
+    {
+      "id": "BND-10",
+      "group": "boundaries",
+      "scenario": "single_applicable_custom_rubric_w100",
+      "scoring_mode": "custom_rubric",
+      "rubric_type": "Technical",
+      "custom_rubric": [
+        {"key": "solo_dimension", "label": "Solo Criterion", "weight": 100, "description": "Boundary check for a single 100-weight dimension."}
+      ],
+      "question": "Single criterion boundary check.",
+      "answer": "Solid single-criterion answer.",
+      "mock_payload": {
+        "rubric_type": "Technical",
+        "dimensions": [
+          {"key": "solo_dimension", "applicable": true, "rating": 3, "rationale": "3/4 equals 7.50."}
+        ]
+      },
+      "expected": {"status": "valid", "score": 7.5, "tolerance": 0.0, "applicable_weight": 100}
+    }
+  ]
+}

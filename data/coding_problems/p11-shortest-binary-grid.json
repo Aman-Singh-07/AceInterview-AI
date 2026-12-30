@@ -1,0 +1,170 @@
+{
+  "schema_version": "1.0",
+  "problem_id": "p11-shortest-binary-grid",
+  "problem_version": "1.0.0",
+  "title": "Shortest Path Through a Binary Grid",
+  "difficulty": "Hard",
+  "topics": [
+    "Graphs",
+    "BFS",
+    "Matrix"
+  ],
+  "role_tags": [
+    "General Software Engineering",
+    "Backend Engineering",
+    "AI/ML Engineering",
+    "Competitive Programming"
+  ],
+  "skills": [
+    "BFS",
+    "Shortest Path",
+    "Grid Traversal"
+  ],
+  "statement": "An automated warehouse robot moves across an R x C grid where 0 marks an open aisle and 1 marks a blocked storage rack. Moving one step up, down, left, or right costs 1 step (no diagonal moves). Find the minimum number of steps required to travel from the top-left cell (0, 0) to the bottom-right cell (R - 1, C - 1). Output -1 if the start or destination is blocked or if no open path exists.",
+  "input_format": "Line 1 contains integers R and C (1 <= R, C <= 100). The next R lines each contain C space-separated values (0 or 1).",
+  "output_format": "Print a single integer: the minimum step count (0 for an open 1x1 grid), or -1 if unreachable.",
+  "constraints": [
+    "1 <= R, C <= 100",
+    "Each cell is either 0 (open) or 1 (blocked).",
+    "4-directional movement only (no diagonals).",
+    "Expected time complexity: O(R * C), space complexity: O(R * C)."
+  ],
+  "examples": [
+    {
+      "input": "3 3\n0 0 1\n1 0 0\n1 1 0",
+      "output": "4",
+      "explanation": "One shortest path: (0,0)->(0,1)->(1,1)->(1,2)->(2,2) takes 4 steps."
+    },
+    {
+      "input": "1 1\n0",
+      "output": "0",
+      "explanation": "Robot already starts at the destination."
+    }
+  ],
+  "hints": [
+    "Every valid move to an adjacent open cell has equal cost (1 step), so the first time a level-order exploration reaches the goal is guaranteed to be shortest.",
+    "Use Breadth-First Search (BFS) with a FIFO queue and a distance/visited array matching the grid dimensions.",
+    "Immediately return -1 if the start or destination cell is blocked (1), return 0 for an open 1x1 grid, and mark cells visited when enqueuing so none are processed twice."
+  ],
+  "expected_time": "35 mins",
+  "expected_time_complexity": "O(R * C)",
+  "expected_space_complexity": "O(R * C)",
+  "complexity_explanation": "Each of the R * C cells and its 4 orthogonal neighbors are inspected at most once, giving O(R * C) time and O(R * C) space for the distance array and queue.",
+  "starter_code": {
+    "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Use flat integer arrays as a BFS queue (avoid Array.shift O(n))",
+    "python": "import sys\n\nraw = sys.stdin.read()\n# Use collections.deque for O(1) pops",
+    "cpp": "#include <iostream>\n\nint main() {\n    // Use std::deque or vector queue\n    return 0;\n}",
+    "java": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        // Use int[] queue arrays\n    }\n}"
+  },
+  "supported_languages": [
+    "javascript",
+    "python",
+    "cpp",
+    "java"
+  ],
+  "public_test_suite_id": "suite-p11-shortest-binary-grid",
+  "test_suite_version": "1.0.0",
+  "public_tests": [
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p11_tc01",
+      "name": "Simple 3x3 maze",
+      "stdin": "3 3\n0 0 1\n1 0 0\n1 1 0\n",
+      "expected_stdout": "4",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "example",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Basic 4-directional shortest route."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p11_tc02",
+      "name": "Unreachable wall",
+      "stdin": "3 3\n0 0 0\n1 1 1\n0 0 0\n",
+      "expected_stdout": "-1",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "normal",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Horizontal wall seals bottom row."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p11_tc03",
+      "name": "Open 1x1 grid",
+      "stdin": "1 1\n0\n",
+      "expected_stdout": "0",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "empty_or_minimum",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Already at target; 0 steps."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p11_tc04",
+      "name": "Blocked 1x1 grid",
+      "stdin": "1 1\n1\n",
+      "expected_stdout": "-1",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "boundary",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Single cell blocked must return -1."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p11_tc05",
+      "name": "Start cell blocked",
+      "stdin": "2 2\n1 0\n0 0\n",
+      "expected_stdout": "-1",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "adversarial",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Catches BFS skipping start-cell validation."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p11_tc06",
+      "name": "Destination blocked",
+      "stdin": "2 2\n0 0\n0 1\n",
+      "expected_stdout": "-1",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "adversarial",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Catches marking destination reachable without checking cell value."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p11_tc07",
+      "name": "Winding 7x7 snake path",
+      "stdin": "7 7\n0 0 0 0 0 0 0\n1 1 1 1 1 1 0\n0 0 0 0 0 0 0\n0 1 1 1 1 1 1\n0 0 0 0 0 0 0\n1 1 1 1 1 1 0\n0 0 0 0 0 0 0\n",
+      "expected_stdout": "24",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "stress",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Single forced serpentine route of exact length 24 steps."
+    }
+  ],
+  "provenance": {
+    "content_origin": "aceinterview_original",
+    "author": "AceInterview Engineering",
+    "created_version": "1.0.0",
+    "license_note": "Original AceInterview educational content; separate from third-party browser runtime dependency licenses.",
+    "review_note": "Warehouse BFS binary-grid problem independently authored with exact 7x7 spiral length 24.",
+    "reference_outputs_independently_derived": true
+  },
+  "content_origin": "aceinterview_original",
+  "verification_status": "verified"
+}

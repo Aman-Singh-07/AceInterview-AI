@@ -1,170 +1,98 @@
 # AceInterview AI
 
-**End-to-end AI interview preparation and career readiness platform built with Python, Flask, and IBM Watsonx.ai.**
+**Privacy-first, anonymous interview preparation studio built with Python, Flask, browser-local code execution, and optional AI evaluation.**
 
-AceInterview AI guides candidates from a PDF resume to a tailored mock interview, a timed coding challenge with advisory static code review, a 90-day career roadmap, a context-aware AI Career Coach, and a printable evaluation report—all connected through centralized server-side session state.
+AceInterview AI helps candidates prepare for one target opportunity per temporary session—no registration, no permanent student profile, and no long-term preparation history. Core tools (curated DSA coding practice in four languages, deterministic study planning, career tracks, and consolidated report export) work without AI credentials; optional AI-backed stages add resume extraction, role-tailored mock interviews, static code review, 90-day roadmaps, and a Career Coach when configured.
 
 [![CI/CD](https://github.com/Aman-Singh-07/AceInterview-AI/actions/workflows/ci.yml/badge.svg)](https://github.com/Aman-Singh-07/AceInterview-AI/actions/workflows/ci.yml)
 ![Python 3.13](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
 ![Flask 3.1](https://img.shields.io/badge/Flask-3.1-000000?logo=flask&logoColor=white)
-![IBM Watsonx.ai](https://img.shields.io/badge/IBM_Watsonx-AI-0F62FE)
 ![Bootstrap 5.3](https://img.shields.io/badge/Bootstrap-5.3-7952B3?logo=bootstrap&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
 
 ---
 
-## Live Demo
+## Live Demo & Branch Status
 
-- **Current Hosted Deployment:** [https://aceinterview-ai-26i2.onrender.com/](https://aceinterview-ai-26i2.onrender.com/)
+- **Existing Hosted URL:** [https://aceinterview-ai-26i2.onrender.com/](https://aceinterview-ai-26i2.onrender.com/)
 
-> **Release Status Note:** The live Render deployment currently serves the earlier `main` commit (`5c3915a`). The hardened architecture, accessibility redesign, `app:create_app()` Gunicorn configuration, `/health` endpoint, tests, and preview screenshots documented below represent the **improved local release branch (`fix/security-privacy-hardening`)**, awaiting final approval and deployment.
-
----
-
-## Overview & Problem Statement
-
-Interview preparation is often fragmented across disconnected tools: static question banks ignore a candidate's actual resume, standalone ATS checkers provide no structured follow-up practice, and coding judges check outputs without explaining code readability, complexity, or career skill gaps.
-
-**AceInterview AI** unifies these stages into one session-coordinated web workflow powered by IBM Watsonx.ai foundation models (`meta-llama/llama-3-3-70b-instruct` by default, swappable across IBM Granite and Mistral models via environment configuration).
+> **Release Status:** The hosted Render deployment at the existing URL above reflects an earlier `main` revision and has **not** yet been updated to this branch. The consolidated features documented here (unified `/roadmap` Preparation Workspace, unified `/report` with offline HTML download, dual-theme design system, temporary session lifecycle, verified 12-problem DSA bank, browser-local four-language execution, and third-party licensing notices) reside on `fix/production-regression` pending review and release approval.
 
 ---
 
-## Core Features
+## Product Principles & Anonymous Session Model
 
-- **Resume Intelligence & ATS Gap Analysis** — Validates PDF uploads (`<= 5 MB`, `%PDF-` signature, parseable structure), extracts text locally via `pdfplumber`, runs asynchronous background analysis via `JobManager`, deletes temporary PDFs immediately afterward, and visualizes ATS compatibility, resume-predicted baseline readiness, detected skills, and skill gaps.
-- **Personalized Mock Interviews** — Configures `HR`, `Technical`, or `Mixed` interviews grounded in the candidate's target role and resume skills. Evaluates each response on a `0–10` scale with strengths, areas to improve, sample stronger answers, and interview tips, concluding with an explicit completion summary before advancing.
-- **Timed Coding Challenge (`Python`, `Java`, `C++`, `JavaScript`)** — Generates algorithmic coding problems tailored to the candidate's role and difficulty level, with a countdown timer, tab indentation, duplicate submission protection, and failure recovery.
-- **IBM BOB Advisory Static Code Review** — A prompt-engineered review persona powered by IBM Watsonx.ai evaluates code statically across five bounded scoring axes (`Logic 40`, `Syntax 20`, `Readability 15`, `Complexity 15`, `Edge Cases 10`), returning Big-O estimates, feedback, potential bugs, and improvements **without compiling or executing user code**.
-- **90-Day Career Roadmap & AI Career Coach** — Synthesizes official stage scores and skill gaps into a cached 30/60/90-day learning plan, automatically invalidating outdated roadmaps when upstream assessments change, alongside a context-aware chat coach.
-- **Printable Candidate Evaluation Report** — Summarizes ATS, Interview, Coding, Deterministic Stage Average, and AI-Estimated Readiness with explicit status labels (`Completed`, `In Progress`, `Not Attempted`, `Fallback Result`, `Outdated`) and CSP-safe browser Print / Save-as-PDF support.
+**One opportunity = One temporary preparation session.**
 
----
-
-## Screenshots (Improved Local Release Preview)
-
-> Captured locally from the improved release candidate (`fix/security-privacy-hardening`) using a synthetic PDF resume, isolated temporary sessions, and mocked AI responses. The currently hosted Render URL still reflects the earlier `main` version until deployed.
-
-| Landing Page | Resume Analysis Dashboard |
-|:---:|:---:|
-| ![Landing Page](docs/images/preview/landing.png) | ![Resume Analysis Dashboard](docs/images/preview/dashboard.png) |
-| *5-stage readiness overview and locked nav state* | *ATS score, baseline estimate, skills, and progress stepper* |
-
-| AI Mock Interview | Coding Challenge Workspace |
-|:---:|:---:|
-| ![AI Mock Interview](docs/images/preview/interview.png) | ![Coding Challenge Workspace](docs/images/preview/coding.png) |
-| *Structured feedback, sample answer, and explicit next step* | *Timed editor, language selector, and static-analysis notice* |
-
-| IBM BOB Code Review | Candidate Evaluation Report |
-|:---:|:---:|
-| ![IBM BOB Code Review](docs/images/preview/review.png) | ![Candidate Evaluation Report](docs/images/preview/report.png) |
-| *5-axis static breakdown, Big-O, and advisory feedback* | *Print-ready grid separating stage average vs. AI readiness* |
-
-| 90-Day Career Roadmap & AI Coach | Mobile Interface (`390x844`) |
-|:---:|:---:|
-| ![Career Roadmap and AI Coach](docs/images/preview/roadmap.png) | ![Mobile Dashboard Interface](docs/images/preview/mobile.png) |
-| *Phased 30/60/90-day plan and contextual coach chat* | *Responsive dark layout with zero horizontal overflow* |
-
-*(Original earlier-release screenshots remain preserved under `docs/images/` for historical reference.)*
+- **No mandatory accounts:** Temporary anonymous preparation sessions only; no permanent student profile, login, or cross-opportunity history.
+- **Session & upload retention:** Server-side resume, assessment, fact-review, and planner data stay scoped to your temporary Flask session (automatically expiring after **24 hours** of inactivity). Uploaded PDFs are validated (`<= 5 MB`, `%PDF-` signature, parseable structure), bound to per-session owner tokens, and swept after analysis or abandonment (**15 minutes** max cleanup retention).
+- **Start Fresh:** Clicking **Start Fresh** calls `POST /api/session/clear`, deletes the server session and opportunity data, and clears only this app's four opportunity browser-storage keys (`ace_practice_drafts_v1`, `ace_practice_tests_v1`, `ace_practice_history_v1`, `ace_local_practice_last_run_v1`).
+- **Appearance preference (`ace_theme_preference_v1`)** is intentionally independent of preparation data and survives Start Fresh and session deletion.
+- **External AI processing & browser execution:** Browser-local `Run Code` / `Run Tests` executes inside the isolated `browser_runner/` origin without sending candidate code to a compiler server. When **AI features are enabled and invoked** (resume analysis, mock interviews, AI code review, roadmap generation, Career Coach), extracted/submitted prompts and code are sent to the configured external AI provider (**IBM watsonx.ai**) with basic contact-info redaction; full anonymization and provider-side deletion/retention guarantees are not claimed.
 
 ---
 
-## User Workflow
+## Navigation & Non-Blocking Workflow
 
-1. **Upload Resume (`/upload`)** — Select a target role and upload a text-readable PDF (`<= 5 MB`).
-2. **Analyze Dashboard (`/dashboard`)** — Poll background analysis job to view ATS compatibility, baseline estimate, detected/missing skills, and suggestions.
-3. **Mock Interview (`/interview`)** — Complete tailored HR/Technical/Mixed questions, review per-answer feedback, and explicitly choose to proceed.
-4. **Coding Challenge (`/coding` -> `/coding/result`)** — Solve an algorithmic prompt in Python, Java, C++, or JavaScript and inspect IBM BOB's 5-axis static review.
-5. **Career Roadmap & Coach (`/roadmap`)** — Generate the cached 30/60/90-day plan and ask follow-up questions to the AI Career Coach.
-6. **Evaluation Report (`/report`)** — Review consolidated stage statuses and save/print to PDF via browser print dialog.
+Every tool can be opened independently—users are never forced through every stage before practicing coding, planning study tasks, or viewing a partial report.
 
----
+| Primary Navigation | Route | Purpose |
+|:---|:---|:---|
+| **Home** (brand link) | `/` | Product overview and quick entry points |
+| **Resume** | `/upload` | Upload and analyze a PDF resume (`<= 5 MB`) for an opportunity |
+| **Dashboard** | `/dashboard` | Deterministic resume match, evidence disclosures, and fact review/corrections |
+| **Prepare** | `/roadmap` | Unified workspace: AI 90-day plan + Career Coach, local DSA curriculum, editable 5-track career planner, weekly schedule, and tasks |
+| **Interview** | `/interview` | Role-only or resume-grounded HR, Technical, or Mixed mock interview with presets, follow-ups, and Study Next topics |
+| **Coding** | `/coding` | Curated 12-problem DSA bank with browser-local JavaScript, Python, C++, and Java execution, custom tests, hints, and optional AI static review (`/coding/result`) |
+| **Report** | `/report` | Consolidated evidence-based evaluation report (Sections A–I, provenance matrix, print view, and direct offline HTML download) |
 
-## System Architecture
-
-```mermaid
-flowchart TB
-    Browser["Candidate Browser (Bootstrap 5.3 + Vanilla JS)"]
-    Flask["Flask App Factory & 5 Blueprints (CSRF, Rate Limiter, CSP)"]
-    State["session_manager.py & JobManager (Atomic UUIDv4 JSON + RLock)"]
-    Agents["Domain Agents & string.Template Prompts"]
-    Repair["json_cleaner.py (7-Stage Repair) + Typed Fallbacks"]
-    Client["granite_client.py (Thread-Safe Singleton, 4-Worker Pool, Tenacity)"]
-    Watsonx["IBM Watsonx.ai Chat Completions API"]
-    Disk["Local Filesystem (flask_session/, transient uploads/)"]
-
-    Browser --> Flask
-    Flask --> State
-    State --> Disk
-    Flask --> Agents
-    Agents --> Repair
-    Repair --> Client
-    Client --> Watsonx
-```
-
-### AI Agent & Assessment Pipeline
-
-| Stage | Agent Module | Prompt Module | Key Output |
-|:---|:---|:---|:---|
-| **Resume Analysis** | `agents/resume/resume_agent.py` | `prompts/prompt_templates.py` | ATS score, baseline estimate, skills, gaps, recommendations |
-| **Question Generation** | `agents/interview/interview_agent.py` | `prompts/interview_prompt.py` | Validated list of role/difficulty-tailored questions |
-| **Answer Evaluation** | `agents/interview/interview_evaluator.py` | `prompts/interview_prompt.py` | Clamped `0–10` score, strengths, weaknesses, sample answer, tip |
-| **Coding Problem** | `agents/coding/coding_agent.py` | `prompts/coding_prompt.py` | Structured algorithmic problem, examples, constraints, hints |
-| **Code Review (IBM BOB)** | `agents/coding/code_review.py` | `prompts/coding_prompt.py` | Bounded 5-axis static scores (`0–100`), Big-O, bugs, suggestions |
-| **Roadmap & Coach** | `agents/roadmap/roadmap_agent.py` | `prompts/roadmap_prompt.py` | Cached 30/60/90-day milestones and context-aware chat replies |
+**Legacy Route Compatibility:** `/planner` redirects (`302`) to `/roadmap#study-planner` (preserving allowlisted `?tab=...` parameters), and `/progress-report` redirects (`302`) to `/report`. Existing `/api/planner/*` and `/api/progress-report` JSON endpoints remain intact.
 
 ---
 
-## Technical Highlights & Design Decisions
+## Core Modules
 
-- **App Factory Entry Point (`app:create_app()`):** Eliminated duplicate import-time initialization so Gunicorn and `pytest` construct isolated application instances cleanly.
-- **Bounded AI Concurrency & Fault Tolerance:** `granite_client.py` uses a thread-safe singleton, `httpx.Timeout` (`read=45s`), `tenacity` retries (up to 3 attempts with exponential backoff), and a non-blocking 4-worker chat slot pool so hung calls fail fast without leaking threads.
-- **7-Stage JSON Repair & Fallback Integrity:** `utils/json_cleaner.py` strips fences/preambles, extracts balanced JSON blocks, fixes trailing commas/truncations, and unwraps single-key envelopes; explicit `is_fallback`, `is_partial`, and `score_is_fallback` flags guarantee fallback defaults are never stored as official scores, while legitimate `0` scores are preserved.
-- **Brace-Safe Prompts:** Code review prompts use `string.Template` rather than `str.format()` so Java, C++, and JavaScript braces pass verbatim to IBM BOB.
-- **Revision-Aware Caching & Sync:** Upstream score updates automatically invalidate cached roadmaps so the dashboard, roadmap, Career Coach, and final report always stay synchronized.
+### 1. Resume Intelligence & Fact Review (`/upload`, `/dashboard`)
+- Validates PDF uploads and runs asynchronous background analysis with retry recovery.
+- Deterministic Python rubric scoring over AI-extracted, source-line-verified claims (never blindly trusting LLM-generated scores).
+- Phase 9C-C **fact review and corrections** let users edit, add, or exclude extracted facts within the session; edits are labeled `Edited by you` / `Not independently verified` and never recalculate the deterministic ATS score.
+
+### 2. Mock Interviews (`/interview`)
+- Supports both **resume-grounded** mode and **role-only** mode (with no fabricated resume context).
+- Quick, Standard, and Comprehensive presets across **HR**, **Technical**, and **Mixed** interviews.
+- Rubric-weighted evaluation calculated deterministically by Python from AI dimension ratings, plus bounded follow-up questions and per-question **Study next** recommendations (marking deterministic fallbacks explicitly).
+
+### 3. Coding Practice & Local Four-Language Execution (`/coding`, `/coding/result`)
+- Curated **12-problem** original DSA problem bank (`4 Easy`, `5 Medium`, `3 Hard`) with public tests, hints, and complexity notes (zero paid execution APIs).
+- Optional separate-origin browser runner (`CODE_RUNNER_ORIGIN`) executes JavaScript (Web Worker), Python (Pyodide), C++ (Clang-WASM), and Java (TeaVM-Javac + AceCompat) locally in the browser; local practice results are labeled **Browser-local practice — untrusted** and never alter server-side scores.
+- Optional AI static code review evaluates submitted source code text across five bounded axes (`Logic 40`, `Syntax 20`, `Readability 15`, `Complexity 15`, `Edge Cases 10`) **without executing code against hidden tests**. Server-verified sandboxed DSA grading is explicitly labeled unavailable.
+
+### 4. Unified Preparation Workspace (`/roadmap`)
+- Combines the optional **AI 90-Day Roadmap & AI Career Coach** with the zero-cost **DSA Curriculum**, editable **5-Track Career Planner**, **Study Schedule**, and **Preparation Tasks**.
+- Planning, track customization, scheduling, and self-reported task tracking work completely without AI credentials (`ai_not_configured` notice shown transparently).
+- Regenerating the AI roadmap preserves all existing `planner_state` tasks, custom skills, and weekly settings.
+
+### 5. Consolidated Report & Direct Download (`/report`, `/report/download`)
+- Single evidence-based report covering Sections **A–I** plus an **Evidence Provenance Matrix & Freshness** table.
+- Supports partial and skipped stages honestly—missing assessments are labeled `Skipped / Unassessed` (never scored as `0%`), and no arbitrary composite readiness score is fabricated.
+- Splits answered interview feedback cleanly into **HR** and **Technical** sections while omitting raw interview transcripts, source code, uploaded filenames, and contact info.
+- `GET /report/download` streams a self-contained offline HTML report (`aceinterview-report.html`) generated in memory with embedded print CSS, zero `<script>` tags, zero external URLs, zero temp files on disk, `Cache-Control: no-store`, and `X-Content-Type-Options: nosniff`.
+- On-screen `/report` supports both Light and Dark themes; printing and the downloaded standalone HTML file use a high-readability print-friendly Light layout regardless of the active screen theme.
 
 ---
 
-## Security, Privacy & Reliability
+## Appearance & Dual-Theme Design System
 
-- **CSRF & Rate Limiting:** All `POST` endpoints enforce `X-CSRFToken` via `Flask-WTF`; `Flask-Limiter` applies `5/min` on heavy AI endpoints, `30/min; 180/hr` on interview answers, `60/min; 600/hr` on job status polling, and exempts `/health`.
-- **Upload & Path Containment:** Validates `.pdf` extension, `5 MB` max size, `%PDF-` signature, and `pdfplumber` structure; enforces canonical path containment, rejects symlinks, binds resumes/jobs to per-session owner tokens (`403` on cross-session access), and deletes temporary PDFs in `finally:` immediately after analysis.
-- **Browser Hardening & Accessibility:** Enforces `CSP` (`script-src 'self' https://cdn.jsdelivr.net; img-src 'self' data:`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, safe DOM APIs (zero `.innerHTML` / `onclick=`), dark-mode WCAG 2.2 AA contrast tokens (`#0F172A`, `#1E293B`, `#78A9FF`), skip links, ARIA live regions, and `prefers-reduced-motion`.
-- **Production Config Guards:** `FLASK_ENV=production` enforces `SESSION_COOKIE_SECURE=True` by default, rejects weak/missing `SECRET_KEY` (`< 16` chars or placeholder), and blocks `FLASK_DEBUG=1`.
+AceInterview AI uses a centralized **Calm Professional Blue + Neutral Slate** semantic design-token system (`static/css/main.css`) supporting three equal-quality appearance choices in the shared navbar:
 
----
+- **Light** — soft off-white canvas (`#F7F8FA`), white cards (`#FFFFFF`), slate text (`#172033` / `#4B596D`), calm blue actions (`#3157D5`).
+- **Dark** — deep navy/slate canvas (`#0D1321`), elevated surfaces (`#151E2E` / `#1D2A40`), crisp text (`#EEF2F8` / `#B1BDD0`), accessible blue actions (`#6E8FFF` with `#0D1321` text; `#A6B9FF` links).
+- **System** *(default)* — follows `prefers-color-scheme`, updating dynamically when OS preferences change, and falls back safely to **Light** if preference detection is unavailable.
 
-## Technology Stack
-
-| Layer | Technologies |
-|:---|:---|
-| **Backend** | Python 3.13, Flask 3.1.3, Gunicorn 26.0.0 (`gthread`), Flask-Session 0.8.0, Flask-WTF 1.2.1, Flask-Limiter 3.8.0 |
-| **AI & Parsing** | IBM Watsonx.ai (`ibm_watsonx_ai 1.5.14`), Meta Llama 3.3 70B Instruct (default, Granite/Mistral swappable), `tenacity`, `pydantic`, `pdfplumber` |
-| **Frontend** | HTML5, Jinja2, CSS3 (custom dark design system), Bootstrap 5.3.2, Bootstrap Icons, Vanilla JS (ES6 Fetch) |
-| **Testing & CI/CD** | `pytest` 8.0.2 (`119` tests across `14` modules), `flake8` (CI), Docker (`python:3.13-slim`, `.dockerignore`), GitHub Actions |
-
----
-
-## Repository Structure
-
-```text
-AceInterview-AI/
-├── app.py                  # Flask app factory, security headers, /health
-├── config.py               # Environment config, model allowlist, prod checks
-├── extensions.py           # CSRFProtect and Flask-Limiter initialization
-├── Dockerfile / Procfile   # Single-worker gthread Gunicorn deployment
-├── .dockerignore           # Excludes .git, .env, sessions, uploads, caches
-├── .env.example            # Safe environment variable template
-├── agents/                 # Resume, interview, coding, review, roadmap agents
-├── prompts/                # Separated string.Template prompt definitions
-├── routes/                 # Five Flask Blueprints (upload, interview, coding, roadmap, report)
-├── schemas/                # TypedDict response contracts & fallback defaults
-├── services/               # Async background resume analysis service
-├── utils/                  # File/PDF validation, JSON repair, JobManager, session_manager
-├── templates/ & static/    # Jinja2 SSR views, accessible CSS tokens, CSP-safe JS
-├── tests/                  # 119 isolated pytest tests across 14 modules
-├── .github/workflows/      # CI/CD pipeline (flake8 -> pytest -> Docker build)
-└── docs/                   # Canonical SRS, MMMUT Practical 01, preview screenshots, historical docs
-```
+**Implementation details:**
+- Early synchronous CSP-safe initializer (`static/js/theme_init.js`) resolves and applies `data-bs-theme` before first paint to prevent Light/Dark flashing.
+- Stores only `'light' | 'dark' | 'system'` in `localStorage['ace_theme_preference_v1']`; fails safely when storage is disabled or corrupted and never creates a server-side preference record.
+- No global CSS inversion filters; respects `prefers-reduced-motion`; semantic token pairs are verified against WCAG 2.2 AA contrast thresholds via an automated validator (manual assistive-technology testing and broader cross-browser release gates remain pending).
 
 ---
 
@@ -180,46 +108,61 @@ python3 -m venv venv
 source venv/bin/activate          # Linux / WSL / macOS
 # venv\Scripts\Activate.ps1       # Windows PowerShell
 
-# 3. Install dependencies
-pip install -r requirements.txt
+# 3. Install dependencies (use requirements-dev.txt for local pytest tooling)
+pip install -r requirements-dev.txt
 
-# 4. Configure environment variables (copy safe template and fill locally)
+# 4. Copy the environment template and configure locally
 cp .env.example .env
 # Generate a strong SECRET_KEY:
 python3 -c "import secrets; print(secrets.token_hex(32))"
 
-# 5. Run the development server
+# 5. Start the development server
 python app.py
 ```
 
-Open `http://127.0.0.1:5000` in your browser. *(On local HTTP, leave `FLASK_ENV=development` so session cookies do not require HTTPS.)*
+Open `http://127.0.0.1:5000`. Leave `FLASK_ENV=development` on local plain HTTP so session cookies do not require HTTPS.
 
 ### Environment Variables
 
-| Variable | Required in Prod | Default / Example Placeholder | Purpose |
+| Variable | Required in Prod | Default / Example | Purpose |
 |:---|:---:|:---|:---|
-| `WATSONX_API_KEY` | Yes | `your_ibm_api_key_here` | IBM Cloud Watsonx.ai API key |
-| `WATSONX_PROJECT_ID` | Yes | `your_project_id_here` | IBM Watsonx.ai project identifier |
+| `WATSONX_API_KEY` | Yes (for AI features) | `your_ibm_api_key_here` | IBM Cloud Watsonx.ai API key |
+| `WATSONX_PROJECT_ID` | Yes (for AI features) | `your_project_id_here` | IBM Watsonx.ai project ID |
 | `WATSONX_URL` | No | `https://us-south.ml.cloud.ibm.com` | Watsonx service region URL |
 | `GRANITE_MODEL_ID` | No | `meta-llama/llama-3-3-70b-instruct` | Allowlisted model (`config.py: VALID_MODELS`) |
+| `CODE_RUNNER_ORIGIN` | No | `""` (disabled) | Optional isolated origin hosting `browser_runner/` |
 | `SECRET_KEY` | Yes (`>= 16` chars) | `<random-64-hex-chars>` | Signs Flask session cookies & CSRF tokens |
-| `FLASK_ENV` | Yes (`production`) | `development` | Enables strict production checks & `Secure` cookies |
+| `FLASK_ENV` | Yes (`production`) | `development` | Enables strict production validation & `Secure` cookies |
 | `FLASK_DEBUG` | Yes (`0`) | `0` | Disallowed when `FLASK_ENV=production` |
 | `SESSION_COOKIE_SECURE` | No | `True` in prod / `False` in dev | Set `0` only for local plain-HTTP Docker runs |
-| `PORT` | No | `5000` | Listening port (injected automatically by Render) |
+| `TRUST_PROXY_COUNT` | No | `0` | Reverse-proxy hop count for `ProxyFix` |
+| `RATELIMIT_STORAGE_URI` | No | `memory://` | Limiter storage (`memory://` requires `--workers 1`) |
+| `PORT` | No | `5000` | Listening port |
+
+---
+
+## Testing
+
+All automated tests run with isolated temporary storage and mocked AI inference (zero live external API calls):
+
+```bash
+WATSONX_API_KEY=mock_key WATSONX_PROJECT_ID=mock_id SECRET_KEY=test_secret_key \
+  pytest -q
+```
+
+Verified prior to Phase 9E at **`471 passed, 0 failed, 0 skipped`** on commit `50e4b66`, and verified at **`558 passed, 0 failed`** on commit `4ddf31f` (WSL Python 3.13 pytest).
 
 ---
 
 ## Deployment
 
-### Native Python (Render Production Service)
+### Render (Native Python 3)
 
-- **Build Command:** `pip install --upgrade pip && pip install -r requirements.txt`
-- **Start Command:** *(Replaces legacy `gunicorn app:app`, which is incompatible with the app-factory entry point)*
+- **Build Command:** `pip install -r requirements.txt`
+- **Start Command:**
   ```bash
   gunicorn --workers 1 --worker-class gthread --threads 8 --timeout 180 --graceful-timeout 30 --keep-alive 5 --bind 0.0.0.0:${PORT:-5000} "app:create_app()"
   ```
-- **Python Version:** `3.13` (set via Render `PYTHON_VERSION` env var)
 - **Health Check Path:** `/health` (returns HTTP `200`, `{"status": "ok"}`, rate-limit exempt)
 
 ### Docker
@@ -234,81 +177,54 @@ docker run -p 5000:5000 \
   aceinterview-ai
 ```
 
-*(Pass `SESSION_COOKIE_SECURE=0` only when accessing a local Docker container over plain HTTP.)*
+---
+
+## Key Routes
+
+### HTML Pages & Utility Endpoints
+- `GET /` — Landing page
+- `GET /upload` — Resume upload
+- `GET /dashboard` — Resume analysis dashboard & fact review (redirects to `/upload` if no session resume)
+- `GET /roadmap` — Unified Preparation Workspace (AI 90-day roadmap, Career Coach, DSA curriculum, career tracks, study schedule, tasks)
+- `GET /planner` — `302` redirect to `/roadmap[?tab=...]#study-planner`
+- `GET /interview` — Role-only or resume-grounded mock interview
+- `GET /coding` & `GET /coding/result` — Curated DSA bank, browser-local practice, and AI static review
+- `GET /report` — Consolidated evaluation report (Sections A–I, dual-theme on screen, print-ready Light layout)
+- `GET /report/download` — Direct self-contained offline HTML report (`aceinterview-report.html`)
+- `GET /progress-report` — `302` redirect to `/report`
+- `GET /licenses/` — Public MIT scope, third-party licenses, notices, and corresponding-source links (`/licenses/THIRD_PARTY_NOTICES.md`, `/licenses/LICENSES/*`)
+- `GET /health` — Liveness probe (`{"status": "ok"}`)
+
+### JSON APIs *(all `POST` routes enforce `X-CSRFToken`)*
+- `POST /api/upload`, `POST /api/session/clear`, `POST /api/dashboard/start`, `GET /api/dashboard/status/<job_id>`
+- `POST /api/interview/start`, `POST /api/interview/answer`, `GET /api/interview/state`
+- `GET /api/coding/problems`, `GET /api/coding/problems/<id>`, `POST /api/coding/problems/<id>/select`, `POST /api/coding/generate`, `POST /api/coding/submit`
+- `POST /api/roadmap/generate`, `POST /api/roadmap/chat`
+- `GET /api/planner/state`, `POST /api/planner/profile`, `POST /api/planner/progress`, `POST /api/planner/recommendation/action`, `POST /api/planner/track/skill`, `POST /api/planner/plan/regenerate`, `POST /api/planner/reset`
+- `GET /api/progress-report`
 
 ---
 
-## Testing
+## Known Limitations
 
-All tests use isolated temporary directories and mocked IBM Watsonx inference (no live API calls required):
-
-```bash
-WATSONX_API_KEY=mock_key WATSONX_PROJECT_ID=mock_id SECRET_KEY=test_secret_key \
-  pytest tests/ -v
-```
-
-Latest verified result on the local release candidate: **`119 passed, 348 warnings`** (`Flask-Session 0.8.0` deprecation notices and `Flask-Limiter` in-memory warning), plus Python `py_compile`, JavaScript `node --check`, `git diff --check`, and headless Chrome CDP checks across `320px`–`1440px` viewports.
+- AI features require external provider availability and credentials; unconfigured deployments honestly surface `ai_not_configured` while keeping local planning, coding practice, and reporting usable.
+- AI static code review inspects source text without executing candidate code against hidden tests; server-verified sandboxed DSA grading is not available.
+- Browser-local coding execution results stay in `localStorage` as untrusted personal practice overlays and require `CODE_RUNNER_ORIGIN` to be configured.
+- Single-worker Gunicorn (`--workers 1 --threads 8`) is required when using filesystem sessions and in-memory rate limits.
+- Sessions expire after 24 hours of inactivity and do not retain historical trends or sync across devices.
+- Formal cross-browser QA (Firefox/Safari) and full manual screen-reader/axe-core audits remain pending outside the automated suite and Chromium checks.
 
 ---
 
-## API & Page Routes
+## License, Third-Party Notices & Author
 
-### HTML Pages & Probe
-| Method | Path | Description |
-|:---|:---|:---|
-| `GET` | `/` | Landing page |
-| `GET` | `/upload` | Resume upload interface |
-| `GET` | `/dashboard` | AI resume analysis dashboard (redirects to `/upload` if no session resume) |
-| `GET` | `/interview` | Mock interview setup & chat |
-| `GET` | `/coding` | Timed coding challenge workspace |
-| `GET` | `/coding/result` | IBM BOB 5-axis static code review results |
-| `GET` | `/roadmap` | 90-day career roadmap & AI Career Coach |
-| `GET` | `/report` | Printable candidate evaluation report |
-| `GET` | `/health` | Lightweight liveness probe (`{"status": "ok"}`, rate-limit exempt) |
-
-### JSON APIs *(all `POST` endpoints require `X-CSRFToken`)*
-| Method | Endpoint | Rate Limit | Description |
-|:---|:---|:---|:---|
-| `POST` | `/api/upload` | `5/min` | Upload & validate PDF resume (`multipart/form-data`) |
-| `POST` | `/api/dashboard/start` | `5/min` | Start async resume analysis job |
-| `GET` | `/api/dashboard/status/<job_id>` | `60/min; 600/hr` | Poll analysis job state (`owner_token` redacted) |
-| `POST` | `/api/interview/start` | `5/min` | Generate role-tailored interview questions |
-| `POST` | `/api/interview/answer` | `30/min; 180/hr` | Submit & evaluate answer (`409` duplicate lock) |
-| `POST` | `/api/coding/generate` | `5/min` | Generate algorithmic coding problem |
-| `POST` | `/api/coding/submit` | `5/min` | Submit code (`Python`/`Java`/`C++`/`JavaScript`) for static review |
-| `POST` | `/api/roadmap/generate` | `5/min` | Generate & cache 90-day career roadmap |
-| `POST` | `/api/roadmap/chat` | `5/min` | Chat with context-aware AI Career Coach |
-
----
-
-## Documentation & Academic Records
-
-- **Canonical SRS:** [docs/SRS.md](docs/SRS.md) — Full IEEE-style specification (`FR-001`–`FR-022`, `NFR-001`–`NFR-017`, 9 Mermaid diagrams, Requirement Traceability Matrix).
-- **MMMUT BCS-355 Practical No. 1:** [docs/practicals/Practical_01_System_Analysis_and_SRS.md](docs/practicals/Practical_01_System_Analysis_and_SRS.md) — Concise, viva-ready laboratory record.
-- **Preserved Project Materials:** [AceInterview AI Problem Statement.pdf](AceInterview%20AI%20Problem%20Statement.pdf) and [AceInterview AI Project Submission.pptx](AceInterview%20AI%20Project%20Submission.pptx).
-
----
-
-## Known Limitations & Future Enhancements
-
-**Current Limitations**
-- Dependent on external IBM Watsonx.ai availability and credentials; outages trigger non-scored fallback states.
-- IBM BOB performs advisory **static** code analysis only—candidate code is never compiled or executed against unit tests.
-- Single-worker Gunicorn (`--workers 1 --threads 8`) is required due to filesystem sessions (`Flask-Session`), in-memory rate limits (`Flask-Limiter`), and process-local locks/caches.
-- ATS, baseline readiness, interview scores, and roadmap readiness are LLM-generated formative estimates, not certified hiring evaluations.
-- No persistent user accounts or database; sessions expire after 24 hours of inactivity.
-- Render's edge proxy enforces its own HTTP timeout externally, and full manual screen-reader/axe-core audits remain pending.
-
-**Future Enhancements**
-- Externalize sessions, rate limits, and job queues to Redis / Celery for horizontal scaling.
-- Optional user authentication and persistent assessment history.
-- Sandboxed code execution alongside static review.
-- Voice/video interview simulation and company-specific tracks.
-
----
-
-## License, Author & Acknowledgements
-
-- **License:** [MIT License](LICENSE) — © 2026 Aman Singh.
+- **Original Project Code — MIT License:** The root [LICENSE](LICENSE) (© 2026 Aman Singh) applies **strictly to original AceInterview AI project code**.
+- **Third-Party Components:** Third-party Python/frontend dependencies and self-hosted browser compiler/runtime components (including OpenJDK `jdk21` `javac` under `GPL-2.0-only WITH Classpath-exception-2.0`, TeaVM/HPPC/Apache Harmony/Joda-Time-derived code under `Apache-2.0`, Mozilla Rhino `1.7.15` & Pyodide `0.29.5` under `MPL-2.0`, ThreeTen-Backport/OW2 ASM/JZlib/NetBSD `fts` under `BSD-3-Clause`, Unicode CLDR `37`/data files, CPython `3.13.2` under `PSF-2.0`, and LLVM/Clang `22.1.8` under `Apache-2.0 WITH LLVM-exception`) **retain their own respective licenses and copyright ownership**. Users redistributing those components must comply with their applicable third-party license terms.
+- **Full Notices & License Texts:** See the in-app `/licenses/` page, [licenses/THIRD_PARTY_NOTICES.md](licenses/THIRD_PARTY_NOTICES.md), [licenses/LICENSES/](licenses/LICENSES/), and [browser_runner/THIRD_PARTY_NOTICES.md](browser_runner/THIRD_PARTY_NOTICES.md).
+- **Corresponding Source Links:**
+  - OpenJDK `jdk21` (`890adb6410dab4606a4f26a942aed02fb2f55387`): [openjdk/jdk21@890adb64](https://github.com/openjdk/jdk21/tree/890adb6410dab4606a4f26a942aed02fb2f55387) *(bundled in the prepared corresponding-source release asset; pending public GitHub Release publication)*
+  - Mozilla Rhino `1.7.15`: [rhino-1.7.15-sources.jar (Maven Central)](https://repo1.maven.org/maven2/org/mozilla/rhino/1.7.15/rhino-1.7.15-sources.jar)
+  - Pyodide `0.29.5`: [pyodide/pyodide v0.29.5](https://github.com/pyodide/pyodide/releases/tag/0.29.5)
+  - `teavm-javac` (`b414fa1f`): [konsoletyper/teavm-javac@b414fa1f](https://github.com/konsoletyper/teavm-javac/tree/b414fa1fa7601ac21c593893a0a3f45607061698)
+- **Manual Pre-Release Note:** Manual ownership/contributor confirmation and upstream license-header confirmation for `memfs.wasm.gz` remain open before public redistribution. Notice collection and archive preparation do not constitute formal legal certification.
 - **Author:** **Aman Singh** — [GitHub (@Aman-Singh-07)](https://github.com/Aman-Singh-07) · [LinkedIn](https://www.linkedin.com/in/aman-singh-3a4a06327/)
-- **Acknowledgements:** IBM SkillsBuild & AICTE Internship program, IBM Watsonx.ai, Meta Llama 3.3, Flask, and Bootstrap.

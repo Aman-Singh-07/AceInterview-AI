@@ -1,0 +1,4 @@
+# Development and test dependencies (Phase 9F-B).
+-r requirements.txt
+pytest==9.0.3
+pytest-flask==1.3.0

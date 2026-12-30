@@ -1,0 +1,805 @@
+{
+  "schema_version": "1.0",
+  "catalogue_version": "2026.12.1",
+  "mode": "smoke",
+  "browser": "edge",
+  "browser_version": "Edg/159.0.4402.78",
+  "verified_at": "2026-12-26T12:51:51.182Z",
+  "execution_environment": "browser_runner isolated cross-origin iframes (real Web Workers)",
+  "total_problems_checked": 3,
+  "total_reference_solutions": 12,
+  "total_executions": 84,
+  "total_passed": 84,
+  "total_failed": 0,
+  "all_passed": true,
+  "failures": [],
+  "matrix": {
+    "p01-running-total": {
+      "javascript": {
+        "passed": 7,
+        "total": 7,
+        "all_passed": true,
+        "max_duration_ms": 22,
+        "total_duration_ms": 130,
+        "cases": [
+          {
+            "test_case_id": "p01_tc01",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 22,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p01_tc02",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 16,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p01_tc03",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 20,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p01_tc04",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 18,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p01_tc05",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 18,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p01_tc06",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 19,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p01_tc07",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 18,
+            "cachedCompile": false
+          }
+        ]
+      },
+      "python": {
+        "passed": 7,
+        "total": 7,
+        "all_passed": true,
+        "max_duration_ms": 29,
+        "total_duration_ms": 94,
+        "cases": [
+          {
+            "test_case_id": "p01_tc01",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 29,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p01_tc02",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 12,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p01_tc03",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 10,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p01_tc04",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 11,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p01_tc05",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 10,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p01_tc06",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 10,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p01_tc07",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 12,
+            "cachedCompile": true
+          }
+        ]
+      },
+      "cpp": {
+        "passed": 7,
+        "total": 7,
+        "all_passed": true,
+        "max_duration_ms": 5755,
+        "total_duration_ms": 5815,
+        "cases": [
+          {
+            "test_case_id": "p01_tc01",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 5755,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p01_tc02",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 13,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p01_tc03",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 9,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p01_tc04",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 9,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p01_tc05",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 9,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p01_tc06",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 9,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p01_tc07",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 12,
+            "cachedCompile": true
+          }
+        ]
+      },
+      "java": {
+        "passed": 7,
+        "total": 7,
+        "all_passed": true,
+        "max_duration_ms": 2430,
+        "total_duration_ms": 10960,
+        "cases": [
+          {
+            "test_case_id": "p01_tc01",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 2430,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p01_tc02",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 1568,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p01_tc03",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 1399,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p01_tc04",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 1432,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p01_tc05",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 1289,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p01_tc06",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 1358,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p01_tc07",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 1484,
+            "cachedCompile": false
+          }
+        ]
+      }
+    },
+    "p07-subarrays-target-sum": {
+      "javascript": {
+        "passed": 7,
+        "total": 7,
+        "all_passed": true,
+        "max_duration_ms": 18,
+        "total_duration_ms": 117,
+        "cases": [
+          {
+            "test_case_id": "p07_tc01",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 18,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p07_tc02",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 15,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p07_tc03",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 17,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p07_tc04",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 18,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p07_tc05",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 18,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p07_tc06",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 16,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p07_tc07",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 15,
+            "cachedCompile": false
+          }
+        ]
+      },
+      "python": {
+        "passed": 7,
+        "total": 7,
+        "all_passed": true,
+        "max_duration_ms": 11,
+        "total_duration_ms": 65,
+        "cases": [
+          {
+            "test_case_id": "p07_tc01",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 11,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p07_tc02",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 9,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p07_tc03",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 10,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p07_tc04",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 9,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p07_tc05",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 8,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p07_tc06",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 8,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p07_tc07",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 9,
+            "cachedCompile": true
+          }
+        ]
+      },
+      "cpp": {
+        "passed": 7,
+        "total": 7,
+        "all_passed": true,
+        "max_duration_ms": 4092,
+        "total_duration_ms": 4154,
+        "cases": [
+          {
+            "test_case_id": "p07_tc01",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 4092,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p07_tc02",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 10,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p07_tc03",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 10,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p07_tc04",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 10,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p07_tc05",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 11,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p07_tc06",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 10,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p07_tc07",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 10,
+            "cachedCompile": true
+          }
+        ]
+      },
+      "java": {
+        "passed": 7,
+        "total": 7,
+        "all_passed": true,
+        "max_duration_ms": 1494,
+        "total_duration_ms": 10058,
+        "cases": [
+          {
+            "test_case_id": "p07_tc01",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 1389,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p07_tc02",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 1494,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p07_tc03",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 1417,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p07_tc04",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 1484,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p07_tc05",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 1389,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p07_tc06",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 1393,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p07_tc07",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 1493,
+            "cachedCompile": false
+          }
+        ]
+      }
+    },
+    "p11-shortest-binary-grid": {
+      "javascript": {
+        "passed": 7,
+        "total": 7,
+        "all_passed": true,
+        "max_duration_ms": 20,
+        "total_duration_ms": 117,
+        "cases": [
+          {
+            "test_case_id": "p11_tc01",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 20,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p11_tc02",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 16,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p11_tc03",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 17,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p11_tc04",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 17,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p11_tc05",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 16,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p11_tc06",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 16,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p11_tc07",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 15,
+            "cachedCompile": false
+          }
+        ]
+      },
+      "python": {
+        "passed": 7,
+        "total": 7,
+        "all_passed": true,
+        "max_duration_ms": 12,
+        "total_duration_ms": 67,
+        "cases": [
+          {
+            "test_case_id": "p11_tc01",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 12,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p11_tc02",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 9,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p11_tc03",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 9,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p11_tc04",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 8,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p11_tc05",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 10,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p11_tc06",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 9,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p11_tc07",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 11,
+            "cachedCompile": true
+          }
+        ]
+      },
+      "cpp": {
+        "passed": 7,
+        "total": 7,
+        "all_passed": true,
+        "max_duration_ms": 3264,
+        "total_duration_ms": 3323,
+        "cases": [
+          {
+            "test_case_id": "p11_tc01",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 3264,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p11_tc02",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 11,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p11_tc03",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 10,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p11_tc04",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 13,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p11_tc05",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 10,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p11_tc06",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 8,
+            "cachedCompile": true
+          },
+          {
+            "test_case_id": "p11_tc07",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 9,
+            "cachedCompile": true
+          }
+        ]
+      },
+      "java": {
+        "passed": 7,
+        "total": 7,
+        "all_passed": true,
+        "max_duration_ms": 4839,
+        "total_duration_ms": 17912,
+        "cases": [
+          {
+            "test_case_id": "p11_tc01",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 1431,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p11_tc02",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 1471,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p11_tc03",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 2825,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p11_tc04",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 4839,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p11_tc05",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 1797,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p11_tc06",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 2237,
+            "cachedCompile": false
+          },
+          {
+            "test_case_id": "p11_tc07",
+            "status": "PASSED",
+            "exitCode": 0,
+            "truncated": false,
+            "durationMs": 3313,
+            "cachedCompile": false
+          }
+        ]
+      }
+    }
+  },
+  "mutations": null
+}

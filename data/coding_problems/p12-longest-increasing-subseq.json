@@ -1,0 +1,168 @@
+{
+  "schema_version": "1.0",
+  "problem_id": "p12-longest-increasing-subseq",
+  "problem_version": "1.0.0",
+  "title": "Longest Increasing Subsequence Length",
+  "difficulty": "Hard",
+  "topics": [
+    "Dynamic Programming",
+    "Binary Search"
+  ],
+  "role_tags": [
+    "General Software Engineering",
+    "AI/ML Engineering",
+    "Competitive Programming"
+  ],
+  "skills": [
+    "Dynamic Programming",
+    "Binary Search",
+    "Patience Sorting"
+  ],
+  "statement": "A project planner assigns an integer priority score to each of n milestones in order. Find the length of the longest strictly increasing subsequence of milestone priorities (elements need not be contiguous, and equal priorities cannot both appear in the subsequence).",
+  "input_format": "Line 1 contains n (0 <= n <= 10000). If n > 0, line 2 contains n space-separated integers (-10^9 <= a[i] <= 10^9).",
+  "output_format": "Print a single integer: the length of the longest strictly increasing subsequence (0 if n == 0).",
+  "constraints": [
+    "0 <= n <= 10000",
+    "-10^9 <= a[i] <= 10^9",
+    "Strictly increasing: duplicate values do NOT extend the subsequence.",
+    "Expected time complexity: O(n log n), space complexity: O(n)."
+  ],
+  "examples": [
+    {
+      "input": "8\n10 20 1 2 30 3 4 5",
+      "output": "5",
+      "explanation": "The longest strictly increasing subsequence is [1, 2, 3, 4, 5] (length 5)."
+    },
+    {
+      "input": "5\n7 7 7 7 7",
+      "output": "1",
+      "explanation": "Because the subsequence must be strictly increasing, the length is 1."
+    }
+  ],
+  "hints": [
+    "Among all strictly increasing subsequences of the same length, keeping the one with the smallest ending value maximizes options for future elements.",
+    "Maintain a sorted `tails` array and update it using binary search (patience-sorting DP) instead of comparing every pair of indices.",
+    "Use lower_bound (first index where tails[idx] >= x) — NOT upper_bound — so duplicate values replace an equal tail rather than extending the subsequence length."
+  ],
+  "expected_time": "35 mins",
+  "expected_time_complexity": "O(n log n)",
+  "expected_space_complexity": "O(n)",
+  "complexity_explanation": "Each element performs one binary search over `tails`, achieving O(n log n) time and O(n) space — scaling far better than the classic O(n^2) DP approach on large inputs.",
+  "starter_code": {
+    "javascript": "// Browser JS Worker: use readAll() or readline() for stdin\nconst raw = readAll();\n// Maintain tails[] using lower_bound binary search",
+    "python": "import sys\n\nraw = sys.stdin.read()\n# Use bisect.bisect_left(tails, x)",
+    "cpp": "#include <iostream>\n\nint main() {\n    // Use std::lower_bound on tails\n    return 0;\n}",
+    "java": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        // Maintain tails[] and int len with lower_bound\n    }\n}"
+  },
+  "supported_languages": [
+    "javascript",
+    "python",
+    "cpp",
+    "java"
+  ],
+  "public_test_suite_id": "suite-p12-longest-increasing-subseq",
+  "test_suite_version": "1.0.0",
+  "public_tests": [
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p12_tc01",
+      "name": "Patience tail replacement",
+      "stdin": "8\n10 20 1 2 30 3 4 5\n",
+      "expected_stdout": "5",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "example",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Tests replacing larger tails with smaller candidates to reach [1, 2, 3, 4, 5] (length 5)."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p12_tc02",
+      "name": "Strictly decreasing",
+      "stdin": "5\n9 7 5 3 1\n",
+      "expected_stdout": "1",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "normal",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Any single value has length 1."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p12_tc03",
+      "name": "Empty input",
+      "stdin": "0\n",
+      "expected_stdout": "0",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "empty_or_minimum",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Zero elements yields length 0."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p12_tc04",
+      "name": "Single element",
+      "stdin": "1\n-5\n",
+      "expected_stdout": "1",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "boundary",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Single negative milestone."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p12_tc05",
+      "name": "All equal duplicates",
+      "stdin": "5\n7 7 7 7 7\n",
+      "expected_stdout": "1",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "duplicates",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Catches upper_bound / non-strict <= bug."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p12_tc06",
+      "name": "Negative and extreme values",
+      "stdin": "6\n-1000000000 -500 -500 -10 0 1000000000\n",
+      "expected_stdout": "5",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "negative_zero_large",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "Duplicate -500 skipped while extremes preserved."
+    },
+    {
+      "schema_version": "1.0",
+      "test_case_id": "p12_tc07",
+      "name": "50x10 block-descending stress",
+      "stdin": "500\n10 9 8 7 6 5 4 3 2 1 20 19 18 17 16 15 14 13 12 11 30 29 28 27 26 25 24 23 22 21 40 39 38 37 36 35 34 33 32 31 50 49 48 47 46 45 44 43 42 41 60 59 58 57 56 55 54 53 52 51 70 69 68 67 66 65 64 63 62 61 80 79 78 77 76 75 74 73 72 71 90 89 88 87 86 85 84 83 82 81 100 99 98 97 96 95 94 93 92 91 110 109 108 107 106 105 104 103 102 101 120 119 118 117 116 115 114 113 112 111 130 129 128 127 126 125 124 123 122 121 140 139 138 137 136 135 134 133 132 131 150 149 148 147 146 145 144 143 142 141 160 159 158 157 156 155 154 153 152 151 170 169 168 167 166 165 164 163 162 161 180 179 178 177 176 175 174 173 172 171 190 189 188 187 186 185 184 183 182 181 200 199 198 197 196 195 194 193 192 191 210 209 208 207 206 205 204 203 202 201 220 219 218 217 216 215 214 213 212 211 230 229 228 227 226 225 224 223 222 221 240 239 238 237 236 235 234 233 232 231 250 249 248 247 246 245 244 243 242 241 260 259 258 257 256 255 254 253 252 251 270 269 268 267 266 265 264 263 262 261 280 279 278 277 276 275 274 273 272 271 290 289 288 287 286 285 284 283 282 281 300 299 298 297 296 295 294 293 292 291 310 309 308 307 306 305 304 303 302 301 320 319 318 317 316 315 314 313 312 311 330 329 328 327 326 325 324 323 322 321 340 339 338 337 336 335 334 333 332 331 350 349 348 347 346 345 344 343 342 341 360 359 358 357 356 355 354 353 352 351 370 369 368 367 366 365 364 363 362 361 380 379 378 377 376 375 374 373 372 371 390 389 388 387 386 385 384 383 382 381 400 399 398 397 396 395 394 393 392 391 410 409 408 407 406 405 404 403 402 401 420 419 418 417 416 415 414 413 412 411 430 429 428 427 426 425 424 423 422 421 440 439 438 437 436 435 434 433 432 431 450 449 448 447 446 445 444 443 442 441 460 459 458 457 456 455 454 453 452 451 470 469 468 467 466 465 464 463 462 461 480 479 478 477 476 475 474 473 472 471 490 489 488 487 486 485 484 483 482 481 500 499 498 497 496 495 494 493 492 491\n",
+      "expected_stdout": "50",
+      "comparison_mode": "normalized_lines",
+      "comparator_options": null,
+      "category": "stress",
+      "provenance": "curated_verified",
+      "test_suite_version": "1.0.0",
+      "description": "50 ascending blocks of 10 descending ints each -> exact LIS length 50."
+    }
+  ],
+  "provenance": {
+    "content_origin": "aceinterview_original",
+    "author": "AceInterview Engineering",
+    "created_version": "1.0.0",
+    "license_note": "Original AceInterview educational content; separate from third-party browser runtime dependency licenses.",
+    "review_note": "Milestone LIS O(n log n) problem independently authored with block-structure stress test.",
+    "reference_outputs_independently_derived": true
+  },
+  "content_origin": "aceinterview_original",
+  "verification_status": "verified"
+}

@@ -1,0 +1,19 @@
+# Extracted verbatim from browser_runner/assets/clang/bin/sysroot.tar.gz::include/c++/v1/__mdspan/mdspan.h (lines 1-15)
+# Similar NTESS Kokkos v4.0 copyright appears in 9 libc++ headers: __mdspan/{aligned_accessor,default_accessor,extents,
+# layout_left,layout_right,layout_stride,mdspan}.h, __fwd/mdspan.h, and __atomic/atomic_ref.h.
+
+// -*- C++ -*-
+//===----------------------------------------------------------------------===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//                        Kokkos v. 4.0
+//       Copyright (2022) National Technology & Engineering
+//               Solutions of Sandia, LLC (NTESS).
+//
+// Under the terms of Contract DE-NA0003525 with NTESS,
+// the U.S. Government retains certain rights in this software.
+//
+//===---------------------------------------------------------------------===//

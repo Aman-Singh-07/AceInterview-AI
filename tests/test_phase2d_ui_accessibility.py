@@ -16,25 +16,32 @@ class TestPhase2DUIAccessibility:
 
         csp = res.headers.get("Content-Security-Policy", "")
         assert "img-src 'self' data:" in csp
-        assert 'data-bs-theme="dark"' in html
+        assert 'data-theme-preference="system"' in html
+        assert 'data-bs-theme="light"' in html
+        assert 'theme_init.js' in html
         assert 'class="skip-link' in html
         assert 'href="#main-content"' in html
         assert '<main id="main-content"' in html
         assert 'aria-label="Toggle navigation"' in html
         assert 'rel="noopener noreferrer"' in html
 
-    def test_workflow_stepper_locks_analysis_until_resume_uploaded(self, client):
+    def test_single_navbar_locks_analysis_until_resume_uploaded(self, client):
+        # Phase 9C-B2: Navbar exposes non-blocking navigation to all preparation stages
+        # without aria-disabled lock spans, plus the Start Fresh session control.
         res = client.get("/upload")
         assert res.status_code == 200
         html = res.get_data(as_text=True)
 
-        assert 'aria-label="Assessment progress"' in html
-        assert 'aria-current="step"' in html
-        assert 'aria-disabled="true"' in html
-        assert "1. Resume" in html
-        assert "2. Analysis" in html
+        assert 'aria-label="Primary navigation"' in html
+        assert 'aria-current="page"' in html
+        assert 'aria-disabled="true"' not in html
+        assert 'data-action="start-fresh-opportunity"' in html
+        assert "workflow-stepper" not in html
+        assert "Dashboard" in html
+        assert "Resume" in html
+        assert "Prepare" in html
 
-    def test_workflow_stepper_reflects_completed_and_outdated_stages(self, client, synthetic_pdf_bytes):
+    def test_single_navbar_unlocks_dashboard_after_resume_upload(self, client, synthetic_pdf_bytes):
         import io
         up_res = client.post(
             "/api/upload",
@@ -46,49 +53,26 @@ class TestPhase2DUIAccessibility:
 
         with client.session_transaction() as sess:
             sess["analyzed_filename"] = filename
+            sess["analyzed_role"] = "Backend Engineer"
             sess["target_role"] = "Backend Engineer"
             sess["resume_status"] = "completed"
-            sess["resume_analysis"] = {
-                "ats_score": 82,
-                "interview_score": 74,
-                "is_fallback": False,
-                "is_partial": False,
-            }
-            sess["last_review"] = {
-                "total_score": 88,
-                "logic_score": 35,
-                "syntax_score": 18,
-                "readability_score": 13,
-                "complexity_score": 13,
-                "edge_cases_score": 9,
-                "language": "python",
-                "time_complexity": "O(n)",
-                "space_complexity": "O(n)",
-                "logic_feedback": "Good",
-                "syntax_feedback": "Valid",
-                "readability_feedback": "Clear",
-                "bugs": [],
-                "improvements": [],
-                "explanation": "Linear pass.",
-                "is_fallback": False,
-                "score_is_fallback": False,
-            }
-            sess["coding_status"] = "completed"
-            sess["coding_score"] = 88
-            sess["roadmap_stale"] = True
-            sess["roadmap_status"] = "completed"
-            sess["roadmap_data"] = {
-                "career_readiness": 80,
-                "roadmap": {"day_30": ["A"], "day_60": ["B"], "day_90": ["C"]},
-                "is_fallback": False,
-            }
+            sess["ats_score"] = 82
+            sess["resume_predicted_interview_score"] = 74
 
-        res = client.get(f"/dashboard?filename={filename}&role=Backend%20Engineer")
+        res = client.get("/dashboard")
         assert res.status_code == 200
         dash_html = res.get_data(as_text=True)
-        assert 'aria-disabled="true"' not in dash_html
-        assert "is-completed" in dash_html
-        assert "Outdated" in dash_html
+        # Phase 9C-B2: Navbar links stay navigable across stages while completion
+        # checkmarks remain gated on verified server-side stage completion.
+        assert 'href="/dashboard"' in dash_html
+        assert 'href="/interview"' in dash_html
+        assert 'href="/coding"' in dash_html
+        assert 'href="/roadmap"' in dash_html
+        assert 'href="/report"' in dash_html
+        # Navbar itself must expose zero aria-disabled lock spans
+        assert 'aria-disabled="true"' not in dash_html.split("</nav>")[0]
+        assert "workflow-stepper" not in dash_html
+        assert "Estimated ATS Match" in dash_html
 
     def test_upload_page_form_labels_and_recovery_controls(self, client):
         res = client.get("/upload")
@@ -105,6 +89,10 @@ class TestPhase2DUIAccessibility:
         assert "5 MB" in html
 
     def test_interview_page_labels_progress_and_live_region(self, client):
+        with client.session_transaction() as sess:
+            sess["analyzed_filename"] = "candidate.pdf"
+            sess["resume_status"] = "completed"
+            sess["ats_score"] = 80
         res = client.get("/interview")
         assert res.status_code == 200
         html = res.get_data(as_text=True)
@@ -117,6 +105,10 @@ class TestPhase2DUIAccessibility:
         assert 'aria-live="polite"' in html
 
     def test_coding_and_coding_result_advisory_and_accessibility(self, client):
+        with client.session_transaction() as sess:
+            sess["analyzed_filename"] = "candidate.pdf"
+            sess["resume_status"] = "completed"
+            sess["ats_score"] = 80
         res = client.get("/coding")
         assert res.status_code == 200
         coding_html = res.get_data(as_text=True)
@@ -125,7 +117,7 @@ class TestPhase2DUIAccessibility:
         assert 'for="code-diff"' in coding_html
         assert 'for="language-select"' in coding_html
         assert 'for="code-editor"' in coding_html
-        assert "Advisory Static Analysis" in coding_html
+        assert "AI-assisted static review" in coding_html
 
         with client.session_transaction() as sess:
             sess["last_review"] = {
@@ -152,7 +144,7 @@ class TestPhase2DUIAccessibility:
         assert res_result.status_code == 200
         result_html = res_result.get_data(as_text=True)
         assert result_html.count('role="progressbar"') == 5
-        assert "Advisory Static Analysis" in result_html
+        assert "AI-assisted static review" in result_html
         assert "Retry Coding Challenge" in result_html
 
     def test_dashboard_without_session_redirects_to_upload(self, client):
@@ -165,9 +157,16 @@ class TestPhase2DUIAccessibility:
         assert "Please upload and analyze your resume first." in followed.get_data(as_text=True)
 
     def test_roadmap_and_report_accessibility_and_print_layout(self, client):
+        # State 5: Roadmap unlocked, Final Report still locked
         with client.session_transaction() as sess:
-            sess["resume_filename"] = "candidate.pdf"
+            sess["analyzed_filename"] = "candidate.pdf"
             sess["target_role"] = "Software Engineer"
+            sess["resume_status"] = "completed"
+            sess["ats_score"] = 80
+            sess["interview_status"] = "completed"
+            sess["interview_score"] = 76
+            sess["coding_status"] = "completed"
+            sess["coding_score"] = 84
 
         res_rm = client.get("/roadmap")
         assert res_rm.status_code == 200
@@ -175,22 +174,40 @@ class TestPhase2DUIAccessibility:
         assert 'for="coach-input"' in rm_html
         assert 'id="coach-chat-history"' in rm_html
         assert 'aria-live="polite"' in rm_html
-        assert "Foundation &amp; Core Gaps" in rm_html
-        assert "Applied Projects &amp; Practice" in rm_html
-        assert "Mock Mastery &amp; Readiness" in rm_html
+        assert "Foundation and Skill Development" in rm_html
+        assert "Practical Projects and Applied Learning" in rm_html
+        assert "Interview Preparation and Career Readiness" in rm_html
+        # Phase 9C-B2: Partial report link is accessible even before roadmap completes
         assert 'href="/report"' in rm_html
+        assert 'id="report-locked-note"' in rm_html
+
+        # State 6: Roadmap completed unlocks Final Report
+        with client.session_transaction() as sess:
+            sess["roadmap_status"] = "completed"
+            sess["overall_readiness"] = 82
+
+        res_rm_done = client.get("/roadmap")
+        assert 'href="/report"' in res_rm_done.get_data(as_text=True)
 
         res_rep = client.get("/report")
         assert res_rep.status_code == 200
         rep_html = res_rep.get_data(as_text=True)
         assert '<meta name="viewport"' in rep_html
-        assert "<header class=\"report-header\">" in rep_html
-        assert "<main class=\"container report-container mx-auto\">" in rep_html
-        assert "@page" in rep_html
-        assert "@media print" in rep_html
-        assert "#0043CE" in rep_html
+        assert '<header class="report-header pr-header">' in rep_html
+        assert rep_html.count("<main ") == 1  # Single landmark (from base.html)
+        assert 'class="container report-container pr-sheet p-3 p-md-5 mx-auto"' in rep_html
+        # Phase 9E: On-screen /report follows the active theme (no forced light override)
+        assert '<div class="pr-body p-2 p-md-4">' in rep_html
         assert 'id="print-report-btn"' in rep_html
+        assert 'id="download-report-btn"' in rep_html
         assert "onclick=" not in rep_html.lower()
+        # Print rules moved into shared progress_report.css and self-contained download template
+        pr_css = _read_static("static/css/progress_report.css")
+        dl_tpl = _read_static("templates/report_download.html")
+        for src in (pr_css, dl_tpl):
+            assert "@page" in src
+            assert "@media print" in src
+            assert "#0043CE" in src
 
     def test_design_tokens_reduced_motion_and_safe_dom_scripts(self):
         main_css = _read_static("static/css/main.css")
@@ -201,20 +218,21 @@ class TestPhase2DUIAccessibility:
         roadmap_js = _read_static("static/js/roadmap.js")
         interview_js = _read_static("static/js/interview.js")
 
-        assert "--ibm-blue-text: #78A9FF;" in main_css
-        assert "--text-secondary: #CBD5E1;" in main_css
-        assert "--text-muted: #94A3B8;" in main_css
-        assert "#75B798" in main_css
-        assert "#EA868F" in main_css
+        assert "--link-text: #A6B9FF;" in main_css
+        assert "--text-secondary: #B1BDD0;" in main_css
+        assert "--text-muted: #8FA1B8;" in main_css
+        assert "--status-success: #7EE2A8;" in main_css
+        assert "--status-error: #FCA5A5;" in main_css
         for css_text in (main_css, anim_css, interview_css, roadmap_css, upload_css):
             assert "prefers-reduced-motion: reduce" in css_text
 
-        # Coach user bubbles must remain light text on blue background, not .text-dark
+        # Coach bubbles use semantic dual-theme classes (no hardcoded inline colors)
         assert "ms-auto text-dark" not in roadmap_js
-        assert "ms-auto text-white" in roadmap_js
+        assert "coach-msg-user" in roadmap_js
+        assert "coach-msg-ai" in roadmap_js
         assert "aria-valuenow" in interview_js
 
-        for js_name in ("main.js", "upload.js", "dashboard.js", "interview.js", "coding.js", "roadmap.js", "report.js"):
+        for js_name in ("theme_init.js", "main.js", "upload.js", "dashboard.js", "interview.js", "coding.js", "roadmap.js", "report.js"):
             js_src = _read_static(f"static/js/{js_name}")
             assert re.search(r"\.innerHTML\b", js_src) is None
             assert "onclick=" not in js_src.lower()

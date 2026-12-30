@@ -1,53 +1,279 @@
-/* Custom Scrollbar */
-.custom-scrollbar::-webkit-scrollbar { width: 8px; }
-.custom-scrollbar::-webkit-scrollbar-track { background: var(--bg-dark-slate); }
-.custom-scrollbar::-webkit-scrollbar-thumb { background-color: #475569; border-radius: 10px; }
+/* Coding Practice & Local Browser Runner — Dual-Theme Semantic Tokens (Phase 9E) */
+.custom-scrollbar::-webkit-scrollbar { width: 8px; height: 8px; }
+.custom-scrollbar::-webkit-scrollbar-track { background: var(--app-bg); }
+.custom-scrollbar::-webkit-scrollbar-thumb { background-color: var(--border-strong); border-radius: 10px; }
+
+/* Execution Mode Badges */
+.mode-badge {
+    font-weight: 500;
+    font-size: 0.78rem;
+    padding: 0.35rem 0.65rem;
+    border: 1px solid transparent;
+}
+
+.mode-badge-local {
+    background-color: var(--status-info-bg);
+    border-color: var(--status-info-border);
+    color: var(--status-info);
+}
+
+.mode-badge-ai {
+    background-color: var(--surface-secondary);
+    border-color: var(--action-primary);
+    color: var(--link-text);
+}
+
+.mode-badge-unavailable {
+    background-color: var(--surface-secondary);
+    border-color: var(--border-default);
+    color: var(--text-secondary);
+}
+
+.compat-banner {
+    background-color: var(--surface-secondary);
+    border-color: var(--border-default);
+    color: var(--text-secondary);
+}
 
 /* Code Editor & Responsive Split Layout */
 #code-editor {
-    min-height: 320px;
+    min-height: 240px;
     resize: vertical;
     font-size: 14px;
     line-height: 1.5;
     tab-size: 4;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 992px) {
     .coding-split-row {
-        height: 70vh;
-        min-height: 440px;
+        min-height: 580px;
     }
 
     .coding-pane {
-        height: 100%;
+        display: flex;
+        flex-direction: column;
     }
 
     #code-editor {
-        height: 100%;
-        resize: none;
-    }
-
-    .coding-result-detail {
-        max-height: 60vh;
+        flex: 1 1 auto;
+        min-height: 260px;
+        resize: vertical;
     }
 }
 
-/* Dark theme editor styling with accessible focus ring */
+/* Semantic editor styling (zero inversion filter; crisp in Light and Dark) */
 #code-editor,
-#code-editor:focus {
-    background-color: #0F172A !important;
-    color: #E2E8F0 !important;
-    border: 1px solid #334155 !important;
+#code-editor:focus,
+.runner-io-box,
+.runner-io-box:focus {
+    background-color: var(--surface-primary) !important;
+    color: var(--text-primary) !important;
+    border: 1px solid var(--interactive-outline) !important;
 }
 
-#code-editor:focus-visible {
-    outline: 2px solid var(--focus-ring, #78A9FF);
+#code-editor:focus-visible,
+.runner-io-box:focus-visible,
+.runner-output-box:focus-visible {
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
-    border-color: var(--ibm-blue-text, #78A9FF) !important;
-    box-shadow: 0 0 0 0.2rem rgba(120, 169, 255, 0.25);
+    border-color: var(--action-primary) !important;
+    box-shadow: 0 0 0 0.2rem var(--focus-ring-soft);
 }
 
 #prob-examples {
     white-space: pre-line;
-    color: #CBD5E1;
+    color: var(--text-secondary);
+}
+
+/* Browser-local execution console */
+.runner-console-card {
+    background-color: var(--surface-secondary) !important;
+}
+
+.runner-io-box {
+    font-size: 0.85rem;
+    min-height: 60px;
+    resize: vertical;
+}
+
+.runner-output-box {
+    background-color: var(--surface-console);
+    border: 1px solid var(--border-default);
+    border-radius: 0.375rem;
+    color: var(--text-primary);
+    padding: 0.6rem 0.75rem;
+    min-height: 110px;
+    max-height: 200px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.runner-stderr-box {
+    color: var(--status-error);
+}
+
+/* Visually hidden cross-origin runner iframe (never display:none to keep timers active) */
+.runner-frame-host {
+    position: fixed;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    bottom: 0;
+    left: 0;
+}
+
+.runner-iframe {
+    width: 1px;
+    height: 1px;
+    border: 0;
+}
+
+.privacy-disclosure p,
+.privacy-disclosure li {
+    line-height: 1.45;
+}
+
+/* Practice Test-Case Manager */
+.tc-card {
+    background-color: var(--surface-primary);
+    border: 1px solid var(--border-default);
+    border-radius: 0.5rem;
+    padding: 0.65rem 0.75rem;
+}
+
+.tc-card-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.tc-status-badge {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.72rem;
+    font-weight: 600;
+}
+
+.tc-status-PASSED { background-color: #166534; color: #FFFFFF; }
+.tc-status-WRONG_ANSWER { background-color: #991B1B; color: #FFFFFF; }
+.tc-status-COMPILATION_ERROR { background-color: #9A3412; color: #FFFFFF; }
+.tc-status-RUNTIME_ERROR { background-color: #9F1239; color: #FFFFFF; }
+.tc-status-TIME_LIMIT_EXCEEDED { background-color: #854D0E; color: #FFFFFF; }
+.tc-status-OUTPUT_LIMIT_EXCEEDED { background-color: #92400E; color: #FFFFFF; }
+.tc-status-CANCELLED { background-color: #475569; color: #FFFFFF; }
+.tc-status-INTERNAL_ERROR { background-color: #581C87; color: #FFFFFF; }
+
+.tc-diff-box {
+    background-color: var(--surface-console);
+    border: 1px solid var(--border-default);
+    border-radius: 0.375rem;
+    color: var(--text-primary);
+    padding: 0.45rem 0.6rem;
+    font-size: 0.78rem;
+    max-height: 150px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.tc-progress-bar {
+    height: 6px;
+}
+
+.tc-history-summary {
+    cursor: pointer;
+}
+
+.tc-history-row {
+    border-bottom: 1px solid var(--border-default);
+    padding: 0.25rem 0;
+}
+
+/* Curated Problem Bank */
+.pb-card {
+    background-color: var(--surface-primary);
+    border: 1px solid var(--border-default);
+    border-radius: 0.75rem;
+    transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.pb-card:hover,
+.pb-card:focus-within {
+    border-color: var(--action-primary);
+}
+
+.pb-diff-Easy {
+    background-color: var(--status-success-bg);
+    border: 1px solid var(--status-success-border);
+    color: var(--status-success);
+}
+
+.pb-diff-Medium {
+    background-color: var(--status-warning-bg);
+    border: 1px solid var(--status-warning-border);
+    color: var(--status-warning);
+}
+
+.pb-diff-Hard {
+    background-color: var(--status-error-bg);
+    border: 1px solid var(--status-error-border);
+    color: var(--status-error);
+}
+
+.pb-pre {
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 180px;
+    overflow: auto;
+}
+
+.tc-card-curated {
+    border-color: var(--status-success-border);
+    background-color: var(--status-success-bg);
+}
+
+.tc-prov-curated {
+    background-color: #166534;
+    color: #FFFFFF;
+}
+
+/* Guided Practice Workflow & Progressive Hints */
+.guided-steps {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 0.5rem;
+    font-size: 0.78rem;
+    padding: 0.45rem 0.75rem;
+    background-color: var(--surface-secondary);
+    border: 1px solid var(--border-default);
+    border-radius: 0.5rem;
+}
+
+.guided-step {
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
+.guided-step-active {
+    color: var(--link-text);
+    font-weight: 600;
+}
+
+.guided-sep {
+    color: var(--border-strong);
+}
+
+.hint-item {
+    border-bottom: 1px solid var(--border-default);
+    padding: 0.35rem 0;
+}
+
+.hint-item:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
 }

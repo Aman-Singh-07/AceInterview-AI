@@ -1,0 +1,91 @@
+{
+  "schema_version": "1.0",
+  "catalogue_version": "2026.12.1",
+  "content_origin": "aceinterview_original",
+  "problems": [
+    {
+      "problem_id": "p01-running-total",
+      "problem_version": "1.0.0",
+      "filename": "p01-running-total.json",
+      "difficulty": "Easy",
+      "verification_status": "verified"
+    },
+    {
+      "problem_id": "p02-second-distinct-max",
+      "problem_version": "1.0.0",
+      "filename": "p02-second-distinct-max.json",
+      "difficulty": "Easy",
+      "verification_status": "verified"
+    },
+    {
+      "problem_id": "p03-circular-right-rotation",
+      "problem_version": "1.0.0",
+      "filename": "p03-circular-right-rotation.json",
+      "difficulty": "Easy",
+      "verification_status": "verified"
+    },
+    {
+      "problem_id": "p04-normalized-palindrome",
+      "problem_version": "1.0.0",
+      "filename": "p04-normalized-palindrome.json",
+      "difficulty": "Easy",
+      "verification_status": "verified"
+    },
+    {
+      "problem_id": "p05-pair-indices-target",
+      "problem_version": "1.0.0",
+      "filename": "p05-pair-indices-target.json",
+      "difficulty": "Medium",
+      "verification_status": "verified"
+    },
+    {
+      "problem_id": "p06-longest-distinct-segment",
+      "problem_version": "1.0.0",
+      "filename": "p06-longest-distinct-segment.json",
+      "difficulty": "Medium",
+      "verification_status": "verified"
+    },
+    {
+      "problem_id": "p07-subarrays-target-sum",
+      "problem_version": "1.0.0",
+      "filename": "p07-subarrays-target-sum.json",
+      "difficulty": "Medium",
+      "verification_status": "verified"
+    },
+    {
+      "problem_id": "p08-first-last-sorted",
+      "problem_version": "1.0.0",
+      "filename": "p08-first-last-sorted.json",
+      "difficulty": "Medium",
+      "verification_status": "verified"
+    },
+    {
+      "problem_id": "p09-next-greater-right",
+      "problem_version": "1.0.0",
+      "filename": "p09-next-greater-right.json",
+      "difficulty": "Medium",
+      "verification_status": "verified"
+    },
+    {
+      "problem_id": "p10-min-covering-window",
+      "problem_version": "1.0.0",
+      "filename": "p10-min-covering-window.json",
+      "difficulty": "Hard",
+      "verification_status": "verified"
+    },
+    {
+      "problem_id": "p11-shortest-binary-grid",
+      "problem_version": "1.0.0",
+      "filename": "p11-shortest-binary-grid.json",
+      "difficulty": "Hard",
+      "verification_status": "verified"
+    },
+    {
+      "problem_id": "p12-longest-increasing-subseq",
+      "problem_version": "1.0.0",
+      "filename": "p12-longest-increasing-subseq.json",
+      "difficulty": "Hard",
+      "verification_status": "verified"
+    }
+  ]
+}

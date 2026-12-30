@@ -1,0 +1,155 @@
+{% extends 'base.html' %}
+{% block title %}Licenses &amp; Third-Party Notices | AceInterview AI{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-md-5">
+    <div class="row justify-content-center">
+        <div class="col-xl-10 col-12">
+            <h1 class="h2 font-poppins fw-bold mb-2">Licenses, Notices &amp; Corresponding Source</h1>
+            <p class="text-secondary mb-4">
+                <strong>AceInterview AI</strong> is an MIT-licensed portfolio project. The root
+                <a href="/licenses/LICENSES/MIT.txt">MIT License</a> (Copyright &copy; 2026 Aman Singh)
+                applies <strong>only to original AceInterview AI project code</strong>. Third-party
+                dependencies and self-hosted browser compiler/runtime components keep their own licenses
+                and copyright ownership.
+            </p>
+
+            <div class="card border-secondary rounded-4 p-3 p-md-4 mb-4">
+                <h2 class="h5 fw-bold mb-2">Quick Links &amp; Consolidated Notices</h2>
+                <ul class="mb-0">
+                    <li><a href="/licenses/LICENSES/MIT.txt">AceInterview AI — MIT License</a> (original project code)</li>
+                    <li><a href="/licenses/THIRD_PARTY_NOTICES.md">Consolidated <code>THIRD_PARTY_NOTICES.md</code></a> (full component inventory, exact versions &amp; caveats)</li>
+                    <li>Canonical texts:
+                        <a href="/licenses/LICENSES/Apache-2.0.txt">Apache-2.0</a> &middot;
+                        <a href="/licenses/LICENSES/GPL-2.0.txt">GPL-2.0 + Classpath Exception</a> &middot;
+                        <a href="/licenses/LICENSES/MPL-2.0.txt">MPL-2.0</a> &middot;
+                        <a href="/licenses/LICENSES/BSD-3-Clause.txt">BSD-3-Clause</a> &middot;
+                        <a href="/licenses/LICENSES/BSD-2-Clause.txt">BSD-2-Clause</a> &middot;
+                        <a href="/licenses/LICENSES/zlib.txt">zlib</a> &middot;
+                        <a href="/licenses/LICENSES/bzip2.txt">bzip2</a>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="card border-secondary rounded-4 p-3 p-md-4 mb-4">
+                <h2 class="h5 fw-bold mb-2">Corresponding-Source &amp; Upstream Source Links</h2>
+                <p class="small text-secondary mb-2">
+                    Versions below match the self-hosted runtimes distributed inside <code>browser_runner/</code>.
+                </p>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-2">
+                        <thead>
+                            <tr>
+                                <th>Component</th>
+                                <th>Pinned Version / Commit</th>
+                                <th>License</th>
+                                <th>Source Reference</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>OpenJDK <code>jdk21</code> (<code>javac</code> &amp; compiler APIs)</td>
+                                <td><code>890adb6410dab4606a4f26a942aed02fb2f55387</code></td>
+                                <td><code>GPL-2.0-only WITH Classpath-exception-2.0</code></td>
+                                <td><a href="https://github.com/openjdk/jdk21/tree/890adb6410dab4606a4f26a942aed02fb2f55387" target="_blank" rel="noopener noreferrer">github.com/openjdk/jdk21@890adb64</a></td>
+                            </tr>
+                            <tr>
+                                <td>Mozilla Rhino (relocated in <code>compiler.wasm</code>)</td>
+                                <td><code>1.7.15</code> (SHA-1 <code>087c3edbf53920fdd85ba85a6fd68454ac334641</code>)</td>
+                                <td><code>MPL-2.0</code></td>
+                                <td><a href="https://repo1.maven.org/maven2/org/mozilla/rhino/1.7.15/rhino-1.7.15-sources.jar" target="_blank" rel="noopener noreferrer">rhino-1.7.15-sources.jar</a> &middot; <a href="https://github.com/mozilla/rhino/releases/tag/Rhino1_7_15_Release" target="_blank" rel="noopener noreferrer">tag</a></td>
+                            </tr>
+                            <tr>
+                                <td>Pyodide (unmodified official release)</td>
+                                <td><code>0.29.5</code> (Python <code>3.13.2</code>, Emscripten <code>4.0.9</code>)</td>
+                                <td><code>MPL-2.0</code> (+ bundled PSF-2.0 / permissive libs)</td>
+                                <td><a href="https://github.com/pyodide/pyodide/releases/tag/0.29.5" target="_blank" rel="noopener noreferrer">pyodide/pyodide@0.29.5</a></td>
+                            </tr>
+                            <tr>
+                                <td>TeaVM &amp; <code>teavm-javac</code></td>
+                                <td><code>0.13.0-dev-2</code> &amp; <code>b414fa1f</code></td>
+                                <td><code>Apache-2.0</code></td>
+                                <td><a href="https://github.com/konsoletyper/teavm/tree/0.13.0" target="_blank" rel="noopener noreferrer">teavm</a> &middot; <a href="https://github.com/konsoletyper/teavm-javac/tree/b414fa1fa7601ac21c593893a0a3f45607061698" target="_blank" rel="noopener noreferrer">teavm-javac</a></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p class="small text-secondary mb-0">
+                    <strong>Corresponding-source release bundle (prepared locally; pending public GitHub Release publication):</strong>
+                    <code>teavm-javac-corresponding-source-b414fa1f-dev2-r2.zip</code>
+                    (<code>171,228,375</code> bytes, SHA-256 <code>16B7ACFDA1563F81A5D8CB4F6A7DC612E062825CE246A2BEA645E4B4991168A3</code>).
+                </p>
+            </div>
+
+            <div class="row g-3 mb-4">
+                <div class="col-md-4">
+                    <div class="card border-secondary rounded-4 h-100 p-3">
+                        <h2 class="h6 fw-bold mb-2">Java / TeaVM-Javac</h2>
+                        <ul class="small mb-0 ps-3">
+                            <li><a href="/licenses/LICENSES/GPL-2.0.txt">OpenJDK jdk21 GPLv2+CE</a></li>
+                            <li><a href="/licenses/LICENSES/TeaVM/OpenJDK-jdk21-ASSEMBLY_EXCEPTION.txt">OpenJDK Assembly Exception</a></li>
+                            <li><a href="/licenses/LICENSES/TeaVM/OpenJDK-jdk21-ADDITIONAL_LICENSE_INFO.txt">OpenJDK Additional License Info</a></li>
+                            <li><a href="/licenses/LICENSES/TeaVM/Rhino-1.7.15-LICENSE.txt">Rhino 1.7.15 (MPL-2.0)</a> &middot; <a href="/licenses/LICENSES/TeaVM/Rhino-1.7.15-NOTICE.txt">NOTICE</a> &middot; <a href="/licenses/LICENSES/TeaVM/Rhino-1.7.15-NOTICE-tools.txt">tools</a></li>
+                            <li><a href="/licenses/LICENSES/TeaVM/HPPC-0.10.0-LICENSE.txt">HPPC 0.10.0 (Apache-2.0)</a></li>
+                            <li><a href="/licenses/LICENSES/TeaVM/ASM-9.8-LICENSE.txt">OW2 ASM 9.8 (BSD-3)</a></li>
+                            <li><a href="/licenses/LICENSES/TeaVM/JZlib-1.1.3-LICENSE.txt">JZlib 1.1.3 (BSD-3)</a></li>
+                            <li><a href="/licenses/LICENSES/TeaVM/Apache-Harmony-ATTRIBUTION.txt">Apache Harmony attribution</a></li>
+                            <li><a href="/licenses/LICENSES/TeaVM/ThreeTen-Backport-BSD-3-Clause.txt">ThreeTen-Backport (BSD-3)</a></li>
+                            <li><a href="/licenses/LICENSES/TeaVM/Joda-Time-2.12.2-NOTICE.txt">Joda-Time-derived notice</a></li>
+                            <li><a href="/licenses/LICENSES/TeaVM/TeaVM-0.13.0-README-License-Excerpt.txt">TeaVM 0.13.0 README excerpt</a></li>
+                            <li><a href="/licenses/LICENSES/Unicode/Unicode-CLDR-37-Data-Files-LICENSE.txt">Unicode CLDR 37 / 13.0.0</a></li>
+                            <li><a href="/licenses/LICENSES/Unicode/Unicode-1991-2005-TeaVM-Regex-NOTICE.txt">Unicode 1991-2005 regex notice</a></li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card border-secondary rounded-4 h-100 p-3">
+                        <h2 class="h6 fw-bold mb-2">Python / Pyodide 0.29.5</h2>
+                        <ul class="small mb-0 ps-3">
+                            <li><a href="/licenses/LICENSES/Python/Pyodide-0.29.5-LICENSE.txt">Pyodide 0.29.5 (MPL-2.0)</a></li>
+                            <li><a href="/licenses/LICENSES/Python/hiwire-6a1e6728-LICENSE.txt">pyodide/hiwire (MPL-2.0)</a></li>
+                            <li><a href="/licenses/LICENSES/Python/CPython-3.13.2-LICENSE.txt">CPython 3.13.2 (PSF-2.0)</a></li>
+                            <li><a href="/licenses/LICENSES/Python/Emscripten-4.0.9-LICENSE.txt">Emscripten 4.0.9 (MIT / NCSA)</a></li>
+                            <li><a href="/licenses/LICENSES/Python/libffi-f08493d2-LICENSE.txt">libffi (MIT)</a></li>
+                            <li><a href="/licenses/LICENSES/Python/expat-2.6.4-COPYING.txt">Expat 2.6.4 (MIT)</a></li>
+                            <li><a href="/licenses/LICENSES/Python/zlib-1.3.1-LICENSE.txt">zlib 1.3.1</a></li>
+                            <li><a href="/licenses/LICENSES/Python/bzip2-1.0.8-LICENSE.txt">bzip2 1.0.8</a></li>
+                            <li><a href="/licenses/LICENSES/Python/libmpdec-BSD-2-Clause.txt">libmpdec (BSD-2-Clause)</a></li>
+                            <li><a href="/licenses/LICENSES/Python/HACL-Star-MIT-NOTICE.txt">HACL* (MIT)</a></li>
+                            <li><a href="/licenses/LICENSES/Python/mimalloc-2.1.2-LICENSE.txt">mimalloc 2.1.2 (MIT)</a></li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card border-secondary rounded-4 h-100 p-3">
+                        <h2 class="h6 fw-bold mb-2">C/C++ / Clang-WASM 0.3.0</h2>
+                        <ul class="small mb-0 ps-3">
+                            <li><a href="/licenses/LICENSES/LLVM/clang-wasm-0.3.0-MIT-LICENSE.txt">@live-codes/clang-wasm (MIT)</a></li>
+                            <li><a href="/licenses/LICENSES/LLVM/clang-wasm-0.3.0-THIRD-PARTY-NOTICES.md">Upstream THIRD-PARTY-NOTICES</a></li>
+                            <li><a href="/licenses/LICENSES/LLVM/wasi-libc-sdk33-LICENSE.txt">wasi-libc overview</a> &middot; <a href="/licenses/LICENSES/LLVM/wasi-libc-sdk33-LICENSE-MIT.txt">MIT</a> &middot; <a href="/licenses/LICENSES/LLVM/wasi-libc-sdk33-LICENSE-APACHE.txt">Apache</a> &middot; <a href="/licenses/LICENSES/LLVM/wasi-libc-sdk33-LICENSE-APACHE-LLVM.txt">LLVM</a></li>
+                            <li><a href="/licenses/LICENSES/LLVM/Sandia-Kokkos-v4.0-NTESS-NOTICE.txt">Sandia / Kokkos v4.0 (NTESS)</a></li>
+                            <li><a href="/licenses/LICENSES/Unicode/Unicode-1991-2022-Libcxx-NOTICE.txt">Unicode 1991-2022 (libc++)</a></li>
+                            <li><a href="/licenses/LICENSES/LLVM/NetBSD-UC-Regents-fts-BSD-3-Clause.txt">NetBSD / UC Regents fts (BSD-3)</a></li>
+                            <li><a href="/licenses/LICENSES/LLVM/wasm-idle-llvm-core-1.8.0-LICENSE.txt">wasm-idle/llvm-core</a> &middot; <a href="/licenses/LICENSES/LLVM/wasm-idle-llvm-core-1.8.0-LICENSE.emscripten.txt">Emscripten</a> &middot; <a href="/licenses/LICENSES/LLVM/wasm-idle-llvm-core-1.8.0-LICENSE.llvm.txt">LLVM</a></li>
+                            <li><a href="/licenses/LICENSES/LLVM/wasm-idle-core-1.8.0-LICENSE.txt">wasm-idle/core (MIT)</a></li>
+                            <li><a href="/licenses/LICENSES/LLVM/browser_wasi_shim-0.4.2-LICENSE-MIT.txt">browser_wasi_shim (MIT)</a> &middot; <a href="/licenses/LICENSES/LLVM/browser_wasi_shim-0.4.2-LICENSE-APACHE.txt">Apache</a></li>
+                            <li><a href="/licenses/LICENSES/LLVM/fflate-0.8.3-LICENSE.txt">fflate 0.8.3 (MIT)</a></li>
+                            <li><a href="/licenses/LICENSES/LLVM/stb_sprintf-Unlicense-MIT.txt">stb_sprintf.h (MIT / Unlicense)</a></li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <div class="alert alert-secondary border-secondary rounded-4 p-3 p-md-4 mb-4 small" role="note">
+                <h2 class="h6 fw-bold mb-2">Open Licensing Notes &amp; Privacy Summary</h2>
+                <ul class="mb-2 ps-3">
+                    <li><strong><code>memfs.wasm.gz</code> caveat:</strong> Rebuilt upstream from <code>binji/memfs.c</code> (no per-file license header; containing repos are Apache-2.0 / Apache-2.0 WITH LLVM-exception) and <code>stb_sprintf.h</code>. An upstream confirmation request is drafted before public posting.</li>
+                    <li><strong><code>compiler.wasm</code> notice:</strong> Incorporates OpenJDK <code>jdk21</code> (GPLv2+CE) and Rhino <code>1.7.15</code> (MPL-2.0) alongside Apache-2.0 TeaVM/HPPC. Notice collection is not a legal opinion certifying Classpath Exception scope.</li>
+                    <li><strong>Privacy model:</strong> No mandatory account. Preparation sessions are temporary (24 h inactivity expiry; temp PDFs swept within 15 min). Local <code>Run Code</code> executes in your browser runner origin; optional AI features send prompts/submitted code to IBM watsonx.ai when enabled.</li>
+                </ul>
+                <a href="/" class="btn btn-sm btn-outline-secondary">Back to Home</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
