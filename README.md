@@ -24,12 +24,11 @@ AceInterview AI helps candidates prepare for one target opportunity per temporar
 
 **One opportunity = One temporary preparation session.**
 
-- No user accounts, login, permanent candidate profiles, leaderboards, or cross-opportunity history.
-- Server-side resume, assessment, fact-review, and planner data stay scoped to your temporary Flask session (automatically expiring after **24 hours** of inactivity).
-- Temporary uploaded PDFs are validated (`<= 5 MB`, `%PDF-` signature, parseable structure), bound to per-session owner tokens, and deleted after analysis or abandonment retention (`15 minutes` max cleanup sweep).
-- Clicking **Start Fresh** calls `POST /api/session/clear`, deletes the server session and opportunity data, and clears only this app's four opportunity browser-storage keys (`ace_practice_drafts_v1`, `ace_practice_tests_v1`, `ace_practice_history_v1`, `ace_local_practice_last_run_v1`).
+- **No mandatory accounts:** Temporary anonymous preparation sessions only; no permanent student profile, login, or cross-opportunity history.
+- **Session & upload retention:** Server-side resume, assessment, fact-review, and planner data stay scoped to your temporary Flask session (automatically expiring after **24 hours** of inactivity). Uploaded PDFs are validated (`<= 5 MB`, `%PDF-` signature, parseable structure), bound to per-session owner tokens, and swept after analysis or abandonment (**15 minutes** max cleanup retention).
+- **Start Fresh:** Clicking **Start Fresh** calls `POST /api/session/clear`, deletes the server session and opportunity data, and clears only this app's four opportunity browser-storage keys (`ace_practice_drafts_v1`, `ace_practice_tests_v1`, `ace_practice_history_v1`, `ace_local_practice_last_run_v1`).
 - **Appearance preference (`ace_theme_preference_v1`)** is intentionally independent of preparation data and survives Start Fresh and session deletion.
-- **Privacy limitations:** When AI features are configured and invoked, extracted/submitted prompts are sent to the configured external AI provider (IBM Watsonx.ai) with basic contact-info redaction; full anonymization and provider-side deletion guarantees are not claimed.
+- **External AI processing & browser execution:** Browser-local `Run Code` / `Run Tests` executes inside the isolated `browser_runner/` origin without sending candidate code to a compiler server. When **AI features are enabled and invoked** (resume analysis, mock interviews, AI code review, roadmap generation, Career Coach), extracted/submitted prompts and code are sent to the configured external AI provider (**IBM watsonx.ai**) with basic contact-info redaction; full anonymization and provider-side deletion/retention guarantees are not claimed.
 
 ---
 
@@ -193,6 +192,7 @@ docker run -p 5000:5000 \
 - `GET /report` — Consolidated evaluation report (Sections A–I, dual-theme on screen, print-ready Light layout)
 - `GET /report/download` — Direct self-contained offline HTML report (`aceinterview-report.html`)
 - `GET /progress-report` — `302` redirect to `/report`
+- `GET /licenses/` — Public MIT scope, third-party licenses, notices, and corresponding-source links (`/licenses/THIRD_PARTY_NOTICES.md`, `/licenses/LICENSES/*`)
 - `GET /health` — Liveness probe (`{"status": "ok"}`)
 
 ### JSON APIs *(all `POST` routes enforce `X-CSRFToken`)*
@@ -216,7 +216,15 @@ docker run -p 5000:5000 \
 
 ---
 
-## License & Author
+## License, Third-Party Notices & Author
 
-- **License:** [MIT License](LICENSE) — © 2026 Aman Singh.
+- **Original Project Code — MIT License:** The root [LICENSE](LICENSE) (© 2026 Aman Singh) applies **strictly to original AceInterview AI project code**.
+- **Third-Party Components:** Third-party Python/frontend dependencies and self-hosted browser compiler/runtime components (including OpenJDK `jdk21` `javac` under `GPL-2.0-only WITH Classpath-exception-2.0`, TeaVM/HPPC/Apache Harmony/Joda-Time-derived code under `Apache-2.0`, Mozilla Rhino `1.7.15` & Pyodide `0.29.5` under `MPL-2.0`, ThreeTen-Backport/OW2 ASM/JZlib/NetBSD `fts` under `BSD-3-Clause`, Unicode CLDR `37`/data files, CPython `3.13.2` under `PSF-2.0`, and LLVM/Clang `22.1.8` under `Apache-2.0 WITH LLVM-exception`) **retain their own respective licenses and copyright ownership**. Users redistributing those components must comply with their applicable third-party license terms.
+- **Full Notices & License Texts:** See the in-app `/licenses/` page, [licenses/THIRD_PARTY_NOTICES.md](licenses/THIRD_PARTY_NOTICES.md), [licenses/LICENSES/](licenses/LICENSES/), and [browser_runner/THIRD_PARTY_NOTICES.md](browser_runner/THIRD_PARTY_NOTICES.md).
+- **Corresponding Source Links:**
+  - OpenJDK `jdk21` (`890adb6410dab4606a4f26a942aed02fb2f55387`): [openjdk/jdk21@890adb64](https://github.com/openjdk/jdk21/tree/890adb6410dab4606a4f26a942aed02fb2f55387) *(bundled in the prepared corresponding-source release asset; pending public GitHub Release publication)*
+  - Mozilla Rhino `1.7.15`: [rhino-1.7.15-sources.jar (Maven Central)](https://repo1.maven.org/maven2/org/mozilla/rhino/1.7.15/rhino-1.7.15-sources.jar)
+  - Pyodide `0.29.5`: [pyodide/pyodide v0.29.5](https://github.com/pyodide/pyodide/releases/tag/0.29.5)
+  - `teavm-javac` (`b414fa1f`): [konsoletyper/teavm-javac@b414fa1f](https://github.com/konsoletyper/teavm-javac/tree/b414fa1fa7601ac21c593893a0a3f45607061698)
+- **Manual Pre-Release Note:** See [docs/licensing/OWNERSHIP_AND_INTERNSHIP_CHECKLIST.md](docs/licensing/OWNERSHIP_AND_INTERNSHIP_CHECKLIST.md) and [docs/licensing/MEMFS_UPSTREAM_ISSUE_DRAFT.md](docs/licensing/MEMFS_UPSTREAM_ISSUE_DRAFT.md). Notice collection and archive preparation do not constitute formal legal certification.
 - **Author:** **Aman Singh** — [GitHub (@Aman-Singh-07)](https://github.com/Aman-Singh-07) · [LinkedIn](https://www.linkedin.com/in/aman-singh-3a4a06327/)

@@ -14,16 +14,17 @@ for exact obligations and source-availability disclosures.
 
 - **Component:** Native browser Web Worker (`workers/js-worker.js`)
 - **Third-party runtime assets:** None (executes directly in the visitor's browser engine).
-- **AceInterview runner code:** Project code (not Node.js).
+- **AceInterview runner code:** Project code (not Node.js). Original AceInterview AI code is licensed under the root **MIT License** (`../LICENSE`); see `../licenses/THIRD_PARTY_NOTICES.md` for full consolidated notices and license texts.
 
 ---
 
 ## 2. Python Runtime — Pyodide `0.29.5` (Python `3.13.2`)
 
-- **Upstream repository:** https://github.com/pyodide/pyodide
-- **Version:** `0.29.5` (Python `3.13.2` standard library)
+- **Upstream repository:** https://github.com/pyodide/pyodide/releases/tag/0.29.5
+- **Version:** `0.29.5` (Python `3.13.2` standard library, Emscripten `4.0.9`)
 - **License:** Mozilla Public License Version 2.0 (**MPL-2.0**)
 - **Complete license text retained at:** `assets/pyodide/LICENSE`
+- **Verified linked native/runtime components inside `pyodide.asm.wasm` / `pyodide.asm.js`:** `pyodide/hiwire` (`6a1e6728`, MPL-2.0), CPython `3.13.2` (`PSF-2.0`), Emscripten `4.0.9` runtime JS (`MIT OR UIUC/NCSA`, plus `musl` MIT), `libffi` (`f08493d2`, MIT), Expat `2.6.4` (MIT), zlib `1.3.1` (zlib), `bzip2` (bzip2 License), `libmpdec` (BSD-2-Clause), HACL\* (`_sha2`/`_sha3`, MIT), and `mimalloc` `2.1.2` (MIT). See `../licenses/LICENSES/Python/` for verbatim texts. (`readline`, `gdbm`, `sqlite3`, `lzma`, `ssl`/OpenSSL, and the `379` lockfile wheels are NOT linked or distributed.)
 - **Modification status:** Unmodified official release assets; zero files modified.
 - **Asset inventory & SHA-256:**
 
@@ -48,7 +49,7 @@ for exact obligations and source-availability disclosures.
   - `assets/clang/bin/clang.wasm.gz` — **Apache-2.0 WITH LLVM-exception**
   - `assets/clang/bin/lld.wasm.gz` — **Apache-2.0 WITH LLVM-exception**
   - `assets/clang/bin/memfs.wasm.gz` — **Apache-2.0 WITH LLVM-exception** + `stb_sprintf.h` (Unlicense / MIT). **Modification notice (Apache-2.0 §4(b)):** rebuilt and modified upstream from `binji/memfs.c` (`MAX_NODES` 1024 → 4096, WASI API renames, `abort()` → `__builtin_trap()`); see full notice in `assets/clang/THIRD-PARTY-NOTICES.md`.
-  - `assets/clang/bin/sysroot.tar.gz` — libc++ (`llvmorg-22.1.0`) & wasi-libc (WASI SDK 33.0): **Apache-2.0 WITH LLVM-exception, Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, CC0-1.0**.
+  - `assets/clang/bin/sysroot.tar.gz` — libc++ (`llvmorg-22.1.0`) & wasi-libc (WASI SDK 33.0): **Apache-2.0 WITH LLVM-exception, Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, CC0-1.0**. Includes Sandia/Kokkos v4.0 (`9` headers, `NTESS`, Apache-2.0 WITH LLVM-exception), Unicode `1991-2022` (`4` `__format/*_table.h` headers), and UC Regents / NetBSD `fts` (`fts.h` + `fts.c.obj`, BSD-3-Clause). Verbatim texts collected in `../licenses/LICENSES/LLVM/` and `../licenses/LICENSES/Unicode/`.
   - `assets/clang-js/clang-wasm-toolchain.global.js` — bundles `@wasm-idle/llvm-core` (**MIT AND Apache-2.0 WITH LLVM-exception**), `@bjorn3/browser_wasi_shim` (**MIT OR Apache-2.0**), `fflate` (**MIT**). Banner notices retained inside the file.
   - Note: `objective-c/libobjc.a` and `objective-c/headers.json` are intentionally omitted because AceInterview compiles C++ only.
 - **Asset inventory & SHA-256 (verified against `assets/clang/asset-receipts.json`):**
@@ -65,7 +66,7 @@ for exact obligations and source-availability disclosures.
 | `assets/clang/LICENSE` | 1,505 | `CCCF6B6FDB3DC9D59BE406AD89F05B44AA54A233F75EBC302AEE6F6563F2F617` |
 | `assets/clang/THIRD-PARTY-NOTICES.md` | 6,443 | `3FCB0BB5521ED2A4E769794A2C27413B62F3F7A2DECB11E395A7E484EADB6AE2` |
 
-*Note on `memfs.wasm.gz`:* Per upstream `assets/clang/THIRD-PARTY-NOTICES.md`, `binji/memfs.c` carries no per-file license header of its own (containing repositories are Apache-2.0 and Apache-2.0 WITH LLVM-exception). Retain this caveat and confirm terms with the upstream author if relying on `memfs.wasm.gz` for commercial redistribution.
+*Note on `memfs.wasm.gz`:* Per upstream `assets/clang/THIRD-PARTY-NOTICES.md`, `binji/memfs.c` carries no per-file license header of its own (containing repositories are Apache-2.0 and Apache-2.0 WITH LLVM-exception). Per Apache-2.0 §4(b), notice of modification is required (no date mandated). Retain this caveat while awaiting upstream author confirmation (`docs/licensing/MEMFS_UPSTREAM_ISSUE_DRAFT.md`).
 
 ---
 
@@ -79,18 +80,25 @@ for exact obligations and source-availability disclosures.
 | --- | --- | --- | --- |
 | `teavm-javac` wrapper & build tooling | `konsoletyper/teavm-javac` (`b414fa1fa7601ac21c593893a0a3f45607061698`, `2025-06-15`) + `archivebuilder-posix-separators.patch` + `bump-teavm-dev2.patch` | **Apache-2.0** (per Java headers, Checkstyle rule, and `README.md`; GitHub API reports `license: null` — no top-level `LICENSE` file) | `assets/teavm/licenses/teavm_LICENSE.txt` |
 | TeaVM (`org.teavm:*`) | `0.13.0-dev-2` (`https://teavm.org/maven/repository`, upstream `https://github.com/konsoletyper/teavm`) | **Apache-2.0** | `assets/teavm/licenses/teavm_LICENSE.txt` |
-| OpenJDK `jdk21` `javac` (`jdk.compiler` / `langtools`) compiled into `compiler.wasm` | `openjdk/jdk21` (`890adb6410dab4606a4f26a942aed02fb2f55387`, `2023-08-09`; 148 refs in `compiler.wasm.map`) | **GPLv2 with the Classpath Exception** (`GPL-2.0-only WITH Classpath-exception-2.0`) | `assets/teavm/licenses/openjdk_jdk25u_LICENSE.txt`, `openjdk_jdk25u_ASSEMBLY_EXCEPTION.txt`, `openjdk_jdk25u_ADDITIONAL_LICENSE_INFO.txt` *(filenames retained for compatibility; verified byte-identical to `openjdk/jdk21@890adb64`)* |
-| Relocated **Mozilla Rhino** (`org/teavm/rhino/*`) | `org.teavm:teavm-relocated-libs-rhino:0.13.0-dev-2` (83 refs in `compiler.wasm.map`) | **MPL-2.0** (per embedded JAR `META-INF/LICENSE.txt` & `NOTICE.txt`, despite wrapper POM listing Apache-2.0) | `assets/teavm/licenses/rhino_LICENSE.txt`, `rhino_NOTICE.txt`, `rhino_NOTICE-tools.txt` |
-| Relocated **CarrotSearch HPPC** (`org/teavm/hppc/*`) | `org.teavm:teavm-relocated-libs-hppc:0.13.0-dev-2` (25 refs in `compiler.wasm.map`) | **Apache-2.0** (per wrapper POM; JAR omits embedded `LICENSE` file) | `assets/teavm/licenses/teavm_LICENSE.txt` (Apache-2.0 text) |
+| OpenJDK `jdk21` `javac` & compiler APIs compiled into `compiler.wasm` | `openjdk/jdk21` (`890adb6410dab4606a4f26a942aed02fb2f55387`, `2023-08-09`; `171` entries in `compiler.wasm.map`: `148` `com/sun/tools/javac`, `10` `com/sun/source`, `9` `javax/lang/model`, `4` `javax/tools`) | **GPLv2 with the Classpath Exception** (`GPL-2.0-only WITH Classpath-exception-2.0`) | `assets/teavm/licenses/openjdk_jdk25u_LICENSE.txt`, `openjdk_jdk25u_ASSEMBLY_EXCEPTION.txt`, `openjdk_jdk25u_ADDITIONAL_LICENSE_INFO.txt` *(filenames retained for compatibility; verified byte-identical to `openjdk/jdk21@890adb64`)* |
+| TeaVM runtime JavaScript (`compiler.wasm-runtime.js`) | `teavm-core-0.13.0-dev-2.jar::org/teavm/backend/wasm/wasm-gc-module-runtime.min.js` (`Copyright 2024 Alexey Andreev.`) | **Apache-2.0** | `assets/teavm/licenses/teavm_LICENSE.txt` |
+| Relocated **Mozilla Rhino** (`org/teavm/rhino/*`) | `org.mozilla:rhino:1.7.15` via `org.teavm:teavm-relocated-libs-rhino:0.13.0-dev-2` (`83` refs in `compiler.wasm.map`; Maven Central SHA-1 `087c3edbf53920fdd85ba85a6fd68454ac334641`; `0` Exhibit B opt-outs) | **MPL-2.0** (per embedded JAR `META-INF/LICENSE.txt` & `NOTICE.txt`, despite wrapper POM listing Apache-2.0) | `assets/teavm/licenses/rhino_LICENSE.txt`, `rhino_NOTICE.txt`, `rhino_NOTICE-tools.txt` |
+| Relocated **CarrotSearch HPPC** (`org/teavm/hppc/*`) | `com.carrotsearch:hppc:0.10.0` via `org.teavm:teavm-relocated-libs-hppc:0.13.0-dev-2` (`25` refs in `compiler.wasm.map`) | **Apache-2.0** (per wrapper POM; JAR omits embedded `LICENSE` file) | `assets/teavm/licenses/teavm_LICENSE.txt` & `../licenses/LICENSES/TeaVM/HPPC-0.10.0-LICENSE.txt` |
+| **Apache Harmony**-derived classlib | `100` `.java` files in `teavm-classlib:0.13.0-dev-2` (`206` classes in both `.bin`, `94` in `compiler.wasm.map`) | **Apache-2.0** | `../licenses/LICENSES/TeaVM/Apache-Harmony-ATTRIBUTION.txt` |
+| **ThreeTen-Backport** (`org/threeten/bp/*`) | `81` `.java` files in `teavm-classlib:0.13.0-dev-2` (`163` classes in `runtime-classlib-teavm.bin`) | **BSD-3-Clause** (`Copyright (c) 2007-present, Stephen Colebourne & Michael Nascimento Santos`) | `../licenses/LICENSES/TeaVM/ThreeTen-Backport-BSD-3-Clause.txt` |
+| **Joda-Time**-derived timezone code (`org/teavm/classlib/impl/tz/*`) | `5` `.java` files (`4` in `compiler.wasm.map` & `runtime-classlib-teavm.bin`; separate from build-time `joda-time:2.12.2` JAR) | **Apache-2.0** (`Copyright 2001-2014 Stephen Colebourne`) | `../licenses/LICENSES/TeaVM/Joda-Time-2.12.2-NOTICE.txt` |
 | Apache Commons IO (build dep) | `org.teavm:teavm-relocated-libs-commons-io:0.13.0-dev-2` / `commons-io:2.18.0` (`0` refs in `compiler.wasm.map`) | **Apache-2.0** | `assets/teavm/licenses/commons_io_LICENSE.txt`, `commons_io_NOTICE.txt` |
 | OW2 ASM (`org.ow2.asm:asm`) | `9.8` (`https://gitlab.ow2.org/asm/asm`; 10 refs in `compiler.wasm.map`) | **BSD-3-Clause** | `assets/teavm/licenses/asm_LICENSE.txt` |
-| JZlib (`com.jcraft:jzlib`) | `1.1.3` (`https://github.com/ymnk/jzlib`; 13 refs in `compiler.wasm.map`) | **BSD-3-Clause** | `assets/teavm/licenses/jzlib_LICENSE.txt` |
-| **Unicode CLDR** data subset (`en/**`, `supplemental/**`) | Repacked from `teavm-classlib:0.13.0-dev-2` `cldr-json.zip` into `runtime-classlib-teavm.bin` (24 `unicode` refs in `compiler.wasm.map`) | **Unicode License / Data Files** *(raw Unicode license text not bundled inside upstream `teavm-classlib` JAR — flagged for legal review)* | Flagged in `docs/licensing/TEAVM_LEGAL_REVIEW_PACKAGE.md` |
+| JZlib (`com.jcraft:jzlib`) | `1.1.3` (`https://github.com/ymnk/jzlib`; `13` refs in `compiler.wasm.map`, `26` `.class` in `runtime-classlib-teavm.bin`) | **BSD-3-Clause** | `assets/teavm/licenses/jzlib_LICENSE.txt` |
+| **Unicode CLDR `37` / Unicode `13.0.0`** & regex tables | Subset (`en/**`, `supplemental/**`, `21` files) of `cldr-json.zip` + `UnicodeData.txt` + `8` regex `.java` files (`27` `unicode` + `7` `cldr` refs in `compiler.wasm.map`) | **Unicode Data Files License** (`1991-2005` regex notice; `CLDR 37` agreement) | `../licenses/LICENSES/Unicode/Unicode-CLDR-37-Data-Files-LICENSE.txt`, `Unicode-1991-2005-TeaVM-Regex-NOTICE.txt` |
 | `AceCompat` (`compat/ace_java_compat.js`) | Clean-room AceInterview implementation (zero third-party code copied) | **Apache-2.0** | `SPDX-License-Identifier: Apache-2.0` header in file |
 
 ### OpenJDK GPLv2+CE & Mozilla Rhino MPL-2.0 Redistribution Notes
 
-1. **Corresponding-source archive prepared externally (UNPUBLISHED):** `teavm-javac-corresponding-source-b414fa1f-dev2.zip` (`170,034,043` bytes, SHA-256 `C2383E8DD6A55BABBB656935E6E3491A5309D14E3EEABF830BF3EA37CDD51BE1`). **Do NOT treat a local unpublished archive as satisfying public redistribution obligations.** Before public deployment of `browser_runner/`, publish the corresponding-source package (or legally reviewed written offer/URL) alongside the static runner release.
+1. **Corresponding-source archives prepared externally (UNPUBLISHED):**
+   - Latest **`r2` archive** (includes `rhino-1.7.15-sources.jar`, `hppc-0.10.0-sources.jar`, unminified `wasm-gc-module-runtime.js`, and collected Unicode/ThreeTen/Harmony/Joda/HPPC notices): `teavm-javac-corresponding-source-b414fa1f-dev2-r2.zip` (`171,228,375` bytes, SHA-256 `16B7ACFDA1563F81A5D8CB4F6A7DC612E062825CE246A2BEA645E4B4991168A3`).
+   - Preserved prior **`r1` archive**: `teavm-javac-corresponding-source-b414fa1f-dev2.zip` (`170,034,043` bytes, SHA-256 `C2383E8DD6A55BABBB656935E6E3491A5309D14E3EEABF830BF3EA37CDD51BE1`).
+   - **Do NOT treat a local unpublished archive as satisfying public redistribution obligations.** Before public deployment of `browser_runner/`, publish the corresponding-source package as a GitHub Release alongside the static runner.
 2. **Release gate status — PENDING QUALIFIED LEGAL REVIEW:** This document is a technical attribution inventory, NOT a legal opinion. Note `assets/teavm/compiler.wasm-runtime.js` is minified with no embedded header, `konsoletyper/teavm-javac` lacks a top-level `LICENSE`, relocated `rhino` is `MPL-2.0`, relocated `hppc` lacks an embedded JAR license, and `cldr-json.zip` lacks an embedded Unicode license file. See `docs/licensing/TEAVM_LEGAL_REVIEW_PACKAGE.md`.
 
 - **Asset, license/notice, and compat inventory & SHA-256:**

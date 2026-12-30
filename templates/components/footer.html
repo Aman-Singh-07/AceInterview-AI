@@ -1,7 +1,11 @@
 <footer class="app-footer py-4 mt-auto text-center font-inter">
     <div class="container">
-        <p class="mb-2">&copy; {{ current_year }} AceInterview AI. All rights reserved.</p>
-        <div class="d-flex justify-content-center gap-3">
+        <p class="mb-1">&copy; {{ current_year }} AceInterview AI. All rights reserved.</p>
+        <p class="small text-secondary mb-2">
+            Original project code: <a href="/licenses/LICENSES/MIT.txt" class="footer-link text-decoration-none">MIT License</a> (&copy; 2026 Aman Singh). Third-party libraries and browser runtimes keep their own licenses.
+        </p>
+        <div class="d-flex flex-wrap justify-content-center gap-3">
+            <a href="/licenses/" class="footer-link text-decoration-none"><i class="bi bi-file-earmark-text" aria-hidden="true"></i> Licenses &amp; Notices</a>
             <a href="{{ config.GITHUB_URL | default('https://github.com/Aman-Singh-07', true) }}" target="_blank" rel="noopener noreferrer" class="footer-link text-decoration-none"><i class="bi bi-github" aria-hidden="true"></i> GitHub</a>
             <a href="{{ config.LINKEDIN_URL | default('https://www.linkedin.com/in/aman-singh-3a4a06327/', true) }}" target="_blank" rel="noopener noreferrer" class="footer-link text-decoration-none"><i class="bi bi-linkedin" aria-hidden="true"></i> LinkedIn</a>
         </div>

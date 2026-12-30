@@ -14,6 +14,7 @@ from routes.roadmap_routes import roadmap_bp
 from routes.report_routes import report_bp
 from routes.planner_routes import planner_bp
 from routes.progress_report_routes import progress_report_bp
+from routes.license_routes import license_bp
 
 _cleanup_sweeper_lock = threading.Lock()
 _cleanup_sweepers = {}
@@ -155,6 +156,7 @@ def create_app():
     app.register_blueprint(report_bp)
     app.register_blueprint(planner_bp)
     app.register_blueprint(progress_report_bp)
+    app.register_blueprint(license_bp)
 
     # Initialize Extensions (CSRF, Limiter) — fail closed on limiter storage errors
     from extensions import csrf, limiter
