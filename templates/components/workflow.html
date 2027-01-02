@@ -1,27 +1,50 @@
-<section id="workflow" class="py-5 bg-dark-slate border-top border-bottom border-secondary">
-    <div class="container py-4 text-center">
-        <h2 class="font-poppins fw-bold mb-5">How It Works</h2>
-        <div class="row row-cols-2 row-cols-md-5 g-3 justify-content-center font-inter text-secondary">
-            <div class="col">
-                <i class="bi bi-file-earmark-pdf fs-1 text-light mb-2 d-block" aria-hidden="true"></i>
-                <span class="small d-block">1. Upload Resume</span>
-            </div>
-            <div class="col">
-                <i class="bi bi-cpu fs-1 text-light mb-2 d-block" aria-hidden="true"></i>
-                <span class="small d-block">2. AI Analysis</span>
-            </div>
-            <div class="col">
-                <i class="bi bi-person-video3 fs-1 text-light mb-2 d-block" aria-hidden="true"></i>
-                <span class="small d-block">3. Mock Interview</span>
-            </div>
-            <div class="col">
-                <i class="bi bi-code-square fs-1 text-light mb-2 d-block" aria-hidden="true"></i>
-                <span class="small d-block">4. Coding Review</span>
-            </div>
-            <div class="col">
-                <i class="bi bi-map fs-1 text-light mb-2 d-block" aria-hidden="true"></i>
-                <span class="small d-block">5. Roadmap &amp; Report</span>
-            </div>
-        </div>
+{% from 'components/ui_macros.html' import section_heading %}
+<section id="workflow" class="home-section home-section-alt" aria-labelledby="home-workflow-heading">
+    <div class="container">
+        {{ section_heading('How a session works', icon='bi-signpost-split', meta='5 steps · freely navigable', heading_id='home-workflow-heading') }}
+        <nav aria-label="Preparation workflow steps">
+            <ol class="home-stepper">
+                <li>
+                    <a class="home-step-link" href="/upload">
+                        <span class="home-step-num">01</span>
+                        <span class="home-step-title">Resume</span>
+                        <span class="home-step-desc">Upload a PDF resume, optionally add a job description, and review extracted facts.</span>
+                        <span class="home-step-note">Optional JD</span>
+                    </a>
+                </li>
+                <li>
+                    <a class="home-step-link" href="/interview">
+                        <span class="home-step-num">02</span>
+                        <span class="home-step-title">Interview</span>
+                        <span class="home-step-desc">Practice role-aware HR, Technical, or Mixed questions with rubric feedback.</span>
+                        <span class="home-step-note">Requires configured AI</span>
+                    </a>
+                </li>
+                <li>
+                    <a class="home-step-link" href="/coding">
+                        <span class="home-step-num">03</span>
+                        <span class="home-step-title">Code</span>
+                        <span class="home-step-desc">Work through curated DSA problems locally or request separate static review.</span>
+                        <span class="home-step-note">Local runner optional</span>
+                    </a>
+                </li>
+                <li>
+                    <a class="home-step-link" href="/roadmap">
+                        <span class="home-step-num">04</span>
+                        <span class="home-step-title">Plan</span>
+                        <span class="home-step-desc">Organize weekly study sessions, career tracks, and self-reported tasks.</span>
+                        <span class="home-step-note">No AI required</span>
+                    </a>
+                </li>
+                <li>
+                    <a class="home-step-link" href="/report">
+                        <span class="home-step-num">05</span>
+                        <span class="home-step-title">Report</span>
+                        <span class="home-step-desc">Inspect completed vs skipped stages and download a standalone HTML summary.</span>
+                        <span class="home-step-note">Offline download</span>
+                    </a>
+                </li>
+            </ol>
+        </nav>
     </div>
 </section>

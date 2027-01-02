@@ -47,6 +47,8 @@ def test_licenses_directory_and_texts_present():
         "LICENSES/LLVM/Sandia-Kokkos-v4.0-NTESS-NOTICE.txt",
         "LICENSES/LLVM/NetBSD-UC-Regents-fts-BSD-3-Clause.txt",
         "LICENSES/LLVM/stb_sprintf-Unlicense-MIT.txt",
+        "LICENSES/Fonts/Inter-OFL-1.1.txt",
+        "LICENSES/Fonts/JetBrainsMono-OFL-1.1.txt",
     ):
         p = LICENSES_DIR / rel
         assert p.is_file() and p.stat().st_size > 100, f"Missing or tiny license file: {rel}"
@@ -94,7 +96,8 @@ def test_licenses_route_blocks_traversal_and_non_text(client):
 def test_footer_readme_and_runner_link_licenses(client):
     year = str(datetime.now().year)
     landing = client.get("/").get_data(as_text=True)
-    assert f"&copy; {year} AceInterview AI. All rights reserved." in landing
+    assert f"&copy; {year} AceInterview AI." in landing
+    assert "All rights reserved" not in landing
     assert 'href="/licenses/"' in landing
     assert "MIT License" in landing
 

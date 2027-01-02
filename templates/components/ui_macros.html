@@ -1,0 +1,146 @@
+{# ==========================================================================
+   AceInterview AI — Phase 4 Reusable UI Macros
+   All dynamic text and attributes rely on Jinja2 auto-escaping (no | safe).
+   Enum arguments are validated against explicit allowlists.
+   Requires Bootstrap Icons 1.11.1 (loaded in base.html) & components.css.
+   ========================================================================== #}
+
+{% macro evidence_badge(state, label=None, compact=False) -%}
+{%- set _states = {
+    'verified': {'label': 'Verified', 'icon': 'bi-check-circle-fill', 'cls': 'ui-evidence-verified'},
+    'candidate': {'label': 'Candidate-provided', 'icon': 'bi-person-check', 'cls': 'ui-evidence-candidate'},
+    'ai': {'label': 'AI-generated', 'icon': 'bi-stars', 'cls': 'ui-evidence-ai'},
+    'unassessed': {'label': 'Unassessed', 'icon': 'bi-dash-circle', 'cls': 'ui-evidence-unassessed'}
+} -%}
+{%- set _key = state if state in _states else 'unassessed' -%}
+{%- set _meta = _states[_key] -%}
+{%- set _text = label if label else _meta.label -%}
+<span class="ui-evidence {{ _meta.cls }}{% if compact %} ui-evidence-compact{% endif %}" data-evidence-state="{{ _key }}"><i class="bi {{ _meta.icon }}" aria-hidden="true"></i><span>{{ _text }}</span></span>
+{%- endmacro %}
+
+
+{% macro action_button(label, variant='secondary', href=None, btn_id=None, icon=None, disabled=False, size='md', btn_type='button', extra_class='') -%}
+{%- set _variants = {
+    'primary': 'ui-btn-primary',
+    'secondary': 'ui-btn-secondary',
+    'ghost': 'ui-btn-ghost',
+    'danger-outline': 'ui-btn-danger-outline'
+} -%}
+{%- set _sizes = {'sm': 'ui-btn-sm', 'md': '', 'lg': 'ui-btn-lg'} -%}
+{%- set _vcls = _variants[variant] if variant in _variants else 'ui-btn-secondary' -%}
+{%- set _scls = _sizes[size] if size in _sizes else '' -%}
+{%- set _safe_type = btn_type if btn_type in ('button', 'submit', 'reset') else 'button' -%}
+{%- set _safe_href = '' -%}
+{%- if href is not none -%}
+    {%- set _h = href | string | trim -%}
+    {%- if _h.startswith('/') or _h.startswith('#') or _h.startswith('https://') or _h.startswith('http://') -%}
+        {%- set _safe_href = _h -%}
+    {%- endif -%}
+{%- endif -%}
+{%- if href is not none and not disabled -%}
+<a href="{{ _safe_href or '#' }}"{% if btn_id %} id="{{ btn_id }}"{% endif %} class="ui-btn {{ _vcls }}{% if _scls %} {{ _scls }}{% endif %}{% if extra_class %} {{ extra_class }}{% endif %}">{% if icon %}<i class="bi {{ icon }}" aria-hidden="true"></i>{% endif %}<span>{{ label }}</span></a>
+{%- elif href is not none and disabled -%}
+<a role="link" aria-disabled="true" tabindex="-1"{% if btn_id %} id="{{ btn_id }}"{% endif %} class="ui-btn {{ _vcls }}{% if _scls %} {{ _scls }}{% endif %}{% if extra_class %} {{ extra_class }}{% endif %}">{% if icon %}<i class="bi {{ icon }}" aria-hidden="true"></i>{% endif %}<span>{{ label }}</span></a>
+{%- else -%}
+<button type="{{ _safe_type }}"{% if btn_id %} id="{{ btn_id }}"{% endif %} class="ui-btn {{ _vcls }}{% if _scls %} {{ _scls }}{% endif %}{% if extra_class %} {{ extra_class }}{% endif %}"{% if disabled %} disabled aria-disabled="true"{% endif %}>{% if icon %}<i class="bi {{ icon }}" aria-hidden="true"></i>{% endif %}<span>{{ label }}</span></button>
+{%- endif -%}
+{%- endmacro %}
+
+
+{% macro surface_card(variant='default', padding='md', extra_class='') -%}
+{%- set _variants = {
+    'default': '',
+    'secondary': 'ui-card-secondary',
+    'elevated': 'ui-card-elevated',
+    'console': 'ui-card-console'
+} -%}
+{%- set _pads = {'sm': 'ui-card-pad-sm', 'md': 'ui-card-pad-md', 'lg': 'ui-card-pad-lg'} -%}
+{%- set _vcls = _variants[variant] if variant in _variants else '' -%}
+{%- set _pcls = _pads[padding] if padding in _pads else 'ui-card-pad-md' -%}
+<div class="ui-card{% if _vcls %} {{ _vcls }}{% endif %} {{ _pcls }}{% if extra_class %} {{ extra_class }}{% endif %}">{{ caller() }}</div>
+{%- endmacro %}
+
+
+{% macro page_header(title, subtitle=None, eyebrow=None, evidence_state=None, evidence_label=None) -%}
+<header class="ui-page-header">
+    <div>
+        {% if eyebrow %}<p class="ui-page-eyebrow">{{ eyebrow }}</p>{% endif %}
+        <h1 class="ui-page-title">{{ title }}</h1>
+        {% if subtitle %}<p class="ui-page-subtitle">{{ subtitle }}</p>{% endif %}
+    </div>
+    {% if evidence_state %}<div>{{ evidence_badge(evidence_state, label=evidence_label) }}</div>{% endif %}
+</header>
+{%- endmacro %}
+
+
+{% macro section_heading(title, icon=None, meta=None, heading_id=None) -%}
+<div class="ui-section-heading">
+    <h2 class="ui-section-title"{% if heading_id %} id="{{ heading_id }}"{% endif %}>{% if icon %}<i class="bi {{ icon }}" aria-hidden="true"></i>{% endif %}<span>{{ title }}</span></h2>
+    {% if meta %}<span class="ui-section-meta">{{ meta }}</span>{% endif %}
+</div>
+{%- endmacro %}
+
+
+{% macro alert_banner(tone='neutral', title=None, message='', role='status', icon=None, alert_id=None) -%}
+{%- set _tones = {
+    'neutral': {'cls': 'ui-alert-neutral', 'icon': 'bi-info-circle'},
+    'success': {'cls': 'ui-alert-success', 'icon': 'bi-check-circle-fill'},
+    'warning': {'cls': 'ui-alert-warning', 'icon': 'bi-exclamation-triangle'},
+    'error': {'cls': 'ui-alert-error', 'icon': 'bi-exclamation-octagon'}
+} -%}
+{%- set _t = _tones[tone] if tone in _tones else _tones['neutral'] -%}
+{%- set _role = role if role in ('status', 'alert', 'note') else 'status' -%}
+{%- set _icon = icon if icon else _t.icon -%}
+<div{% if alert_id %} id="{{ alert_id }}"{% endif %} class="ui-alert {{ _t.cls }}" role="{{ _role }}">
+    <i class="bi {{ _icon }} ui-alert-icon" aria-hidden="true"></i>
+    <div>
+        {% if title %}<p class="ui-alert-title">{{ title }}</p>{% endif %}
+        {% if message %}<p class="ui-alert-body">{{ message }}</p>{% endif %}
+    </div>
+</div>
+{%- endmacro %}
+
+
+{% macro score_bar(label, value, max_value=100, tone='unassessed', caption=None) -%}
+{%- set _tones = ('strong', 'good', 'moderate', 'needs_work', 'unassessed') -%}
+{%- set _tone = tone if tone in _tones else 'unassessed' -%}
+{%- set _is_valid = value is number and value is not boolean and max_value is number and max_value > 0 -%}
+{%- set _pct = 0 -%}
+{%- if _is_valid -%}
+    {%- set _raw_pct = (value / max_value) * 100 -%}
+    {%- set _pct = 0 if _raw_pct < 0 else (100 if _raw_pct > 100 else _raw_pct | round | int) -%}
+{%- endif -%}
+<div class="ui-score-bar">
+    <div class="ui-score-bar-header">
+        <span class="ui-score-bar-label">{{ label }}</span>
+        <span class="ui-score-bar-value">{% if _is_valid %}{{ value }} / {{ max_value }}{% else %}Unassessed{% endif %}</span>
+    </div>
+    <div class="ui-score-bar-track">
+        <div class="ui-score-bar-fill ui-score-bar-{{ _tone }}" role="progressbar" aria-label="{{ label }}" aria-valuemin="0" aria-valuemax="{{ max_value if (max_value is number and max_value > 0) else 100 }}" aria-valuenow="{{ value if _is_valid else 0 }}" data-width-pct="{{ _pct }}" style="width: {{ _pct }}%;"></div>
+    </div>
+    {% if caption %}<p class="ui-score-bar-caption">{{ caption }}</p>{% endif %}
+</div>
+{%- endmacro %}
+
+
+{% macro empty_state(title, body, icon='bi-inbox', cta_label=None, cta_href=None) -%}
+<div class="ui-empty">
+    <div class="ui-empty-icon" aria-hidden="true"><i class="bi {{ icon }}"></i></div>
+    <p class="ui-empty-title">{{ title }}</p>
+    <p class="ui-empty-body">{{ body }}</p>
+    {% if cta_label and cta_href %}{{ action_button(cta_label, variant='primary', href=cta_href, size='sm') }}{% endif %}
+</div>
+{%- endmacro %}
+
+
+{% macro disclosure_panel(summary, open=False) -%}
+<details class="ui-disclosure"{% if open %} open{% endif %}>
+    <summary class="ui-disclosure-summary">{{ summary }}</summary>
+    <div class="ui-disclosure-body">{{ caller() }}</div>
+</details>
+{%- endmacro %}
+
+
+{% macro table_wrap() -%}
+<div class="ui-table-wrap">{{ caller() }}</div>
+{%- endmacro %}

@@ -126,8 +126,11 @@ def test_missing_dashboard_resume_returns_styled_404_page(client):
 def test_design_recovery_single_nav_and_accurate_model_copy(client):
     landing = client.get("/").get_data(as_text=True)
     assert "Get Started" in landing
-    assert "AI Evaluation Matrix" in landing
-    assert "5. Roadmap &amp; Report" in landing
+    assert "Workstation overview" in landing
+    assert "Example workflow structure" in landing
+    assert "AI Evaluation Matrix" not in landing
+    assert "Core Platform Capabilities" not in landing
+    assert "Plan" in landing and "Report" in landing
     assert "workflow-stepper" not in landing
     assert Config.get_model_display_name() not in landing
     assert "IBM Granite" not in landing
@@ -156,7 +159,8 @@ def test_design_recovery_single_nav_and_accurate_model_copy(client):
     assert Config.get_model_display_name() not in report
 
     roadmap = client.get("/roadmap").get_data(as_text=True)
-    assert '<span id="rm-readiness">0%</span>' in roadmap
+    assert '<span id="rm-readiness">3/3 stages</span>' in roadmap
+    assert "AI-Estimated Readiness" not in roadmap
     assert "workflow-stepper" not in roadmap
     assert "IBM Granite" not in roadmap
     assert "IBM Watsonx" not in roadmap
@@ -363,6 +367,8 @@ def test_report_states_fresh_incomplete_failed_and_completed(app, client):
     done = client.get("/report").get_data(as_text=True)
     assert 'id="partial-report-notice"' not in done
     assert "Skipped / Unassessed" not in done
-    assert "78%" in done and "60%" in done and "90%" in done and "81%" in done
+    assert "78%" in done and "60%" in done and "90%" in done
+    assert "81%" not in done
+    assert "3/3 stages" in done
     assert "Assessment Average: 76%" in done
 

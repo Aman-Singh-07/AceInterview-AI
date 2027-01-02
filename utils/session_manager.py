@@ -652,10 +652,29 @@ def save_overall_readiness(score):
     session.modified = True
 
 
+def _has_preservable_roadmap():
+    """
+    True when the session holds a current, non-stale, non-fallback AI roadmap
+    that must not be clobbered by a failed, malformed, or fallback regeneration.
+    """
+    return (
+        session.get('roadmap_status') == STATUS_COMPLETED
+        and not session.get('roadmap_stale')
+        and not session.get('roadmap_is_fallback')
+        and isinstance(session.get('roadmap_data'), dict)
+        and session.get('overall_readiness') is not None
+    )
+
+
 def save_roadmap_result(roadmap_data, cache_key, is_fallback=False, is_partial=False, score_is_fallback=False):
-    """Persists roadmap output and quality metadata."""
-    session['roadmap_stale'] = False
+    """
+    Persists roadmap output and quality metadata.
+    Preserves a prior valid, non-stale AI roadmap if replacement returns a
+    fallback/unscored result, and never clears roadmap_stale on fallback.
+    """
     if is_fallback or score_is_fallback:
+        if _has_preservable_roadmap():
+            return False
         session['roadmap_status'] = STATUS_FALLBACK
         session['roadmap_is_fallback'] = bool(is_fallback or score_is_fallback)
         session['roadmap_is_partial'] = bool(is_partial)
@@ -663,19 +682,29 @@ def save_roadmap_result(roadmap_data, cache_key, is_fallback=False, is_partial=F
         session.pop('roadmap_data', None)
         session.pop('roadmap_cache_key', None)
         session.modified = True
+        return True
     else:
+        session['roadmap_stale'] = False
         session['roadmap_is_fallback'] = False
         session['roadmap_is_partial'] = bool(is_partial)
         session['roadmap_data'] = roadmap_data
         session['roadmap_cache_key'] = cache_key
         save_overall_readiness(roadmap_data.get('overall_readiness', 0))
+        return True
 
 
 def mark_roadmap_failed():
-    """Marks roadmap generation as failed without fabricating readiness."""
+    """
+    Marks roadmap generation as failed without fabricating readiness.
+    Preserves a prior valid, non-stale AI roadmap on failed regeneration and
+    keeps roadmap_stale intact when a stale roadmap fails to refresh.
+    """
+    if _has_preservable_roadmap():
+        return False
     session['roadmap_status'] = STATUS_FAILED
     session.pop('overall_readiness', None)
     session.modified = True
+    return True
 
 
 def get_overall_readiness():

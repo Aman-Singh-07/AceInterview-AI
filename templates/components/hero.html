@@ -1,35 +1,43 @@
-<section class="py-5 d-flex align-items-center" style="min-height: min(calc(100vh - 76px), 760px);">
+{% from 'components/ui_macros.html' import action_button, evidence_badge, surface_card %}
+<section class="home-hero" aria-labelledby="home-hero-heading">
     <div class="container">
-        <div class="row align-items-center g-4">
-            <div class="col-lg-6 text-center text-lg-start animate-fade-in-up">
-                <div class="badge bg-surface text-light mb-3 px-3 py-2 rounded-pill border border-secondary">
-                    <i class="bi bi-stars text-warning me-1" aria-hidden="true"></i> Interview &amp; DSA Preparation Studio
-                </div>
-                <h1 class="display-4 fw-bold font-poppins mb-4">
-                    Prepare Smarter.<br>
-                    <span class="text-ibm-blue">Interview Better.</span><br>
-                    Build Real Clarity.
-                </h1>
-                <p class="lead text-secondary mb-4 font-inter">
-                    Upload a PDF resume for deterministic role-match analysis, practice mock interviews, run 12 verified DSA problems locally in four languages, plan your weekly study schedule, and review evidence-backed progress.
+        <div class="home-hero-grid">
+            <div>
+                <p class="home-eyebrow">Interview &amp; DSA Preparation Workstation</p>
+                <h1 id="home-hero-heading" class="home-hero-title">Private, opportunity-specific interview preparation.</h1>
+                <p class="home-hero-lead">
+                    Prepare for a specific role with resume analysis, structured mock interviews, coding practice, a preparation workspace, and an evidence-backed report.
                 </p>
-                <div class="d-flex flex-wrap gap-3 justify-content-center justify-content-lg-start">
-                    <a href="/upload" class="btn btn-ibm-blue btn-lg rounded-pill px-4 shadow-lg">Start With Resume</a>
-                    <a href="/roadmap#study-planner" class="btn btn-outline-info btn-lg rounded-pill px-4">Open Study Plan</a>
-                    <a href="#workflow" class="btn btn-outline-light btn-lg rounded-pill px-4">How It Works</a>
+                <div class="home-hero-actions">
+                    {{ action_button('Start With Resume', variant='primary', href='/upload', icon='bi-file-earmark-arrow-up') }}
+                    {{ action_button('Open Preparation Workspace', variant='secondary', href='/roadmap#study-planner', icon='bi-calendar2-week') }}
                 </div>
+                <p class="home-hero-meta">No account required &middot; One temporary session per opportunity &middot; Optional AI features</p>
             </div>
-            <div class="col-lg-6 mt-5 mt-lg-0 d-none d-md-block animate-fade-in text-center">
-                <div class="hero-graphic-placeholder bg-surface rounded-4 shadow-lg p-5 border border-secondary">
-                    <i class="bi bi-terminal text-ibm-blue" style="font-size: 4.5rem;" aria-hidden="true"></i>
-                    <h2 class="h3 font-poppins mt-3">AI Evaluation Matrix</h2>
-                    <p class="small text-secondary font-inter mb-3">Resume &bull; Interview &bull; Browser-Local Coding &bull; Study Plan &bull; Evidence Review</p>
-                    <div class="d-flex flex-wrap justify-content-center gap-2 small">
-                        <span class="badge bg-dark-slate border border-success text-success">Zero-Cost Local Practice</span>
-                        <span class="badge bg-dark-slate border border-info text-info">Clear Evidence Labels</span>
-                    </div>
-                </div>
-            </div>
+
+            {% call surface_card(variant='default', padding='lg', extra_class='home-preview-card') %}
+                <p class="home-preview-title">Workstation overview</p>
+                <p class="home-preview-caption">Example workflow structure &mdash; no live scores or candidate data shown.</p>
+                <ul class="home-preview-list" aria-label="Illustrative evidence label examples">
+                    <li class="home-preview-row">
+                        <span class="home-preview-label">Curated problem spec &amp; public test</span>
+                        {{ evidence_badge('verified', compact=True) }}
+                    </li>
+                    <li class="home-preview-row">
+                        <span class="home-preview-label">Uploaded resume &amp; edited facts</span>
+                        {{ evidence_badge('candidate', compact=True) }}
+                    </li>
+                    <li class="home-preview-row">
+                        <span class="home-preview-label">Static code review feedback</span>
+                        {{ evidence_badge('ai', compact=True) }}
+                    </li>
+                    <li class="home-preview-row">
+                        <span class="home-preview-label">Skipped stage or server-verified judge</span>
+                        {{ evidence_badge('unassessed', compact=True) }}
+                    </li>
+                </ul>
+                <p class="home-preview-foot">Browser-local practice results are kept separate from server-verified judging (unavailable in this version).</p>
+            {% endcall %}
         </div>
     </div>
 </section>

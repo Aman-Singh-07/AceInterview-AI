@@ -1,46 +1,63 @@
-<section id="features" class="py-5 bg-surface">
-    <div class="container py-4">
-        <div class="text-center mb-5">
-            <h2 class="font-poppins fw-bold">Key Features</h2>
-            <p class="text-secondary">Everything you need to prepare for technical and behavioral interviews.</p>
-        </div>
-        <div class="row g-4">
-            <div class="col-md-6 col-lg-3">
-                <div class="card h-100 bg-dark-slate border-secondary feature-card p-3">
-                    <div class="card-body">
-                        <i class="bi bi-file-earmark-person fs-1 text-ibm-blue mb-3 d-block" aria-hidden="true"></i>
-                        <h3 class="h5 card-title font-poppins">Resume Analysis</h3>
-                        <p class="card-text text-secondary font-inter">Extracts text from PDF resumes to estimate ATS match, key strengths, and skills to improve.</p>
-                    </div>
+{% from 'components/ui_macros.html' import evidence_badge, section_heading, surface_card %}
+<section id="features" class="home-section" aria-labelledby="home-features-heading">
+    <div class="container">
+        {{ section_heading('What you can do here', icon='bi-grid', heading_id='home-features-heading') }}
+        <div class="home-capabilities">
+            {% call surface_card(variant='default', padding='lg', extra_class='home-cap-card') %}
+                <div class="home-cap-head">
+                    <i class="bi bi-file-earmark-person home-cap-icon" aria-hidden="true"></i>
+                    <h3 class="home-cap-title">Resume Analysis</h3>
                 </div>
-            </div>
-            <div class="col-md-6 col-lg-3">
-                <div class="card h-100 bg-dark-slate border-secondary feature-card p-3">
-                    <div class="card-body">
-                        <i class="bi bi-chat-square-dots fs-1 text-ibm-blue mb-3 d-block" aria-hidden="true"></i>
-                        <h3 class="h5 card-title font-poppins">Mock Interview</h3>
-                        <p class="card-text text-secondary font-inter">Generates tailored HR, Technical, or Mixed questions with feedback and suggestions to strengthen each answer.</p>
-                    </div>
+                <p class="home-cap-body">
+                    Evaluate a PDF resume against a target role or optional job description. Review and correct extracted facts before using downstream features. AI extraction depends on a configured provider.
+                </p>
+                <div class="home-cap-badges">
+                    {{ evidence_badge('candidate', compact=True) }}
+                    {{ evidence_badge('ai', compact=True) }}
                 </div>
-            </div>
-            <div class="col-md-6 col-lg-3">
-                <div class="card h-100 bg-dark-slate border-secondary feature-card p-3">
-                    <div class="card-body">
-                        <i class="bi bi-code-slash fs-1 text-ibm-blue mb-3 d-block" aria-hidden="true"></i>
-                        <h3 class="h5 card-title font-poppins">Coding Practice &amp; AI Code Review</h3>
-                        <p class="card-text text-secondary font-inter">Practise 12 verified DSA problems locally in 4 languages. Your code is reviewed for logic, syntax, readability and complexity without being executed.</p>
-                    </div>
+            {% endcall %}
+
+            {% call surface_card(variant='default', padding='lg', extra_class='home-cap-card') %}
+                <div class="home-cap-head">
+                    <i class="bi bi-chat-square-dots home-cap-icon" aria-hidden="true"></i>
+                    <h3 class="home-cap-title">Mock Interview</h3>
                 </div>
-            </div>
-            <div class="col-md-6 col-lg-3">
-                <div class="card h-100 bg-dark-slate border-secondary feature-card p-3">
-                    <div class="card-body">
-                        <i class="bi bi-map fs-1 text-ibm-blue mb-3 d-block" aria-hidden="true"></i>
-                        <h3 class="h5 card-title font-poppins">Study Plan &amp; Evidence Review</h3>
-                        <p class="card-text text-secondary font-inter">Zero-cost deterministic DSA planner, 5 editable career tracks, and printable evidence-based progress review.</p>
-                    </div>
+                <p class="home-cap-body">
+                    Practice HR, Technical, or Mixed questions in role-only or resume-grounded mode with structured feedback and study suggestions. Availability depends on a configured AI provider.
+                </p>
+                <div class="home-cap-badges">
+                    {{ evidence_badge('ai', compact=True) }}
+                    {{ evidence_badge('unassessed', compact=True) }}
                 </div>
-            </div>
+            {% endcall %}
+
+            {% call surface_card(variant='default', padding='lg', extra_class='home-cap-card') %}
+                <div class="home-cap-head">
+                    <i class="bi bi-code-slash home-cap-icon" aria-hidden="true"></i>
+                    <h3 class="home-cap-title">Coding Practice &amp; AI Static Code Review</h3>
+                </div>
+                <p class="home-cap-body">
+                    Practice a curated set of 12 DSA problems with Spec Verified specifications and starter code in JavaScript, Python, C++, or Java. Browser-based code execution is available when the local runner is enabled. Separately, AI Static Code Review inspects source text when a provider is configured. Your code is reviewed for logic, syntax, readability and complexity without being executed.
+                </p>
+                <div class="home-cap-badges">
+                    {{ evidence_badge('verified', compact=True) }}
+                    {{ evidence_badge('ai', compact=True) }}
+                </div>
+            {% endcall %}
+
+            {% call surface_card(variant='default', padding='lg', extra_class='home-cap-card') %}
+                <div class="home-cap-head">
+                    <i class="bi bi-calendar2-check home-cap-icon" aria-hidden="true"></i>
+                    <h3 class="home-cap-title">Preparation Workspace &amp; Report</h3>
+                </div>
+                <p class="home-cap-body">
+                    Schedule weekly study sessions around your availability, track self-reported progress across five editable career tracks, and export a printable, standalone offline HTML preparation report.
+                </p>
+                <div class="home-cap-badges">
+                    {{ evidence_badge('candidate', compact=True) }}
+                    {{ evidence_badge('unassessed', compact=True) }}
+                </div>
+            {% endcall %}
         </div>
     </div>
 </section>

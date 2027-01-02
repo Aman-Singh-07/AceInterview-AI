@@ -143,6 +143,20 @@ document.addEventListener("DOMContentLoaded", () => {
     const recoveryDismissBtn = document.getElementById("recovery-dismiss-btn");
     const guidedStepsEls = document.querySelectorAll(".guided-step");
 
+    // Phase 5H accessibility, inline-error, mobile-pane, and D1/D5/D6 controls
+    const liveStatusEl = document.getElementById("coding-live-status");
+    const setupErrorEl = document.getElementById("coding-setup-error");
+    const setupErrorBodyEl = document.getElementById("coding-setup-error-body");
+    const submitErrorEl = document.getElementById("coding-submit-error");
+    const submitErrorBodyEl = document.getElementById("coding-submit-error-body");
+    const timerElapsedNoticeEl = document.getElementById("timer-elapsed-notice");
+    const tabIndentToggleEl = document.getElementById("editor-tab-indent-toggle");
+    const editorShortcutHintEl = document.getElementById("editor-shortcut-hint");
+    const tabConsoleBtn = document.getElementById("tab-console-btn");
+    const tabTestsBtn = document.getElementById("tab-tests-btn");
+    const mobilePaneBtns = document.querySelectorAll(".coding-mobile-pane-btn");
+    const HAS_RESUME_ANALYSIS = Boolean(codingSetupEl && codingSetupEl.dataset.hasResume === "1");
+
     const PB_CATALOGUE_CACHE_KEY = "ace_problem_bank_cache_v1";
     const PB_DETAIL_CACHE_KEY = "ace_problem_detail_cache_v1";
     const PB_MAX_CACHED_DETAILS = 16;
@@ -274,6 +288,67 @@ document.addEventListener("DOMContentLoaded", () => {
         btn.replaceChildren(spinner, document.createTextNode(" " + label));
     }
 
+    function announceStatus(message) {
+        if (!liveStatusEl || !message) return;
+        liveStatusEl.textContent = "";
+        liveStatusEl.textContent = String(message);
+    }
+
+    function showSetupError(message, focusTarget = null) {
+        if (!setupErrorEl || !setupErrorBodyEl) return;
+        setupErrorBodyEl.textContent = String(message || "");
+        setupErrorEl.classList.remove("d-none");
+        if (focusTarget && typeof focusTarget.focus === "function") focusTarget.focus();
+        else setupErrorEl.focus();
+    }
+
+    function clearSetupError() {
+        if (!setupErrorEl || !setupErrorBodyEl) return;
+        setupErrorEl.classList.add("d-none");
+        setupErrorBodyEl.textContent = "";
+    }
+
+    function showSubmitError(message, focusTarget = null) {
+        if (!submitErrorEl || !submitErrorBodyEl) return;
+        submitErrorBodyEl.textContent = String(message || "");
+        submitErrorEl.classList.remove("d-none");
+        if (focusTarget && typeof focusTarget.focus === "function") focusTarget.focus();
+        else submitErrorEl.focus();
+    }
+
+    function clearSubmitError() {
+        if (!submitErrorEl || !submitErrorBodyEl) return;
+        submitErrorEl.classList.add("d-none");
+        submitErrorBodyEl.textContent = "";
+    }
+
+    function setMobilePane(pane) {
+        if (!workspaceEl) return;
+        const target = ["problem", "editor", "output"].includes(pane) ? pane : "editor";
+        workspaceEl.dataset.mobilePane = target;
+        mobilePaneBtns.forEach((b) => {
+            const active = b.dataset.targetPane === target;
+            b.classList.toggle("active", active);
+            b.setAttribute("aria-selected", active ? "true" : "false");
+        });
+    }
+
+    function updateShortcutHint() {
+        if (!editorShortcutHintEl) return;
+        const testsActive = tabTestsBtn && tabTestsBtn.classList.contains("active");
+        const runPart = testsActive ? "Ctrl+Enter runs Practice Tests" : "Ctrl+Enter runs Console code";
+        const tabPart = (tabIndentToggleEl && tabIndentToggleEl.checked)
+            ? "Tab inserts 4 spaces (press Esc to exit indentation mode)"
+            : "Tab moves focus (enable \"Tab inserts 4 spaces\" to indent)";
+        editorShortcutHintEl.textContent = `${runPart} · ${tabPart}.`;
+    }
+
+    function mapAlertTone(variant) {
+        if (variant === "danger" || variant === "error") return "error";
+        if (variant === "warning") return "warning";
+        return "neutral";
+    }
+
     function setRunnerStatus(message, isLoading = false) {
         if (statusTextEl) statusTextEl.textContent = message;
         if (spinnerEl) spinnerEl.classList.toggle("d-none", !isLoading);
@@ -286,7 +361,7 @@ document.addEventListener("DOMContentLoaded", () => {
             alertBannerEl.textContent = "";
             return;
         }
-        alertBannerEl.className = `alert alert-${variant} py-2 px-3 small mb-2`;
+        alertBannerEl.className = `ui-alert ui-alert-${mapAlertTone(variant)} py-2 px-3 small mb-2`;
         alertBannerEl.textContent = message;
     }
 
@@ -301,7 +376,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const g = buildRecoveryGuidance(errorKind, context);
         if (runnerRecoveryTitleEl) runnerRecoveryTitleEl.textContent = g.title;
         if (runnerRecoveryTextEl) runnerRecoveryTextEl.textContent = g.message;
-        runnerRecoveryBarEl.className = `card bg-surface border-${g.tone} p-2 px-3 mb-2 small`;
+        runnerRecoveryBarEl.className = "ui-card ui-card-pad-sm mb-2 small coding-recovery-bar";
         if (recoveryRestartBtn) {
             recoveryRestartBtn.classList.toggle("d-none", !g.canRestartRunner || !RUNNER_ORIGIN);
         }
@@ -335,7 +410,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const li = document.createElement("li");
             li.className = "hint-item";
             const label = document.createElement("strong");
-            label.className = "text-warning";
+            label.className = "coding-warning-text";
             label.textContent = `Hint ${i + 1} (${stageLabels[i] || "Hint"}): `;
             li.appendChild(label);
             li.appendChild(document.createTextNode(hints[i]));
@@ -462,7 +537,7 @@ document.addEventListener("DOMContentLoaded", () => {
             tcAddBtn.disabled = busy || atCap;
             tcAddBtn.title = atCap
                 ? `Maximum ${PRACTICE_LIMITS.maxTestCasesPerProblem} combined tests reached (${curatedTests.length} curated + ${customTests.length} custom).`
-                : "Add a custom user_defined test case";
+                : "Add a custom test case";
         }
         if (tcListEl) {
             tcListEl.querySelectorAll(".tc-item-action").forEach((btn) => {
@@ -529,7 +604,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function mountRunnerForLanguage(lang, triggerLazyInit = true) {
         if (!RUNNER_ORIGIN || !frameHost || !RUNNER_PAGES[lang]) {
-            setRunnerStatus("Browser runner unavailable (CODE_RUNNER_ORIGIN not configured or same-origin).", false);
+            setRunnerStatus("Browser code execution is currently unavailable. You can still explore problems and hints.", false);
             showRecoveryBar("origin_missing", { language: lang });
             return;
         }
@@ -711,7 +786,7 @@ document.addEventListener("DOMContentLoaded", () => {
             }
             if (practiceBadgeEl) {
                 practiceBadgeEl.classList.remove("d-none");
-                practiceBadgeEl.textContent = "Local Practice Run (Not Server-Verified)";
+                practiceBadgeEl.textContent = "Browser-local output — Not Server-Verified";
             }
             if (stdoutEl) stdoutEl.textContent = String(res.stdout || "");
             if (stderrEl) stderrEl.textContent = String(res.stderr || "");
@@ -734,18 +809,23 @@ document.addEventListener("DOMContentLoaded", () => {
                     "warning"
                 );
                 setRunnerStatus("Finished — output limit exceeded.", false);
+                announceStatus("Local run stopped: output limit exceeded.");
             } else if (res.status === "COMPILATION_ERROR") {
-                setRunnerBanner("Compilation or syntax error. Check the Errors / Diagnostics panel.", "danger");
+                setRunnerBanner("Did not compile — solution was not executed. Check the Errors / Diagnostics panel.", "danger");
                 setRunnerStatus("Compilation error.", false);
+                announceStatus("Compilation error. Solution was not executed.");
             } else if (res.status === "RUNTIME_ERROR") {
                 setRunnerBanner(`Program exited with runtime error (exit code ${res.exitCode ?? "unknown"}).`, "danger");
                 setRunnerStatus("Runtime error.", false);
+                announceStatus("Local run ended with a runtime error.");
             } else if (res.status === "OK") {
                 setRunnerBanner("");
                 setRunnerStatus("Execution completed locally (exit 0).", false);
+                announceStatus("Local run completed with exit code 0.");
             } else {
                 setRunnerBanner(`Finished with status: ${res.status}.`, "warning");
                 setRunnerStatus(`Status: ${res.status}.`, false);
+                announceStatus(`Local run finished with status ${res.status}.`);
             }
 
             saveLocalPracticeOnly({
@@ -1038,7 +1118,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const left = document.createElement("span");
             left.textContent = `${dt} · ${entry.language} · ${formatted.summaryText}`;
             const right = document.createElement("span");
-            right.className = "text-muted";
+            right.className = "text-secondary";
             right.textContent = formatted.durationText;
             row.appendChild(left);
             row.appendChild(right);
@@ -1059,7 +1139,10 @@ document.addEventListener("DOMContentLoaded", () => {
         const display = formatPracticeSummaryDisplay(summary);
         tcSummaryCardEl.classList.remove("d-none");
         tcSummaryPctEl.textContent = display.badgeText;
-        tcSummaryPctEl.className = `badge fs-6 font-monospace ${display.badgeVariant}`;
+        let summaryTone = "coding-summary-neutral";
+        if (String(display.badgeVariant || "").includes("bg-success")) summaryTone = "coding-summary-pass";
+        else if (String(display.badgeVariant || "").includes("bg-warning")) summaryTone = "coding-summary-partial";
+        tcSummaryPctEl.className = `coding-summary-badge font-monospace ${summaryTone}`;
         tcSummaryMetricsEl.replaceChildren();
         display.metrics.forEach((m) => {
             const span = document.createElement("span");
@@ -1092,31 +1175,31 @@ document.addEventListener("DOMContentLoaded", () => {
             const titleWrap = document.createElement("div");
             titleWrap.className = "d-flex flex-wrap align-items-center gap-2";
             const nameEl = document.createElement("strong");
-            nameEl.className = "small text-light";
+            nameEl.className = "small";
             nameEl.textContent = tc.name;
             titleWrap.appendChild(nameEl);
 
             const provBadge = document.createElement("span");
             provBadge.className = isCurated
-                ? "badge tc-prov-curated"
-                : "badge bg-surface border border-secondary text-secondary";
+                ? "ui-evidence ui-evidence-verified ui-evidence-compact"
+                : "ui-evidence ui-evidence-candidate ui-evidence-compact";
             provBadge.textContent = isCurated ? "Curated Public Test" : "My Custom Test";
             provBadge.title = tc.provenance;
             titleWrap.appendChild(provBadge);
 
             const modeBadge = document.createElement("span");
-            modeBadge.className = "badge bg-surface border border-secondary text-info";
+            modeBadge.className = "coding-meta-chip";
             modeBadge.textContent = MODE_LABELS[tc.comparisonMode] || tc.comparisonMode;
             titleWrap.appendChild(modeBadge);
 
             if (res) {
                 const stBadge = document.createElement("span");
-                stBadge.className = `badge tc-status-badge tc-status-${res.status}`;
+                stBadge.className = `tc-status-badge tc-status-${res.status}`;
                 stBadge.textContent = res.status;
                 titleWrap.appendChild(stBadge);
 
                 const durSpan = document.createElement("span");
-                durSpan.className = "small text-muted font-monospace";
+                durSpan.className = "small text-secondary font-monospace";
                 durSpan.textContent = `${Math.round(res.durationMs)} ms` + (res.cachedCompile ? " (cached compile)" : "");
                 titleWrap.appendChild(durSpan);
             }
@@ -1126,7 +1209,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
             const runOneBtn = document.createElement("button");
             runOneBtn.type = "button";
-            runOneBtn.className = "btn btn-sm btn-outline-info py-0 px-2 tc-item-action";
+            runOneBtn.className = "ui-btn ui-btn-secondary ui-btn-sm tc-item-action";
             runOneBtn.textContent = "Run";
             runOneBtn.disabled = !RUNNER_ORIGIN || Boolean(activeJobId) || isBatchRunning;
             runOneBtn.addEventListener("click", () => runSingleTestCase(tc.testCaseId));
@@ -1135,7 +1218,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (isCurated) {
                 const dupCuratedBtn = document.createElement("button");
                 dupCuratedBtn.type = "button";
-                dupCuratedBtn.className = "btn btn-sm btn-outline-secondary py-0 px-2 tc-item-action";
+                dupCuratedBtn.className = "ui-btn ui-btn-ghost ui-btn-sm tc-item-action";
                 dupCuratedBtn.textContent = "Duplicate to Custom";
                 dupCuratedBtn.disabled = Boolean(activeJobId) || isBatchRunning || testCases.length >= PRACTICE_LIMITS.maxTestCasesPerProblem;
                 dupCuratedBtn.addEventListener("click", () => {
@@ -1154,7 +1237,7 @@ document.addEventListener("DOMContentLoaded", () => {
             } else {
                 const editBtn = document.createElement("button");
                 editBtn.type = "button";
-                editBtn.className = "btn btn-sm btn-outline-secondary py-0 px-2 tc-item-action";
+                editBtn.className = "ui-btn ui-btn-secondary ui-btn-sm tc-item-action";
                 editBtn.textContent = "Edit";
                 editBtn.disabled = Boolean(activeJobId) || isBatchRunning;
                 editBtn.addEventListener("click", () => openTestEditor(tc));
@@ -1162,7 +1245,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
                 const dupBtn = document.createElement("button");
                 dupBtn.type = "button";
-                dupBtn.className = "btn btn-sm btn-outline-secondary py-0 px-2 tc-item-action";
+                dupBtn.className = "ui-btn ui-btn-secondary ui-btn-sm tc-item-action";
                 dupBtn.textContent = "Duplicate";
                 dupBtn.disabled = Boolean(activeJobId) || isBatchRunning || testCases.length >= PRACTICE_LIMITS.maxTestCasesPerProblem;
                 dupBtn.addEventListener("click", () => {
@@ -1182,7 +1265,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
                 const delBtn = document.createElement("button");
                 delBtn.type = "button";
-                delBtn.className = "btn btn-sm btn-outline-danger py-0 px-2 tc-item-action";
+                delBtn.className = "ui-btn ui-btn-danger-outline ui-btn-sm tc-item-action";
                 delBtn.textContent = "Delete";
                 delBtn.disabled = Boolean(activeJobId) || isBatchRunning;
                 delBtn.addEventListener("click", () => {
@@ -1201,7 +1284,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
             if (tc.description) {
                 const descEl = document.createElement("div");
-                descEl.className = "small text-muted mt-1";
+                descEl.className = "small text-secondary mt-1";
                 descEl.textContent = tc.description;
                 card.appendChild(descEl);
             }
@@ -1224,7 +1307,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     const diffCol = document.createElement("div");
                     diffCol.className = "col-12";
                     const diffBox = document.createElement("div");
-                    diffBox.className = "tc-diff-box text-warning font-monospace";
+                    diffBox.className = "tc-diff-box coding-warning-text font-monospace";
                     diffBox.textContent = `First difference: ${res.firstDifference.summary}\nExpected: ${res.firstDifference.expectedPreview}\nActual:   ${res.firstDifference.actualPreview}`;
                     diffCol.appendChild(diffBox);
                     body.appendChild(diffCol);
@@ -1233,10 +1316,10 @@ document.addEventListener("DOMContentLoaded", () => {
                 const expCol = document.createElement("div");
                 expCol.className = "col-md-6";
                 const expLbl = document.createElement("div");
-                expLbl.className = "small text-muted mb-1";
+                expLbl.className = "small text-secondary mb-1";
                 expLbl.textContent = `Expected stdout (${utf8ByteLength(res.expectedStdout)} B)`;
                 const expPre = document.createElement("pre");
-                expPre.className = "tc-diff-box text-light font-monospace mb-0";
+                expPre.className = "tc-diff-box font-monospace mb-0";
                 expPre.textContent = res.expectedStdout === "" ? "<empty>" : res.expectedStdout;
                 expCol.appendChild(expLbl);
                 expCol.appendChild(expPre);
@@ -1245,10 +1328,10 @@ document.addEventListener("DOMContentLoaded", () => {
                 const actCol = document.createElement("div");
                 actCol.className = "col-md-6";
                 const actLbl = document.createElement("div");
-                actLbl.className = "small text-muted mb-1";
+                actLbl.className = "small text-secondary mb-1";
                 actLbl.textContent = `Actual stdout (${utf8ByteLength(res.actualStdout)} B)${res.truncated ? " — TRUNCATED" : ""}`;
                 const actPre = document.createElement("pre");
-                actPre.className = "tc-diff-box text-light font-monospace mb-0";
+                actPre.className = "tc-diff-box font-monospace mb-0";
                 actPre.textContent = res.actualStdout === "" ? "<empty>" : res.actualStdout;
                 actCol.appendChild(actLbl);
                 actCol.appendChild(actPre);
@@ -1306,15 +1389,17 @@ document.addEventListener("DOMContentLoaded", () => {
     function validateCodeForExecution() {
         const code = codeEditor.value;
         if (!RUNNER_ORIGIN) {
-            window.showToast("Browser execution runner is not configured.", "danger");
+            setRunnerBanner("Browser execution runner is not configured.", "warning");
+            showRecoveryBar("origin_missing", { language: languageSelect ? languageSelect.value : "javascript" });
             return null;
         }
         if (!code.trim()) {
-            window.showToast("Please write some code before running.", "danger");
+            setRunnerBanner("Please write some code before running.", "warning");
+            if (codeEditor) codeEditor.focus();
             return null;
         }
         if (code.length > MAX_CODE_CHARS) {
-            window.showToast(`Code exceeds ${MAX_CODE_CHARS} characters.`, "danger");
+            setRunnerBanner(`Code exceeds ${MAX_CODE_CHARS} characters.`, "danger");
             return null;
         }
         return code;
@@ -1350,7 +1435,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     async function runAllTestCases() {
         if (!testCases.length) {
-            window.showToast("Add at least one custom test case first.", "primary");
+            setRunnerBanner("Add at least one custom test case first.", "info");
             return;
         }
         const code = validateCodeForExecution();
@@ -1419,14 +1504,13 @@ document.addEventListener("DOMContentLoaded", () => {
                 hideRecoveryBar();
             }
             setGuidedStep("review");
-            setRunnerStatus(
-                summary.isComplete
-                    ? `Local practice complete: ${summary.passed}/${summary.completed} passed (${summary.percentage}%).`
-                    : (display.statusLabel === "Cancelled"
-                        ? `${display.statusLabel}: ${display.badgeText}.`
-                        : `${display.badgeText}.`),
-                false
-            );
+            const summaryMsg = summary.isComplete
+                ? `Local practice complete: ${summary.passed}/${summary.completed} passed (${summary.percentage}%).`
+                : (display.statusLabel === "Cancelled"
+                    ? `${display.statusLabel}: ${display.badgeText}.`
+                    : `${display.badgeText}.`);
+            setRunnerStatus(summaryMsg, false);
+            announceStatus(summaryMsg);
         } finally {
             isBatchRunning = false;
             batchAbortRequested = false;
@@ -1449,7 +1533,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (tcRestoreBtn) {
         tcRestoreBtn.addEventListener("click", () => {
             restoreSavedTestsForCurrentProblem();
-            window.showToast("Custom test cases reloaded from browser storage.", "primary");
+            setRunnerStatus("Custom test cases reloaded from browser storage.", false);
+            announceStatus("Custom test cases reloaded from browser storage.");
         });
     }
     if (tcSaveBtn) {
@@ -1501,14 +1586,37 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    // Enable basic Tab key support, draft autosave, and Ctrl+Enter shortcut in editor
+    // D5: Opt-in Tab indentation (default OFF so Tab navigates normally); Escape exits indentation mode.
     codeEditor.addEventListener("input", () => {
         setGuidedStep("attempt");
         scheduleLocalDraftSave();
     });
     if (stdinEl) stdinEl.addEventListener("input", scheduleLocalDraftSave);
+    if (tabIndentToggleEl) {
+        tabIndentToggleEl.addEventListener("change", () => {
+            updateShortcutHint();
+            announceStatus(
+                tabIndentToggleEl.checked
+                    ? "Tab indentation enabled. Press Escape in the editor to exit indentation mode."
+                    : "Tab indentation disabled. Tab now moves focus normally."
+            );
+        });
+    }
+    if (tabConsoleBtn) tabConsoleBtn.addEventListener("shown.bs.tab", updateShortcutHint);
+    if (tabTestsBtn) tabTestsBtn.addEventListener("shown.bs.tab", updateShortcutHint);
+    mobilePaneBtns.forEach((btn) => {
+        btn.addEventListener("click", () => setMobilePane(btn.dataset.targetPane));
+    });
     codeEditor.addEventListener("keydown", function (e) {
-        if (e.key === "Tab") {
+        if (e.key === "Escape" && tabIndentToggleEl && tabIndentToggleEl.checked) {
+            e.preventDefault();
+            e.stopPropagation();
+            tabIndentToggleEl.checked = false;
+            updateShortcutHint();
+            announceStatus("Exited indentation mode. Tab now moves focus out of the editor.");
+            return;
+        }
+        if (e.key === "Tab" && tabIndentToggleEl && tabIndentToggleEl.checked) {
             e.preventDefault();
             const start = this.selectionStart;
             const end = this.selectionEnd;
@@ -1518,11 +1626,12 @@ document.addEventListener("DOMContentLoaded", () => {
         } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
             e.preventDefault();
             if (!RUNNER_ORIGIN || activeJobId || isBatchRunning) return;
-            const testsTabActive = document.getElementById("tab-tests-btn")?.classList.contains("active");
+            const testsTabActive = tabTestsBtn && tabTestsBtn.classList.contains("active");
             if (testsTabActive && testCases.length > 0) runAllTestCases();
             else if (runBtn && !runBtn.disabled) runBtn.click();
         }
     });
+    updateShortcutHint();
 
     document.addEventListener("keydown", (e) => {
         if (e.key !== "Escape") return;
@@ -1538,6 +1647,7 @@ document.addEventListener("DOMContentLoaded", () => {
             hintStepper = revealNextHint(hintStepper);
             setGuidedStep("hints");
             renderHints();
+            announceStatus(`Hint ${hintStepper.revealedCount} of ${hintStepper.totalCount} revealed.`);
         });
     }
     if (resetHintsBtn) {
@@ -1588,7 +1698,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (code === null) return;
             const stdin = stdinEl ? stdinEl.value : "";
             if (stdin.length > MAX_STDIN_CHARS) {
-                window.showToast(`Input exceeds ${MAX_STDIN_CHARS} characters.`, "danger");
+                setRunnerBanner(`Input exceeds ${MAX_STDIN_CHARS} characters.`, "danger");
                 return;
             }
             const lang = languageSelect ? languageSelect.value : "javascript";
@@ -1609,6 +1719,9 @@ document.addEventListener("DOMContentLoaded", () => {
     // Generate Problem
     setupForm.addEventListener("submit", async (e) => {
         e.preventDefault();
+        clearSetupError();
+        clearSubmitError();
+        if (timerElapsedNoticeEl) timerElapsedNoticeEl.classList.add("d-none");
         setButtonLoading(generateBtn, "Generating...");
         generateBtn.disabled = true;
 
@@ -1655,8 +1768,10 @@ document.addEventListener("DOMContentLoaded", () => {
                 codingSetupEl.classList.add("d-none");
                 workspaceEl.classList.remove("d-none");
                 workspaceEl.classList.add("d-flex");
+                setMobilePane("editor");
                 workspaceVisible = true;
                 updateCompatNotice();
+                updateShortcutHint();
 
                 if (RUNNER_ORIGIN) {
                     mountRunnerForLanguage(languageSelect ? languageSelect.value : "javascript", true);
@@ -1667,30 +1782,29 @@ document.addEventListener("DOMContentLoaded", () => {
                     parsedMins = 20;
                 }
                 startTimer(parsedMins * 60);
+                const probHeading = document.getElementById("problem-title");
+                if (probHeading) probHeading.focus();
             } else if (res.status === 403 && data.redirect) {
                 window.location.href = data.redirect;
                 return;
             } else {
-                window.showToast("Error: " + (data.message || "Failed to generate challenge."));
+                showSetupError(data.message || "Failed to generate challenge. Any previous valid challenge was preserved.");
                 generateBtn.textContent = "Generate Personal Challenge";
                 generateBtn.disabled = false;
             }
         } catch (err) {
-            window.showToast("Network error generating challenge. Please try again.");
+            showSetupError("Network error generating challenge. Please try again. Any previous valid challenge was preserved.");
             generateBtn.textContent = "Generate Personal Challenge";
             generateBtn.disabled = false;
         }
     });
 
-    async function submitSolution(isAutoSubmit = false) {
+    async function submitSolution() {
         if (isSubmittingCode) return;
+        clearSubmitError();
         const code = codeEditor.value.trim();
         if (!code) {
-            if (isAutoSubmit) {
-                window.showToast("Time is up! Write your solution and submit when ready.", "primary");
-            } else {
-                window.showToast("Please write some code before submitting!", "danger");
-            }
+            showSubmitError("Please write some code before submitting for AI static review.", codeEditor);
             return;
         }
 
@@ -1727,20 +1841,20 @@ document.addEventListener("DOMContentLoaded", () => {
                 window.location.href = data.redirect;
                 return;
             } else {
-                window.showToast("Error: " + (data.message || "Failed to review code."));
+                showSubmitError((data.message || "Failed to review code.") + " Your code was preserved so you can retry.");
                 submitBtn.textContent = "Submit Solution for AI Review";
                 submitBtn.disabled = false;
                 isSubmittingCode = false;
             }
         } catch (err) {
-            window.showToast("Network error submitting code. Please try again.");
+            showSubmitError("Network error submitting code. Your code was preserved so you can retry.");
             submitBtn.textContent = "Submit Solution for AI Review";
             submitBtn.disabled = false;
             isSubmittingCode = false;
         }
     }
 
-    submitBtn.addEventListener("click", () => submitSolution(false));
+    submitBtn.addEventListener("click", () => submitSolution());
 
     function populateWorkspace(prob, provenance = "ai_generated") {
         activeProblemTitle = prob.title || "";
@@ -1753,13 +1867,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (problemProvenanceBadgeEl) {
             if (provenance === "curated_verified") {
-                problemProvenanceBadgeEl.className = "badge bg-success text-light";
-                problemProvenanceBadgeEl.textContent = `Curated — Verified v${prob.problem_version || "1.0.0"}`;
+                problemProvenanceBadgeEl.className = "ui-evidence ui-evidence-verified ui-evidence-compact";
+                problemProvenanceBadgeEl.setAttribute("data-evidence-state", "verified");
+                problemProvenanceBadgeEl.textContent = `Curated — Spec Verified v${prob.problem_version || "1.0.0"}`;
             } else if (provenance === "fallback") {
-                problemProvenanceBadgeEl.className = "badge bg-warning text-dark";
+                problemProvenanceBadgeEl.className = "ui-evidence ui-evidence-unassessed ui-evidence-compact";
+                problemProvenanceBadgeEl.setAttribute("data-evidence-state", "unassessed");
                 problemProvenanceBadgeEl.textContent = "Provisional Fallback";
             } else {
-                problemProvenanceBadgeEl.className = "badge bg-warning text-dark";
+                problemProvenanceBadgeEl.className = "ui-evidence ui-evidence-ai ui-evidence-compact";
+                problemProvenanceBadgeEl.setAttribute("data-evidence-state", "ai");
                 problemProvenanceBadgeEl.textContent = "AI-Generated — Unverified";
             }
         }
@@ -1768,7 +1885,7 @@ document.addEventListener("DOMContentLoaded", () => {
             probTopicsEl.replaceChildren();
             (prob.topics || []).forEach((t) => {
                 const badge = document.createElement("span");
-                badge.className = "badge bg-surface border border-secondary text-secondary";
+                badge.className = "coding-meta-chip";
                 badge.textContent = String(t);
                 probTopicsEl.appendChild(badge);
             });
@@ -1839,7 +1956,7 @@ document.addEventListener("DOMContentLoaded", () => {
             pbStatusBannerEl.textContent = "";
             return;
         }
-        pbStatusBannerEl.className = `alert alert-${variant} py-2 px-3 small mb-3`;
+        pbStatusBannerEl.className = `ui-alert ui-alert-${mapAlertTone(variant)} mb-3`;
         pbStatusBannerEl.textContent = message;
     }
 
@@ -1870,12 +1987,12 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!fmt) return null;
         const s = fmt.summary;
         if (s.isComplete && s.passed === s.total) {
-            return { text: `Local practice: ${s.passed}/${s.total} passed`, cls: "bg-success text-light" };
+            return { text: `Local practice: ${s.passed}/${s.total} passed`, cls: "coding-meta-chip pb-diff-Easy" };
         }
         if (s.completed > 0) {
-            return { text: `Local practice: ${s.passed}/${s.completed} (${s.isComplete ? "complete" : "partial"})`, cls: "bg-warning text-dark" };
+            return { text: `Local practice: ${s.passed}/${s.completed} (${s.isComplete ? "complete" : "partial"})`, cls: "coding-meta-chip pb-diff-Medium" };
         }
-        return { text: "Local practice attempted", cls: "bg-secondary text-light" };
+        return { text: "Local practice attempted", cls: "coding-meta-chip" };
     }
 
     function populateFilterOptions(data) {
@@ -1918,7 +2035,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
 
         if (pbCatalogueMetaEl && catalogueData) {
-            pbCatalogueMetaEl.textContent = `Catalogue v${catalogueData.catalogue_version || "1"} · ${filtered.length}/${all.length} verified`;
+            pbCatalogueMetaEl.textContent = `Catalogue v${catalogueData.catalogue_version || "1"} · ${filtered.length}/${all.length} Spec Verified`;
         }
         if (pbEmptyStateEl) {
             pbEmptyStateEl.classList.toggle("d-none", filtered.length > 0);
@@ -1936,10 +2053,10 @@ document.addEventListener("DOMContentLoaded", () => {
             const top = document.createElement("div");
             top.className = "d-flex justify-content-between align-items-start gap-2 mb-2";
             const title = document.createElement("h3");
-            title.className = "h6 fw-bold text-light mb-0";
+            title.className = "h6 fw-bold mb-0";
             title.textContent = p.title;
             const dBadge = document.createElement("span");
-            dBadge.className = `badge pb-diff-${p.difficulty}`;
+            dBadge.className = `coding-meta-chip pb-diff-${p.difficulty}`;
             dBadge.textContent = p.difficulty;
             top.appendChild(title);
             top.appendChild(dBadge);
@@ -1948,13 +2065,13 @@ document.addEventListener("DOMContentLoaded", () => {
             const badges = document.createElement("div");
             badges.className = "d-flex flex-wrap gap-1 mb-2";
             const verBadge = document.createElement("span");
-            verBadge.className = "badge bg-surface border border-success text-success";
-            verBadge.textContent = "curated_verified";
+            verBadge.className = "ui-evidence ui-evidence-verified ui-evidence-compact";
+            verBadge.textContent = "Spec Verified";
             badges.appendChild(verBadge);
 
             (p.topics || []).forEach((t) => {
                 const tb = document.createElement("span");
-                tb.className = "badge bg-surface border border-secondary text-secondary";
+                tb.className = "coding-meta-chip";
                 tb.textContent = t;
                 badges.appendChild(tb);
             });
@@ -1962,35 +2079,36 @@ document.addEventListener("DOMContentLoaded", () => {
             const practiceInfo = getLocalPracticeBadgeText(p.problem_id);
             if (practiceInfo) {
                 const pb = document.createElement("span");
-                pb.className = `badge ${practiceInfo.cls}`;
+                pb.className = practiceInfo.cls;
                 pb.textContent = practiceInfo.text;
                 badges.appendChild(pb);
             }
             card.appendChild(badges);
 
-            if (p.recommendation_reason) {
+            // D6: Only show role/skill recommendation when genuine resume/role context exists.
+            if (HAS_RESUME_ANALYSIS && p.recommendation_reason) {
                 const recEl = document.createElement("div");
-                recEl.className = "small text-info mb-2";
+                recEl.className = "small text-secondary mb-2";
                 recEl.textContent = p.recommendation_reason;
                 card.appendChild(recEl);
             }
 
             const meta = document.createElement("div");
-            meta.className = "small text-muted font-monospace mt-auto mb-2";
-            meta.textContent = `${p.public_test_count} curated tests · ${p.expected_time_complexity} · ${p.expected_time}`;
+            meta.className = "small text-secondary font-monospace mt-auto mb-2";
+            meta.textContent = `${p.public_test_count} public tests · ${p.expected_time_complexity} · ${p.expected_time}`;
             card.appendChild(meta);
 
             const btns = document.createElement("div");
             btns.className = "d-flex gap-2";
             const prevBtn = document.createElement("button");
             prevBtn.type = "button";
-            prevBtn.className = "btn btn-sm btn-outline-secondary flex-grow-1 pb-preview-btn";
+            prevBtn.className = "ui-btn ui-btn-secondary ui-btn-sm flex-grow-1 pb-preview-btn";
             prevBtn.textContent = "Preview";
             prevBtn.addEventListener("click", () => previewCuratedProblem(p.problem_id, p.problem_version));
 
             const startBtn = document.createElement("button");
             startBtn.type = "button";
-            startBtn.className = "btn btn-sm btn-info fw-semibold flex-grow-1 pb-start-btn";
+            startBtn.className = "ui-btn ui-btn-primary ui-btn-sm flex-grow-1 pb-start-btn";
             startBtn.textContent = "Start Problem";
             startBtn.addEventListener("click", () => selectCuratedProblem(p.problem_id));
 
@@ -2036,7 +2154,7 @@ document.addEventListener("DOMContentLoaded", () => {
         pbPrevTopicsEl.replaceChildren();
         (prob.topics || []).forEach((t) => {
             const b = document.createElement("span");
-            b.className = "badge bg-dark border border-secondary text-secondary";
+            b.className = "coding-meta-chip";
             b.textContent = t;
             pbPrevTopicsEl.appendChild(b);
         });
@@ -2051,7 +2169,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const out = ex.output === "" ? "<empty>" : ex.output;
             return `Example ${i + 1}\nIn:\n${inp}\nOut:\n${out}\n${ex.explanation || ""}`;
         }).join("\n\n");
-        pbPrevMetaEl.textContent = `ID: ${prob.problem_id} · Problem v${prob.problem_version} · Test Suite v${prob.test_suite_version} (${(prob.curated_public_tests || []).length} curated_verified public tests) · Origin: ${prob.content_origin}`;
+        pbPrevMetaEl.textContent = `Problem v${prob.problem_version} · Test Suite v${prob.test_suite_version} (${(prob.curated_public_tests || []).length} verified public tests)`;
         pbPreviewPanelEl.classList.remove("d-none");
         pbPreviewPanelEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
@@ -2103,9 +2221,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 return;
             }
             if (!res.ok || data.status !== "success" || !data.data) {
-                window.showToast("Error: " + (data.message || "Unable to open problem."));
+                showSetupError(data.message || "Unable to open problem.");
                 return;
             }
+            clearSetupError();
+            clearSubmitError();
+            if (timerElapsedNoticeEl) timerElapsedNoticeEl.classList.add("d-none");
             const prob = data.data;
             setCachedProblemDetail(prob);
             activeCuratedProblem = prob;
@@ -2154,8 +2275,10 @@ document.addEventListener("DOMContentLoaded", () => {
             codingSetupEl.classList.add("d-none");
             workspaceEl.classList.remove("d-none");
             workspaceEl.classList.add("d-flex");
+            setMobilePane("editor");
             workspaceVisible = true;
             updateCompatNotice();
+            updateShortcutHint();
             if (pbPreviewPanelEl) pbPreviewPanelEl.classList.add("d-none");
             if (pbDraftRecoveryBannerEl) pbDraftRecoveryBannerEl.classList.add("d-none");
 
@@ -2168,8 +2291,10 @@ document.addEventListener("DOMContentLoaded", () => {
             let parsedMins = parseInt(prob.expected_time, 10);
             if (isNaN(parsedMins) || parsedMins <= 0) parsedMins = 20;
             startTimer(parsedMins * 60);
+            const probHeading = document.getElementById("problem-title");
+            if (probHeading) probHeading.focus();
         } catch (_) {
-            window.showToast("Network error selecting curated problem. Please try again.");
+            showSetupError("Network error selecting curated problem. Please try again.");
         } finally {
             isSelectingProblem = false;
             document.querySelectorAll(".pb-start-btn, #pb-prev-start-btn, #pb-draft-resume-btn").forEach((b) => { b.disabled = false; });
@@ -2251,22 +2376,31 @@ document.addEventListener("DOMContentLoaded", () => {
             if (activeJobId || isBatchRunning) stopActiveRun();
             testResultsById = {};
             hideRecoveryBar();
+            clearSubmitError();
+            if (timerElapsedNoticeEl) timerElapsedNoticeEl.classList.add("d-none");
             workspaceVisible = false;
             workspaceEl.classList.add("d-none");
             workspaceEl.classList.remove("d-flex");
             codingSetupEl.classList.remove("d-none");
             refreshDraftRecoveryBanner();
             renderProblemCards();
+            const setupHeading = document.getElementById("coding-setup-heading");
+            if (setupHeading) {
+                setupHeading.setAttribute("tabindex", "-1");
+                setupHeading.focus();
+            }
         });
     }
 
     refreshDraftRecoveryBanner();
     loadProblemBankCatalogue();
 
+    // D1: Timer is strictly advisory — reaching 00:00 NEVER auto-submits code to AI.
     function startTimer(duration) {
         if (timerIntervalId !== null) {
             clearInterval(timerIntervalId);
         }
+        if (timerElapsedNoticeEl) timerElapsedNoticeEl.classList.add("d-none");
         let timer = duration;
         let minutes;
         let seconds;
@@ -2284,10 +2418,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 clearInterval(timerIntervalId);
                 timerIntervalId = null;
                 display.textContent = "00:00";
-                if (codeEditor.value.trim()) {
-                    window.showToast("Time is up! Auto-submitting your code...", "primary");
-                }
-                submitSolution(true);
+                if (timerElapsedNoticeEl) timerElapsedNoticeEl.classList.remove("d-none");
+                announceStatus("Estimated time elapsed — keep practicing or submit for AI review when ready.");
                 return;
             }
             renderTick();

@@ -260,7 +260,9 @@ def test_existing_report_and_navbar_locks_preserved(client):
     assert 'id="print-report-btn"' in rep_html
     assert 'id="download-report-btn"' in rep_html
     assert 'href="/report/download"' in rep_html
-    assert "AI-Estimated Readiness" in rep_html
+    assert "Assessment Coverage" in rep_html
+    assert "3/3 stages" in rep_html
+    assert "AI-Estimated Readiness" not in rep_html
 
 
 def test_report_builder_deterministic_unit():

@@ -5,35 +5,119 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AceInterview AI — Candidate Evaluation Report</title>
 <style>
-  body { font-family: Arial, Helvetica, sans-serif; color: #0F172A; background: #F8FAFC; margin: 0; padding: 24px; line-height: 1.5; }
-  main { max-width: 920px; margin: 0 auto; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 10px; padding: 28px; }
-  header { border-bottom: 3px solid #0043CE; padding-bottom: 14px; margin-bottom: 20px; }
-  h1 { margin: 0 0 6px; font-size: 1.65rem; }
-  h2 { font-size: 1.1rem; margin: 0 0 10px; border-bottom: 1px solid #E2E8F0; padding-bottom: 4px; }
-  h3 { font-size: 0.95rem; margin: 10px 0 6px; }
-  section { border: 1px solid #E2E8F0; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; break-inside: avoid; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 10px; }
-  .metric { border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px; text-align: center; background: #F8FAFC; }
-  .metric strong.val { display: block; font-size: 1.45rem; color: #0043CE; margin-top: 4px; }
-  .chip { display: inline-block; font-size: 0.72rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid #CBD5E1; background: #F1F5F9; color: #334155; margin: 2px 4px 2px 0; }
-  .muted { color: #475569; font-size: 0.88rem; }
-  .notice { background: #F1F5F9; border: 1px solid #CBD5E1; border-radius: 6px; padding: 10px 12px; font-size: 0.88rem; margin-bottom: 14px; }
-  .card { border: 1px solid #E2E8F0; border-left: 4px solid #0043CE; border-radius: 6px; padding: 8px 12px; margin-bottom: 8px; background: #F8FAFC; font-size: 0.88rem; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #15181B; background: #F6F7F7; margin: 0; padding: 20px; line-height: 1.5; }
+  main { max-width: 960px; margin: 0 auto; background: #FFFFFF; border: 1px solid #D9DDE0; border-radius: 10px; padding: 28px; }
+  header { border-bottom: 3px solid #0B6F66; padding-bottom: 14px; margin-bottom: 20px; }
+  .header-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px 14px; }
+  h1 { margin: 0 0 6px; font-size: 1.6rem; line-height: 1.25; }
+  h2 { font-size: 1.08rem; margin: 0 0 10px; border-bottom: 1px solid #D9DDE0; padding-bottom: 5px; }
+  h3 { font-size: 0.94rem; margin: 10px 0 6px; }
+  section { border: 1px solid #D9DDE0; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; break-inside: avoid; page-break-inside: avoid; }
+  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+  @media (max-width: 767.98px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } body { padding: 10px; } main { padding: 16px; } }
+  @media (max-width: 479.98px) { .grid { grid-template-columns: 1fr; } }
+  .metric { border: 1px solid #D9DDE0; border-radius: 8px; padding: 10px; text-align: center; background: #F6F7F7; display: flex; flex-direction: column; justify-content: center; }
+  .metric.accent { border-color: #0B6F66; }
+  .metric-label { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #4D565E; margin: 0 0 4px; }
+  .metric.accent .metric-label { color: #0A655D; }
+  .metric strong.val { display: block; font-size: 1.4rem; color: #0B6F66; margin: 2px 0; font-variant-numeric: tabular-nums; }
+  .metric strong.status { display: block; font-size: 0.9rem; color: #15181B; margin: 4px 0; }
+  .meta-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.84rem; }
+  .chip { display: inline-block; font-size: 0.72rem; font-weight: 600; padding: 2px 8px; border-radius: 4px; border: 1px solid #747E87; background: #EEF0F1; color: #3F4A53; margin: 2px 4px 2px 0; white-space: normal; max-width: 100%; overflow-wrap: break-word; }
+  .chip-verified { border-color: #17663A; background: #EDF8F1; color: #17663A; }
+  .chip-ai { border-color: #0B6F66; background: #EAF5F3; color: #0A655D; }
+  .chip-candidate { border-color: #747E87; background: #EEF0F1; color: #3F4A53; }
+  .chip-unassessed { border-color: #747E87; background: #F6F7F7; color: #4D565E; }
+  .muted { color: #4D565E; font-size: 0.86rem; }
+  .small { font-size: 0.86rem; }
+  .mono { font-family: "Courier New", Courier, monospace; }
+  .notice { background: #EEF0F1; border: 1px solid #747E87; border-left: 4px solid #0B6F66; border-radius: 6px; padding: 10px 12px; font-size: 0.86rem; margin-bottom: 14px; }
+  .card { border: 1px solid #D9DDE0; border-left: 4px solid #0B6F66; border-radius: 6px; padding: 9px 12px; margin-bottom: 8px; background: #F6F7F7; font-size: 0.86rem; break-inside: avoid; page-break-inside: avoid; }
+  .two-col { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+  @media (max-width: 767.98px) { .two-col { grid-template-columns: 1fr; } }
+  .stat-strip { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.84rem; margin: 0 0 8px; }
   table { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin-top: 6px; }
-  th, td { border: 1px solid #CBD5E1; padding: 6px 8px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-  th { background: #F1F5F9; }
-  ul { margin: 4px 0 6px; padding-left: 18px; font-size: 0.88rem; }
-  footer { font-size: 0.8rem; color: #475569; border-top: 1px solid #E2E8F0; padding-top: 10px; margin-top: 16px; }
+  th, td { border: 1px solid #D9DDE0; padding: 7px 9px; text-align: left; vertical-align: top; overflow-wrap: break-word; word-break: normal; }
+  thead th { background: #EEF0F1; color: #15181B; font-weight: 700; }
+  tbody th[scope="row"] { font-weight: 700; color: #15181B; background: #FFFFFF; }
+  .col-w-18 { width: 18%; }
+  .col-w-15 { width: 15%; }
+  .col-w-26 { width: 26%; }
+  .col-w-23 { width: 23%; }
+  .col-w-16 { width: 16%; }
+  .col-w-20 { width: 20%; }
+  .col-w-22 { width: 22%; }
+  .col-w-24 { width: 24%; }
+  @media (max-width: 767.98px) {
+    table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+    table, tbody, tr, th, td { display: block; width: 100% !important; }
+    tbody tr { border: 1px solid #D9DDE0; border-radius: 6px; margin-bottom: 10px; background: #F6F7F7; overflow: hidden; }
+    tbody th[scope="row"] { border: 0; border-bottom: 1px solid #D9DDE0; background: #EEF0F1; padding: 7px 10px; }
+    tbody td { border: 0; border-bottom: 1px solid #D9DDE0; padding: 6px 10px; }
+    tbody td:last-child { border-bottom: 0; }
+    tbody td::before { content: attr(data-label); display: block; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: #4D565E; margin-bottom: 2px; }
+  }
+  ul { margin: 4px 0 6px; padding-left: 18px; font-size: 0.86rem; }
+  footer { font-size: 0.8rem; color: #4D565E; border-top: 1px solid #D9DDE0; padding-top: 10px; margin-top: 16px; }
   @page { size: A4; margin: 12mm; }
-  @media print { body { background: #FFFFFF; padding: 0; } main { border: none; padding: 0; } }
+  @media print {
+    body { background: #FFFFFF; padding: 0; }
+    main { max-width: none; border: none; padding: 0; }
+    .header-top { flex-wrap: wrap; }
+    .chip, .metric, thead th, tbody tr { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    h1, h2, h3 { break-after: avoid; page-break-after: avoid; }
+    tr { break-inside: avoid; page-break-inside: avoid; }
+  }
 </style>
 </head>
 <body>
+{% set _prov_labels = {
+    'curated_verified': 'Spec Verified (Curated Problem)',
+    'ai_generated': 'AI-Generated (Unverified)',
+    'fallback': 'Fallback Problem (Provisional)'
+} %}
+{% set _source_labels = {
+    "session['planner_state'].profile": 'Session preparation preferences',
+    "session['candidate_profile'] / technical_skills": 'Parsed resume profile (current session)',
+    "session['ats_score'] / resume_assessment": 'Resume match assessment (current session)',
+    "session['interview_score'] / interview_results": 'Mock interview results (current session)',
+    "session['coding_score'] / last_review": 'AI static code review (current session)',
+    "localStorage['ace_practice_history_v1']": 'Browser-local practice history (this device)',
+    "session['planner_state'].progress": 'Self-reported study plan progress',
+    'None': 'Not implemented'
+} %}
+{% macro format_stage_status(st) -%}
+{%- if st == 'fallback' -%}Fallback Result (Not Scored)
+{%- elif st == 'provisional' -%}Provisional (Practice Only)
+{%- elif st == 'failed' -%}Failed (Not Scored)
+{%- elif st == 'in_progress' -%}In Progress
+{%- elif st == 'not_attempted' -%}Skipped / Unassessed
+{%- else -%}{{ st | replace('_', ' ') | title }}
+{%- endif -%}
+{%- endmacro %}
+{% macro clean_problem_label(val) -%}
+{%- if val and ' (p' in val and val.endswith(')') -%}{{ val.rsplit(' (p', 1)[0] }}
+{%- else -%}{{ val }}
+{%- endif -%}
+{%- endmacro %}
+{% macro format_source_label(src) -%}
+{%- if src in _source_labels -%}{{ _source_labels[src] }}
+{%- elif src and ('session[' in src or 'localStorage[' in src) -%}Current session data
+{%- else -%}{{ src or 'Not available' }}
+{%- endif -%}
+{%- endmacro %}
+
 <main>
   <header>
-    <h1>Candidate Evaluation Report</h1>
-    <p class="muted" style="margin:0;">Generated by AceInterview AI &middot; Self-contained offline HTML report</p>
-    <p style="margin:6px 0 0;"><strong>Target Role:</strong> {{ data.role }} &nbsp;&middot;&nbsp; <strong>Track:</strong> {{ report.overview.target_track }}</p>
+    <div class="header-top">
+      <div>
+        <h1>Candidate Evaluation Report</h1>
+        <p class="muted" style="margin:0;">Generated by AceInterview AI &middot; Self-contained offline HTML report</p>
+      </div>
+      <span class="chip chip-verified">Deterministic &middot; Zero AI Cost</span>
+    </div>
+    <p style="margin:8px 0 0;font-size:0.92rem;"><strong>Target Role:</strong> {{ data.role }} &nbsp;&middot;&nbsp; <strong>Track:</strong> {{ report.overview.target_track }}</p>
     <p class="muted" style="margin:4px 0 0;">Generated: {{ report.generated_at[:19] }}Z &middot; Live session snapshot (not certified or digitally signed) &middot; Composite readiness score: Not calculated.</p>
   </header>
 
@@ -43,7 +127,7 @@
     {% if data.unassessed_stages %}
     {{ data.unassessed_stages | join(', ') }} {{ 'has' if data.unassessed_stages | length == 1 else 'have' }} not been completed yet and {{ 'is' if data.unassessed_stages | length == 1 else 'are' }} marked as unassessed (never scored as zero).
     {% else %}
-    An up-to-date AI roadmap has not been generated yet, so AI-estimated readiness is withheld.
+    An up-to-date AI roadmap has not been generated yet.
     {% endif %}
   </div>
   {% endif %}
@@ -51,12 +135,53 @@
   <section>
     <h2>A. Preparation Overview</h2>
     <div class="grid">
-      <div class="metric">Resume Match<strong class="val">{{ (data.ats_score ~ '%') if data.ats_score is not none else ('Fallback (Not Scored)' if data.resume_status == 'fallback' else 'Unassessed') }}</strong></div>
-      <div class="metric">Mock Interview<strong class="val">{{ (data.interview_score ~ '%') if data.interview_score is not none else ('Fallback (Not Scored)' if data.interview_status == 'fallback' else 'Unassessed') }}</strong></div>
-      <div class="metric">Coding Assessment<strong class="val">{{ (data.coding_score ~ '%') if data.coding_score is not none else ('Fallback (Not Scored)' if data.coding_status == 'fallback' else 'Unassessed') }}</strong></div>
-      <div class="metric">AI-Estimated Readiness<strong class="val">{{ (data.readiness ~ '%') if data.readiness is not none else ('Outdated' if data.roadmap_stale else 'Unassessed') }}</strong><div class="muted">{% if data.deterministic_aggregate_score is not none %}{% if data.completed_stage_count < 3 %}Partial Avg ({{ data.completed_stage_count }}/3): {% else %}Assessment Average: {% endif %}{{ data.deterministic_aggregate_score }}%{% else %}Assessment Average: Unassessed{% endif %}</div></div>
+      <div class="metric">
+        <p class="metric-label">Resume Match</p>
+        {% if data.ats_score is not none %}
+        <strong class="val">{{ data.ats_score }}%</strong>
+        <span class="muted">{{ format_stage_status(data.resume_status) }}{% if data.resume_is_partial %} (Partial){% endif %}</span>
+        {% else %}
+        <strong class="status">{{ format_stage_status(data.resume_status) }}</strong>
+        {% endif %}
+      </div>
+      <div class="metric">
+        <p class="metric-label">Mock Interview</p>
+        {% if data.interview_score is not none %}
+        <strong class="val">{{ data.interview_score }}%</strong>
+        <span class="muted">{{ format_stage_status(data.interview_status) }}{% if data.interview_is_partial %} (Partial){% endif %}</span>
+        {% else %}
+        <strong class="status">{{ format_stage_status(data.interview_status) }}</strong>
+        {% endif %}
+      </div>
+      <div class="metric">
+        <p class="metric-label">Coding Review</p>
+        {% if data.coding_score is not none %}
+        <strong class="val">{{ data.coding_score }}%</strong>
+        <span class="muted">{{ format_stage_status(data.coding_status) }}{% if data.coding_is_partial %} (Partial){% endif %}</span>
+        {% else %}
+        <strong class="status">{{ format_stage_status(data.coding_status) }}</strong>
+        {% endif %}
+      </div>
+      <div class="metric accent">
+        <p class="metric-label">Assessment Coverage</p>
+        <strong class="val">{{ data.completed_stage_count }}/3 stages</strong>
+        <span class="muted">Completed assessments</span>
+        {% if data.roadmap_status == 'fallback' or data.roadmap_is_fallback %}
+        <span class="muted">AI Roadmap: Fallback Result (Not Scored)</span>
+        {% elif data.roadmap_stale %}
+        <span class="muted">AI Roadmap: Outdated</span>
+        {% endif %}
+        <span class="muted">{% if data.deterministic_aggregate_score is not none %}{% if data.completed_stage_count < 3 %}Partial Assessment Average ({{ data.completed_stage_count }} of 3): {% else %}Assessment Average: {% endif %}<strong>{{ data.deterministic_aggregate_score }}%</strong>{% else %}Assessment Average: Unassessed{% endif %}</span>
+      </div>
     </div>
-    <p class="muted" style="margin:0;">Server-verified DSA assessment: Not available.</p>
+    <div class="meta-row">
+      <strong>Track:</strong> <span>{{ report.overview.target_track }}</span>
+      <span class="chip">{{ report.overview.target_track_source | replace('_', ' ') | title }}</span>
+      <span class="chip {{ 'chip-verified' if report.overview.evidence_coverage.resume_evaluated else 'chip-unassessed' }}">Resume: {{ 'Evaluated' if report.overview.evidence_coverage.resume_evaluated else 'Not assessed' }}</span>
+      <span class="chip {{ 'chip-ai' if report.overview.evidence_coverage.interview_evaluated else 'chip-unassessed' }}">Interview: {{ 'AI-evaluated' if report.overview.evidence_coverage.interview_evaluated else 'Not assessed' }}</span>
+      <span class="chip {{ 'chip-ai' if report.overview.evidence_coverage.coding_static_reviewed else 'chip-unassessed' }}">Coding Review: {{ 'Static review' if report.overview.evidence_coverage.coding_static_reviewed else 'Not assessed' }}</span>
+      <span class="chip chip-unassessed">Server-verified DSA assessment: Not available</span>
+    </div>
   </section>
 
   <section>
@@ -64,14 +189,39 @@
     {% if not report.resume_evaluation.available %}
     <p class="muted">{{ report.resume_evaluation.limitations[0] }}</p>
     {% else %}
-      {% for cat, vals in report.resume_evaluation.parsed_skill_categories.items() %}
-      <p style="margin:4px 0;font-size:0.88rem;"><strong>{{ cat }}:</strong> {{ vals | join(', ') }}</p>
-      {% endfor %}
-      {% if report.resume_evaluation.missing_skills %}
-      <p style="margin:4px 0;font-size:0.88rem;"><strong>Missing / Underrepresented Skills (AI assessment):</strong> {{ report.resume_evaluation.missing_skills | join(', ') }}</p>
-      {% endif %}
+      <div class="two-col">
+        <div class="small">
+          {% if report.resume_evaluation.parsed_skill_categories %}
+          {% for cat, vals in report.resume_evaluation.parsed_skill_categories.items() %}
+          <p style="margin:0 0 4px;"><strong>{{ cat }}:</strong> {{ vals | join(', ') }}</p>
+          {% endfor %}
+          {% elif report.resume_evaluation.technical_skills %}
+          <p style="margin:0 0 4px;"><strong>Extracted Skills:</strong> {{ report.resume_evaluation.technical_skills | join(', ') }}</p>
+          {% endif %}
+          {% if report.resume_evaluation.coverage_counts %}
+          <p class="muted" style="margin:6px 0 0;">
+            Parsed counts:
+            {% for k, v in report.resume_evaluation.coverage_counts.items() %}
+            <span style="margin-right:8px;">{{ k }}: <strong>{{ v }}</strong></span>
+            {% endfor %}
+          </p>
+          {% endif %}
+          {% if report.resume_evaluation.missing_skills %}
+          <p style="margin:6px 0 0;"><strong>Missing / Underrepresented Skills (AI assessment):</strong> {{ report.resume_evaluation.missing_skills | join(', ') }}</p>
+          {% endif %}
+        </div>
+        <div class="small">
+          {% if report.resume_evaluation.rubric_version %}
+          <p style="margin:0 0 4px;"><strong>Rubric:</strong> <span class="mono">{{ report.resume_evaluation.rubric_version }}</span></p>
+          {% endif %}
+          {% if report.resume_evaluation.assessment_confidence %}
+          <p style="margin:0 0 4px;"><strong>Confidence:</strong> {{ report.resume_evaluation.assessment_confidence | replace('_', ' ') | title }}</p>
+          {% endif %}
+          <p style="margin:0;"><strong>Review status:</strong> {{ 'Reviewed & confirmed' if report.resume_fact_review.confirmed else ('Edits saved' if report.resume_fact_review.has_corrections else 'Pending review') }}</p>
+        </div>
+      </div>
       {% if report.resume_fact_review.has_profile or report.resume_fact_review.has_corrections %}
-      <div class="notice" style="margin-top:8px;">
+      <div class="notice" style="margin-top:10px;margin-bottom:8px;">
         <strong>Fact Provenance:</strong> Extracted from resume ({{ report.resume_fact_review.counts.extracted }}) &middot; Edited by you ({{ report.resume_fact_review.counts.edited + report.resume_fact_review.counts.added }} edited/added, {{ report.resume_fact_review.counts.removed }} excluded) &middot; Not independently verified.
         <br>{{ report.resume_fact_review.note }}
         {% if report.resume_fact_review.user_corrected_items %}
@@ -79,20 +229,45 @@
         {% endif %}
       </div>
       {% endif %}
+      {% if report.resume_evaluation.limitations %}
+      <ul class="muted">{% for lim in report.resume_evaluation.limitations %}<li>{{ lim }}</li>{% endfor %}</ul>
+      {% endif %}
     {% endif %}
   </section>
 
   <section>
     <h2>C. Skill-Gap Analysis &amp; Roadmap Summary</h2>
-    <p class="muted" style="margin:0 0 6px;">Track: {{ report.roadmap_progress.track_label }} &middot; Self-reported DSA: {{ report.roadmap_progress.dsa_self_reported_complete }}/{{ report.roadmap_progress.dsa_total }} &middot; Track: {{ report.roadmap_progress.track_self_reported_complete }}/{{ report.roadmap_progress.track_total }}.</p>
+    <div class="stat-strip">
+      <span><strong>Track:</strong> {{ report.roadmap_progress.track_label }}</span>
+      <span><strong>DSA Complete:</strong> {{ report.roadmap_progress.dsa_self_reported_complete }}/{{ report.roadmap_progress.dsa_total }} (self-reported)</span>
+      <span><strong>Track Complete:</strong> {{ report.roadmap_progress.track_self_reported_complete }}/{{ report.roadmap_progress.track_total }}</span>
+      <span><strong>Weekly Budget:</strong> {{ report.roadmap_progress.weekly_allocated_minutes }} / {{ report.roadmap_progress.weekly_budget_minutes }} min</span>
+    </div>
     {% if report.roadmap_progress.has_valid_ai_roadmap and report.roadmap_progress.ai_summary %}
-    <p style="font-size:0.88rem;margin:0 0 6px;"><strong>AI 90-Day Roadmap Summary:</strong> {{ report.roadmap_progress.ai_summary }}</p>
+    <p class="small" style="margin:0 0 4px;"><strong>AI 90-Day Roadmap Summary:</strong> {{ report.roadmap_progress.ai_summary }}</p>
+    {% if report.roadmap_progress.ai_priority_skills %}
+    <p class="small" style="margin:0 0 8px;"><strong>Priority Skills (AI Roadmap):</strong> {{ report.roadmap_progress.ai_priority_skills | join(', ') }}</p>
+    {% endif %}
     {% endif %}
     <table>
-      <thead><tr><th>Skill / Topic</th><th>Status</th><th>Evidence &amp; Source</th><th>Suggested Improvement</th></tr></thead>
+      <thead>
+        <tr>
+          <th scope="col" class="col-w-18">Skill / Topic</th>
+          <th scope="col" class="col-w-15">Status</th>
+          <th scope="col" class="col-w-26">Evidence &amp; Source</th>
+          <th scope="col" class="col-w-23">Suggested Improvement</th>
+          <th scope="col" class="col-w-18">Spec Verified Problem</th>
+        </tr>
+      </thead>
       <tbody>
         {% for row in report.skill_gap_analysis %}
-        <tr><td>{{ row.skill }}</td><td>{{ row.status }}</td><td>{{ row.evidence }} [{{ row.source }}]</td><td>{{ row.suggested_activity }}</td></tr>
+        <tr>
+          <th scope="row" data-label="Skill / Topic">{{ row.skill }}</th>
+          <td data-label="Status"><span class="chip">{{ row.status }}</span></td>
+          <td data-label="Evidence &amp; Source">{{ row.evidence }} [{{ row.source }}]</td>
+          <td data-label="Suggested Improvement">{{ row.suggested_activity }}</td>
+          <td data-label="Spec Verified Problem">{{ clean_problem_label(row.verified_problem) if row.verified_problem else 'None in current bank' }}</td>
+        </tr>
         {% endfor %}
       </tbody>
     </table>
@@ -101,13 +276,14 @@
   <section>
     <h2>D. HR &amp; Behavioral Interview Evaluation</h2>
     {% if not report.hr_interview.available %}
-    <p class="muted">No HR interview questions were answered in this session.</p>
+    <p class="muted">No HR interview questions were answered in this session. Unanswered questions are not treated as failed.</p>
     {% else %}
       {% for q in report.hr_interview.questions %}
       <div class="card">
-        <strong>Q{{ q.question_index + 1 }}: {{ q.question }}</strong> ({{ (q.score ~ '/10') if q.score is not none else 'Not scored' }})
+        <strong>Q{{ q.question_index + 1 }}: {{ q.question }}</strong> ({{ (q.score ~ '/10') if q.score is not none else 'Fallback / Not Scored' }})
         {% if q.strengths %}<br><strong>Strengths:</strong> {{ q.strengths | join('; ') }}{% endif %}
         {% if q.weaknesses %}<br><strong>Areas to improve:</strong> {{ q.weaknesses | join('; ') }}{% endif %}
+        {% if q.interview_tip %}<br><span class="muted"><strong>Tip:</strong> {{ q.interview_tip }}</span>{% endif %}
         {% if q.study_next %}<br><strong>Study next:</strong> {% for st in q.study_next %}{{ st.topic }}{% if st.source == 'deterministic_fallback' %} (Local fallback){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}
       </div>
       {% endfor %}
@@ -117,14 +293,15 @@
   <section>
     <h2>E. Technical Interview Evaluation</h2>
     {% if not report.technical_interview.available %}
-    <p class="muted">No Technical interview questions were answered in this session.</p>
+    <p class="muted">No Technical interview questions were answered in this session. Unanswered questions are not treated as failed.</p>
     {% else %}
       {% for q in report.technical_interview.questions %}
       <div class="card">
-        <strong>Q{{ q.question_index + 1 }}: {{ q.question }}</strong> ({{ (q.score ~ '/10') if q.score is not none else 'Not scored' }})
+        <strong>Q{{ q.question_index + 1 }}: {{ q.question }}</strong> ({{ (q.score ~ '/10') if q.score is not none else 'Fallback / Not Scored' }})
         {% if q.dimensions %}<br>{% for d in q.dimensions %}<span class="chip">{{ d.label }}: {{ (d.rating ~ '/4') if d.applicable and d.rating is not none else 'N/A' }}</span>{% endfor %}{% endif %}
         {% if q.strengths %}<br><strong>Demonstrated:</strong> {{ q.strengths | join('; ') }}{% endif %}
         {% if q.weaknesses %}<br><strong>Missing / improve:</strong> {{ q.weaknesses | join('; ') }}{% endif %}
+        {% if q.interview_tip %}<br><span class="muted"><strong>Tip:</strong> {{ q.interview_tip }}</span>{% endif %}
         {% if q.study_next %}<br><strong>Study next:</strong> {% for st in q.study_next %}{{ st.topic }}{% if st.source == 'deterministic_fallback' %} (Local fallback){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}
       </div>
       {% endfor %}
@@ -133,17 +310,34 @@
 
   <section>
     <h2>F. Coding Practice Outcomes</h2>
-    <p style="font-size:0.88rem;margin:0 0 6px;">Server-verified DSA assessment: Not available. AI static code review inspects source code text without executing it against hidden tests.</p>
-    {% if report.coding_and_dsa.ai_static_review.problem_title %}
-    <p style="font-size:0.88rem;margin:0 0 6px;"><strong>Last static review problem:</strong> {{ report.coding_and_dsa.ai_static_review.problem_title }} ({{ report.coding_and_dsa.ai_static_review.language or 'unspecified' }})</p>
-    {% endif %}
-    {% if report.coding_and_dsa.ai_static_review.axis_scores %}
-    <p style="margin:0 0 6px;">{% for k, v in report.coding_and_dsa.ai_static_review.axis_scores.items() %}<span class="chip">{{ k }}: {{ v }}</span>{% endfor %}</p>
-    {% endif %}
-    {% if report.coding_and_dsa.ai_static_review.improvements %}
-    <p style="font-size:0.88rem;margin:0 0 6px;"><strong>Static review improvements:</strong> {{ report.coding_and_dsa.ai_static_review.improvements | join('; ') }}</p>
-    {% endif %}
-    <p class="muted" style="margin:0;">Note: Browser-local execution history stays in your browser's local storage (untrusted) and is not stored on the server or included in this downloaded file.</p>
+    <div class="two-col">
+      <div class="small">
+        <p style="margin:0 0 6px;"><strong>Problem Bank:</strong> {{ report.coding_and_dsa.problem_bank_coverage.total_verified_problems }} original curated problems (Spec Verified specifications and public tests &mdash; not tamper-proof grading of submissions).</p>
+        <p style="margin:0 0 6px;"><strong>Server-verified DSA assessment:</strong> Not available.</p>
+        {% if report.coding_and_dsa.ai_static_review.problem_title %}
+        {% set _raw_prov = report.coding_and_dsa.ai_static_review.problem_provenance %}
+        <p style="margin:0 0 6px;"><strong>Last static review problem:</strong> {{ report.coding_and_dsa.ai_static_review.problem_title }} ({{ report.coding_and_dsa.ai_static_review.language | title if report.coding_and_dsa.ai_static_review.language else 'unspecified' }}, source: {{ _prov_labels.get(_raw_prov, 'Unspecified') }})</p>
+        {% endif %}
+        {% if report.coding_and_dsa.ai_static_review.time_complexity_note or report.coding_and_dsa.ai_static_review.space_complexity_note %}
+        <p style="margin:0 0 6px;">
+          {% if report.coding_and_dsa.ai_static_review.time_complexity_note %}<strong>Time Complexity:</strong> <span class="mono">{{ report.coding_and_dsa.ai_static_review.time_complexity_note }}</span>{% endif %}
+          {% if report.coding_and_dsa.ai_static_review.time_complexity_note and report.coding_and_dsa.ai_static_review.space_complexity_note %} &middot; {% endif %}
+          {% if report.coding_and_dsa.ai_static_review.space_complexity_note %}<strong>Space Complexity:</strong> <span class="mono">{{ report.coding_and_dsa.ai_static_review.space_complexity_note }}</span>{% endif %}
+        </p>
+        {% endif %}
+        {% if report.coding_and_dsa.ai_static_review.axis_scores %}
+        <p style="margin:0 0 6px;">{% for k, v in report.coding_and_dsa.ai_static_review.axis_scores.items() %}<span class="chip">{{ k }}: {{ v }}</span>{% endfor %}</p>
+        {% endif %}
+        {% if report.coding_and_dsa.ai_static_review.improvements %}
+        <p style="margin:0 0 6px;"><strong>Static review improvements:</strong> {{ report.coding_and_dsa.ai_static_review.improvements | join('; ') }}</p>
+        {% endif %}
+      </div>
+      <div class="card" style="margin-bottom:0;">
+        <strong>AI Static Code Review (Coding Assessment)</strong>
+        <p class="muted" style="margin:4px 0 0;">Coding submissions receive static review without being executed against hidden tests.</p>
+      </div>
+    </div>
+    <p class="muted" style="margin:8px 0 0;">Note: Browser-local execution history stays in your browser's local storage (untrusted) and is not stored on the server or included in this downloaded file.</p>
   </section>
 
   <section>
@@ -151,7 +345,7 @@
     <h3>Demonstrated / Reported Strengths</h3>
     {% if report.executive_summary.strengths %}<ul>{% for s in report.executive_summary.strengths %}<li>{{ s.text }} ({{ s.source }})</li>{% endfor %}</ul>{% else %}<p class="muted">No demonstrated strengths recorded yet.</p>{% endif %}
     <h3>Identified Improvement Areas</h3>
-    {% if report.executive_summary.gaps %}<ul>{% for g in report.executive_summary.gaps %}<li>{{ g.text }} ({{ g.source }})</li>{% endfor %}</ul>{% else %}<p class="muted">No explicit gaps recorded yet.</p>{% endif %}
+    {% if report.executive_summary.gaps %}<ul>{% for g in report.executive_summary.gaps %}<li>{{ g.text }} ({{ g.source }})</li>{% endfor %}</ul>{% else %}<p class="muted">No explicit gaps recorded yet. Missing assessments are never treated as weaknesses.</p>{% endif %}
   </section>
 
   <section>
@@ -178,10 +372,24 @@
     <h2>Evidence Provenance Matrix &amp; Freshness</h2>
     <p class="muted" style="margin:0 0 6px;">{{ report.freshness.note }}</p>
     <table>
-      <thead><tr><th>Field / Signal</th><th>Source</th><th>Generation</th><th>Trust Category</th><th>Limitation</th></tr></thead>
+      <thead>
+        <tr>
+          <th scope="col" class="col-w-22">Field / Signal</th>
+          <th scope="col" class="col-w-20">Origin</th>
+          <th scope="col" class="col-w-18">How Produced</th>
+          <th scope="col" class="col-w-16">Trust Category</th>
+          <th scope="col" class="col-w-24">Limitation</th>
+        </tr>
+      </thead>
       <tbody>
         {% for row in report.provenance_matrix %}
-        <tr><td>{{ row.field }}</td><td>{{ row.source }}</td><td>{{ row.generation }}</td><td>{{ row.trust }}</td><td>{{ row.limitation }}</td></tr>
+        <tr>
+          <th scope="row" data-label="Field / Signal">{{ row.field }}</th>
+          <td data-label="Origin">{{ format_source_label(row.source) }}</td>
+          <td data-label="How Produced">{{ row.generation }}</td>
+          <td data-label="Trust Category"><span class="chip">{{ row.trust }}</span></td>
+          <td data-label="Limitation">{{ row.limitation }}</td>
+        </tr>
         {% endfor %}
       </tbody>
     </table>

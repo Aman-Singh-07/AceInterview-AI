@@ -13,6 +13,7 @@ Covers all 12 required adversarial scenarios plus:
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -707,7 +708,11 @@ def test_calibration_confidence_presentation_and_dashboard_rendering(client):
         sess["jd_provided"] = True
 
     html = client.get("/dashboard").get_data(as_text=True)
-    assert "Extraction: Good" in html
+    assert "PDF Extraction Quality" in html
+    assert re.search(
+        r'PDF Extraction Quality</p>\s*<p class="dash-pillar-value">\s*<i[^>]*></i>Good\s*</p>',
+        html,
+    ) is not None
     assert "Evidence Confidence:" in html
     assert "Not Applicable" in html
     assert "Normalized from" in html

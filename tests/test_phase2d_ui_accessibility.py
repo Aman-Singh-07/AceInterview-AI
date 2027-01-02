@@ -37,9 +37,8 @@ class TestPhase2DUIAccessibility:
         assert 'aria-disabled="true"' not in html
         assert 'data-action="start-fresh-opportunity"' in html
         assert "workflow-stepper" not in html
-        assert "Dashboard" in html
-        assert "Resume" in html
-        assert "Prepare" in html
+        for label in ("Resume", "Interview", "Code", "Plan", "Report"):
+            assert label in html
 
     def test_single_navbar_unlocks_dashboard_after_resume_upload(self, client, synthetic_pdf_bytes):
         import io
@@ -207,7 +206,7 @@ class TestPhase2DUIAccessibility:
         for src in (pr_css, dl_tpl):
             assert "@page" in src
             assert "@media print" in src
-            assert "#0043CE" in src
+            assert "#0B6F66" in src
 
     def test_design_tokens_reduced_motion_and_safe_dom_scripts(self):
         main_css = _read_static("static/css/main.css")
@@ -218,11 +217,11 @@ class TestPhase2DUIAccessibility:
         roadmap_js = _read_static("static/js/roadmap.js")
         interview_js = _read_static("static/js/interview.js")
 
-        assert "--link-text: #A6B9FF;" in main_css
-        assert "--text-secondary: #B1BDD0;" in main_css
-        assert "--text-muted: #8FA1B8;" in main_css
-        assert "--status-success: #7EE2A8;" in main_css
-        assert "--status-error: #FCA5A5;" in main_css
+        assert "--link-text: #6FD3C5;" in main_css
+        assert "--text-secondary: #A9B1B9;" in main_css
+        assert "--text-muted: #8F99A2;" in main_css
+        assert "--status-success: #6FD39A;" in main_css
+        assert "--status-error: #F48C85;" in main_css
         for css_text in (main_css, anim_css, interview_css, roadmap_css, upload_css):
             assert "prefers-reduced-motion: reduce" in css_text
 

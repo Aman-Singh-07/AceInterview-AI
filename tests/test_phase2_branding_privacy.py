@@ -285,8 +285,9 @@ def test_no_misleading_branding_dynamic_footer_and_accurate_disclosures(client, 
     # Landing page
     landing = client.get("/").get_data(as_text=True)
     _assert_no_misleading_branding(landing)
-    assert f"&copy; {year} AceInterview AI. All rights reserved." in landing
-    assert "AI Code Review" in landing
+    assert f"&copy; {year} AceInterview AI." in landing
+    assert "All rights reserved" not in landing
+    assert "AI Static Code Review" in landing
     assert "Your code is reviewed for logic, syntax, readability and complexity without being executed." in landing
     assert "github.com" in landing and "linkedin.com" in landing
 
@@ -297,7 +298,8 @@ def test_no_misleading_branding_dynamic_footer_and_accurate_disclosures(client, 
     assert "15 minutes" in upload
     assert "advisory estimates" in upload
     assert "We parse your PDF locally" not in upload
-    assert f"&copy; {year} AceInterview AI. All rights reserved." in upload
+    assert f"&copy; {year} AceInterview AI." in upload
+    assert "All rights reserved" not in upload
 
     # Complete full pipeline to inspect every rendered screen
     _, _, st_det = _complete_resume(client, mock_granite_ai, synthetic_pdf_bytes, ats_score=86)
@@ -354,7 +356,7 @@ def test_no_misleading_branding_dynamic_footer_and_accurate_disclosures(client, 
 
     coding_res = client.get("/coding/result").get_data(as_text=True)
     _assert_no_misleading_branding(coding_res)
-    assert "AI Code Review" in coding_res
+    assert "AI Static Code Review" in coding_res
     assert "Your code is reviewed for logic, syntax, readability and complexity without being executed." in coding_res
     # Empty valid lists render accurate wording (no blank bullets or dashes)
     assert "No specific issues were identified in this review." in coding_res
@@ -384,8 +386,10 @@ def test_no_misleading_branding_dynamic_footer_and_accurate_disclosures(client, 
     assert "Resume Match" in report
     assert "Mock Interview" in report
     assert "Coding Assessment" in report
-    assert "AI-Estimated Readiness" in report
-    assert f"{det_ats}%" in report and "80%" in report and "92%" in report and "87%" in report
+    assert "Assessment Coverage" in report
+    assert "3/3 stages" in report
+    assert "AI-Estimated Readiness" not in report
+    assert f"{det_ats}%" in report and "80%" in report and "92%" in report
     expected_avg = round((det_ats + 80 + 92) / 3)
     assert f"Assessment Average: {expected_avg}%" in report
     assert "static review without being executed" in report

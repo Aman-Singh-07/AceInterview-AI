@@ -161,7 +161,11 @@ def test_zero_and_boundary_scores_preserved_across_pipeline(client, mock_granite
     assert rm.get_json()["data"]["overall_readiness"] == 0
 
     rep = client.get("/report").get_data(as_text=True)
-    assert rep.count('<div class="pr-metric-val">0%</div>') == 4
+    # Phase 1 replaced the 4th AI-Estimated Readiness card with Assessment Coverage (X/3 stages).
+    assert rep.count('<div class="pr-metric-val">0%</div>') == 3
+    assert "Assessment Coverage" in rep
+    assert '<div class="pr-metric-val">3/3 stages</div>' in rep
+    assert "AI-Estimated Readiness" not in rep
     assert "Assessment Average: 0%" in rep
 
 
@@ -235,7 +239,12 @@ def test_coding_score_sync_and_roadmap_invalidation(app, client, mock_granite_ai
     rep = client.get("/report").get_data(as_text=True)
     assert "40%" in rep
     assert "85%" not in rep
-    assert "52%" in rep
+    # Deterministic Assessment Average for (80, 75, 40) is round(195 / 3) = 65%.
+    assert "Assessment Coverage" in rep
+    assert '<div class="pr-metric-val">3/3 stages</div>' in rep
+    assert "Assessment Average: 65%" in rep
+    assert "52%" not in rep
+    assert "AI-Estimated Readiness" not in rep
 
     # Second call with unchanged upstream scores hits cache without calling AI again
     call_count_before = mock_granite_ai.call_count
@@ -289,7 +298,8 @@ def test_fallback_partial_and_failed_ai_responses_handled_explicitly(client, moc
     assert st["quality"] == "fallback"
 
     dash_html = client.get("/dashboard").get_data(as_text=True)
-    assert "Fallback Result:" in dash_html
+    assert '<p class="ui-alert-title">Fallback Result</p>' in dash_html
+    assert "official ATS scores were not recorded" in dash_html
     assert "N/A" in dash_html
     # Phase 9C-B2: fallback resume enables role-only interview (requires explicit role)
     # and curated coding practice without fabricating resume context or official scores.

@@ -10,8 +10,8 @@ body {
   margin: 0;
   padding: 1rem;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  background-color: #0F172A;
-  color: #E2E8F0;
+  background-color: #0F1113;
+  color: #ECEEF0;
   line-height: 1.5;
 }
 
@@ -23,18 +23,20 @@ main {
 h1 {
   font-size: 1.25rem;
   margin: 0 0 0.5rem 0;
-  color: #F8FAFC;
+  color: #ECEEF0;
 }
 
 p, li {
   font-size: 0.9rem;
-  color: #CBD5E1;
+  color: #A9B1B9;
 }
 
 code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.85em;
-  background-color: #1E293B;
+  background-color: #171A1D;
+  border: 1px solid #2E343A;
+  color: #ECEEF0;
   padding: 0.1rem 0.35rem;
   border-radius: 4px;
 }
@@ -47,23 +49,23 @@ table {
 }
 
 th, td {
-  border: 1px solid #334155;
+  border: 1px solid #2E343A;
   padding: 0.45rem 0.6rem;
   text-align: left;
 }
 
 th {
-  background-color: #1E293B;
-  color: #F8FAFC;
+  background-color: #171A1D;
+  color: #ECEEF0;
 }
 
 .status-line {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.8rem;
-  color: #94A3B8;
+  color: #8F99A2;
   margin: 0;
 }
 
 a {
-  color: #78A9FF;
+  color: #6FD3C5;
 }

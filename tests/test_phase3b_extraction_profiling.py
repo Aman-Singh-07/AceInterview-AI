@@ -554,7 +554,10 @@ def test_legacy_session_and_new_phase3b_dashboard_rendering(client, mock_granite
 
     legacy_html = client.get("/dashboard").get_data(as_text=True)
     assert "84%" in legacy_html
-    assert "Legacy resume estimate" in legacy_html
+    assert "Legacy Assessment" in legacy_html
+    assert "Mock Interview Performance" in legacy_html
+    assert "Pending" in legacy_html
+    assert "Legacy resume estimate" not in legacy_html
 
     # New Phase 3B upload with NO interview_score baseline -> valid resume, Pending Mock Interview!
     pdf_bytes = _build_pdf_pages([

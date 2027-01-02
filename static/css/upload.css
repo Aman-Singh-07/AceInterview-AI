@@ -1,39 +1,295 @@
-/* Upload Drop Zone — Dual-Theme Semantic Tokens (Phase 9E) */
+/* Upload Resume Workstation — Phase 5C (Graphite + Deep Teal) */
+
+.upload-page {
+    padding: 2rem 0 3rem;
+}
+
+.upload-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    gap: var(--space-5);
+    align-items: start;
+}
+
+.upload-field-group {
+    margin-bottom: var(--space-4);
+}
+
+.upload-field-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: var(--space-2);
+    margin-bottom: var(--space-1);
+}
+
+.upload-label {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: var(--space-1);
+}
+
+.upload-help {
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    color: var(--text-secondary);
+    margin: var(--space-1) 0 0;
+}
+
+.upload-counter {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+}
+
+/* Drop zone */
 .drop-zone {
     background-color: var(--surface-secondary);
-    border-style: dashed !important;
-    border-color: var(--interactive-outline) !important;
-    transition: background-color 0.2s ease, border-color 0.2s ease;
+    border: 1.5px dashed var(--interactive-outline);
+    border-radius: var(--radius-lg);
+    padding: var(--space-5) var(--space-4);
+    text-align: center;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
     overflow-wrap: anywhere;
 }
 
 .drop-zone:hover,
 .drop-zone.dragover {
     background-color: var(--status-info-bg);
-    border-color: var(--action-primary) !important;
+    border-color: var(--action-primary);
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .drop-zone {
-        transition: none;
-    }
+.drop-zone:has(#file-input:focus-visible) #browse-btn {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px var(--focus-ring-soft);
+}
+
+.drop-zone-icon {
+    font-size: 2rem;
+    color: var(--link-text);
+    display: block;
+    margin-bottom: var(--space-2);
+}
+
+.drop-zone-title {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0 0 var(--space-1);
+}
+
+.drop-zone-sub {
+    font-size: 0.84rem;
+    color: var(--text-secondary);
+    margin: 0 0 var(--space-3);
+}
+
+.drop-zone-meta {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin: var(--space-3) 0 0;
+}
+
+.upload-file-row {
+    margin-top: var(--space-4);
+    padding: var(--space-3);
+    background-color: var(--surface-primary);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    text-align: left;
+}
+
+.upload-file-info {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.upload-file-name {
+    font-weight: 600;
+    font-size: 0.875rem;
+    color: var(--text-primary);
+}
+
+.upload-file-meta {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.upload-size-badge {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    padding: 0.2rem 0.5rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--surface-secondary);
+    border: 1px solid var(--border-default);
+    color: var(--text-secondary);
+}
+
+.upload-progress {
+    margin-top: var(--space-4);
+}
+
+.upload-progress-label {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    margin: 0 0 var(--space-1);
+}
+
+.upload-progress-track {
+    height: 8px;
+    background-color: var(--surface-elevated);
+    border: 1px solid var(--border-default);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.upload-progress-fill {
+    height: 100%;
+    background-color: var(--action-primary);
+    transition: width 0.15s ease;
+}
+
+.upload-submit-row {
+    margin-top: var(--space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.upload-submit-hint {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin: 0;
+}
+
+/* Guidance aside */
+.upload-aside {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.upload-aside-list {
+    margin: 0;
+    padding-left: 1.15rem;
+    font-size: 0.84rem;
+    line-height: 1.55;
+    color: var(--text-secondary);
+}
+
+.upload-aside-list li + li {
+    margin-top: var(--space-2);
+}
+
+.upload-aside-para {
+    font-size: 0.84rem;
+    line-height: 1.55;
+    color: var(--text-secondary);
+    margin: 0 0 var(--space-3);
+}
+
+.upload-aside-para:last-child {
+    margin-bottom: 0;
+}
+
+.upload-aside-subhead {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0 0 var(--space-1);
+}
+
+/* Success state */
+.upload-success-meta {
+    margin: var(--space-4) 0;
+    padding: var(--space-3) var(--space-4);
+    background-color: var(--surface-secondary);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    display: grid;
+    gap: var(--space-2);
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+}
+
+.upload-success-meta dt {
+    font-weight: 600;
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.upload-success-meta dd {
+    margin: 0;
+    color: var(--text-primary);
+}
+
+.upload-success-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin-top: var(--space-4);
 }
 
 .cursor-pointer {
     cursor: pointer;
 }
 
-select.form-select {
-    background-color: var(--surface-primary) !important;
-    color: var(--text-primary) !important;
+.form-select {
+    background-color: var(--surface-primary);
+    color: var(--text-primary);
 }
 
-select.form-select:focus {
-    border-color: var(--action-primary) !important;
-    box-shadow: 0 0 0 0.2rem var(--focus-ring-soft) !important;
+.form-select:focus {
+    border-color: var(--action-primary);
+    box-shadow: 0 0 0 0.2rem var(--focus-ring-soft);
 }
 
-select.form-select option {
-    background-color: var(--surface-primary) !important;
-    color: var(--text-primary) !important;
+.form-select option {
+    background-color: var(--surface-primary);
+    color: var(--text-primary);
+}
+
+@media (max-width: 991.98px) {
+    .upload-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 575.98px) {
+    .upload-page {
+        padding: 1.5rem 0 2.5rem;
+    }
+
+    .drop-zone {
+        padding: var(--space-4) var(--space-3);
+    }
+
+    .upload-success-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .drop-zone,
+    .upload-progress-fill {
+        transition: none;
+    }
 }

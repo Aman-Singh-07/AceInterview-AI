@@ -1,892 +1,949 @@
 {% extends 'base.html' %}
+{% from 'components/ui_macros.html' import alert_banner, empty_state, evidence_badge, page_header, section_heading, surface_card %}
 {% block title %}Resume Analysis | AceInterview AI{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
 {% endblock %}
 
 {% block content %}
-<div class="container py-4 pb-5 dashboard-container">
-    {% if not data %}
-    {% set is_failed_initial = (initial_state == 'failed') %}
-    <div id="loading-overlay" class="text-center py-5" aria-live="polite">
-        <div id="loading-active" class="{{ 'd-none' if is_failed_initial else '' }}">
-            <div class="spinner-border text-ibm-blue mb-3" style="width: 3rem; height: 3rem;" role="status">
-                <span class="visually-hidden">Analyzing resume...</span>
+<div class="dash-page">
+    <div class="container dash-container">
+        {% if not data %}
+        {% set is_failed_initial = (initial_state == 'failed') %}
+        <div class="dash-state-shell">
+            {% if ai_configured is defined and not ai_configured %}
+            <div class="mb-4 text-start">
+                {{ alert_banner(
+                    tone='warning',
+                    title='AI analysis unavailable',
+                    message='AI provider credentials are not configured in this deployment, so resume analysis cannot proceed until a provider is configured. Local Coding Practice and the Preparation Workspace remain available.',
+                    role='status',
+                    alert_id='dashboard-ai-unconfigured-notice'
+                ) }}
             </div>
-            <h1 class="h3 font-poppins text-light">Analyzing your resume...</h1>
-            <p class="text-secondary">Extracting skills and estimating ATS match.</p>
-            <p class="text-secondary" id="polling-status">Starting analysis...</p>
-        </div>
+            {% endif %}
 
-        <div id="analysis-error-state" class="row justify-content-center{{ '' if is_failed_initial else ' d-none' }}">
-            <div class="col-lg-7 col-md-9">
-                <div class="card bg-surface border-danger rounded-4 p-4 p-md-5 text-center shadow-lg">
-                    <i class="bi bi-exclamation-triangle-fill text-warning display-4 mb-3" aria-hidden="true"></i>
-                    <h1 class="h3 font-poppins fw-bold text-light mb-2" id="analysis-error-title">{{ 'Resume Analysis Paused' if can_retry else 'Resume Analysis Unavailable' }}</h1>
-                    <p class="text-secondary mb-2">
-                        <i class="bi bi-person-badge me-1" aria-hidden="true"></i>Target Role: <span class="text-light fw-semibold" id="analysis-error-role">{{ role }}</span>
-                    </p>
-                    <div id="analysis-error-message" class="alert alert-warning text-start my-3" role="alert">
-                        {{ error_message if error_message else 'Analysis could not be completed. Please try again.' }}
+            {% call surface_card(variant='default', padding='lg') %}
+            <div id="loading-overlay" aria-live="polite">
+                <h1 id="analysis-state-heading" class="dash-state-title">
+                    {% if is_failed_initial %}
+                        {{ 'Resume Analysis Paused' if can_retry else 'Resume Analysis Unavailable' }}
+                    {% else %}
+                        Analyzing your resume...
+                    {% endif %}
+                </h1>
+
+                <p class="dash-state-role">
+                    <i class="bi bi-person-badge me-1" aria-hidden="true"></i>Target role: <strong id="analysis-error-role">{{ role }}</strong>
+                </p>
+
+                <div id="loading-active" class="{{ 'd-none' if is_failed_initial else '' }}">
+                    <div class="spinner-border dash-spinner" role="status">
+                        <span class="visually-hidden">Analyzing resume...</span>
                     </div>
-                    <p id="analysis-expired-note" class="text-secondary small mb-4{{ '' if (is_failed_initial and not can_retry) else ' d-none' }}">
+                    <p class="dash-state-meta">Extracting structured resume evidence and running deterministic scoring.</p>
+                    <p class="dash-state-meta font-monospace" id="polling-status">Starting analysis...</p>
+                </div>
+
+                <div id="analysis-error-state" class="{{ '' if is_failed_initial else 'd-none' }}">
+                    <i class="bi bi-exclamation-triangle dash-error-icon" aria-hidden="true"></i>
+                    <div id="analysis-error-message" class="ui-alert ui-alert-warning text-start mt-2" role="alert" tabindex="-1">
+                        <i class="bi bi-exclamation-triangle ui-alert-icon" aria-hidden="true"></i>
+                        <p class="ui-alert-body" id="analysis-error-text">{{ error_message if error_message else 'Analysis could not be completed. Please try again.' }}</p>
+                    </div>
+                    <p id="analysis-expired-note" class="dash-state-meta mt-3{{ '' if (is_failed_initial and not can_retry) else ' d-none' }}">
                         {% if resume_expired %}
                         Your temporary resume has expired or is no longer available. Please upload your resume again to analyze.
                         {% else %}
                         This failure requires uploading a different resume or verifying the PDF file before retrying.
                         {% endif %}
                     </p>
-                    <div class="d-flex flex-wrap justify-content-center gap-3">
-                        <button type="button" id="retry-analysis-btn" class="btn btn-ibm-blue rounded-pill px-4{{ '' if can_retry else ' d-none' }}">
-                            <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Retry Analysis
+                    <div class="dash-state-actions">
+                        <button type="button" id="retry-analysis-btn" class="ui-btn ui-btn-primary{{ '' if can_retry else ' d-none' }}">
+                            <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                            <span>Retry Analysis</span>
                         </button>
-                        <a href="/upload" id="upload-different-btn" class="btn {{ 'btn-outline-light' if can_retry else 'btn-ibm-blue' }} rounded-pill px-4">
-                            Upload Different Resume
+                        <a href="/upload" id="upload-different-btn" class="ui-btn {{ 'ui-btn-secondary' if can_retry else 'ui-btn-primary' }}">
+                            <i class="bi bi-upload" aria-hidden="true"></i>
+                            <span>Upload Different Resume</span>
                         </a>
                     </div>
                 </div>
-            </div>
-        </div>
-    </div>
 
-    <input type="hidden" id="role-data" value="{{ role }}">
-    <input type="hidden" id="initial-state-data" value="{{ initial_state | default('loading') }}">
-    <input type="hidden" id="existing-job-data" value="{{ existing_job_id | default('') }}">
-    <input type="hidden" id="can-retry-data" value="{{ '1' if can_retry else '0' }}">
-    
-    {% else %}
-    {% set assessment = data.resume_assessment %}
-    {% set is_det = (assessment is mapping) %}
-    {% set assess_status = assessment.assessment_status if is_det else none %}
-    {% set assess_conf = (assessment.assessment_confidence if is_det else data.assessment_confidence) %}
-    <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4 border-bottom border-secondary pb-3 animate-slide-up">
-        <div>
-            <h1 class="font-poppins fw-bold mb-1">Resume Analysis</h1>
-            <p class="text-secondary font-inter mb-0">
-                <i class="bi bi-person-badge me-1" aria-hidden="true"></i> Target Role: <span class="text-light fw-semibold">{{ data.target_role | default('Software Engineer') }}</span>
-                {% if data.target_seniority and data.target_seniority != 'unspecified' %}
-                <span class="badge bg-dark-slate border border-secondary text-light ms-2">{{ data.target_seniority | replace('_', ' ') | title }}</span>
+                <div class="dash-state-secondary-links">
+                    <a href="/coding" class="ui-btn ui-btn-ghost ui-btn-sm">Coding Practice</a>
+                    <a href="/roadmap#study-planner" class="ui-btn ui-btn-ghost ui-btn-sm">Open Preparation Workspace</a>
+                    <a href="/report" class="ui-btn ui-btn-ghost ui-btn-sm">View Report</a>
+                </div>
+
+                <p class="dash-state-privacy">
+                    Redacted resume text (and any optional job description) is sent once to the configured external AI service during analysis. Heuristic contact-info redaction is not guaranteed to remove all identifying information. Temporary PDFs become eligible for periodic cleanup after 15 minutes while running; actual removal may be delayed.
+                </p>
+            </div>
+            {% endcall %}
+        </div>
+
+        <input type="hidden" id="role-data" value="{{ role }}">
+        <input type="hidden" id="initial-state-data" value="{{ initial_state | default('loading') }}">
+        <input type="hidden" id="existing-job-data" value="{{ existing_job_id | default('') }}">
+        <input type="hidden" id="can-retry-data" value="{{ '1' if can_retry else '0' }}">
+
+        {% else %}
+        {% set assessment = data.resume_assessment %}
+        {% set is_det = (assessment is mapping) %}
+        {% set assess_status = assessment.assessment_status if is_det else none %}
+        {% set assess_conf = (assessment.assessment_confidence if is_det else data.assessment_confidence) %}
+
+        <header class="ui-page-header">
+            <div>
+                <p class="ui-page-eyebrow">Resume analysis</p>
+                <h1 class="ui-page-title">Resume Analysis</h1>
+                <div class="dash-header-meta">
+                    <span><i class="bi bi-person-badge me-1" aria-hidden="true"></i>Target role: <strong>{{ data.target_role | default('Software Engineer') }}</strong></span>
+                    {% if data.target_seniority and data.target_seniority != 'unspecified' %}
+                    <span class="dash-tag">{{ data.target_seniority | replace('_', ' ') | title }}</span>
+                    {% endif %}
+                    {% if is_det %}
+                    <span class="dash-tag">{{ 'Job Description Match' if assessment.assessment_mode == 'job_description_match' else 'Estimated Role Match' }}</span>
+                    {% else %}
+                    <span class="dash-tag dash-tag-neutral">Legacy Assessment</span>
+                    {% endif %}
+                </div>
+            </div>
+            <div>{{ evidence_badge('candidate') }}</div>
+        </header>
+
+        <div class="dash-stack">
+            {% if ai_configured is defined and not ai_configured %}
+            {{ alert_banner(
+                tone='warning',
+                title='AI provider not configured',
+                message='New AI re-analyses are unavailable until provider credentials are configured. Existing session analysis, fact review, Coding Practice, and the Preparation Workspace remain usable.',
+                role='status',
+                alert_id='dashboard-ai-unconfigured-notice'
+            ) }}
+            {% endif %}
+
+            {% if is_det and assess_status in ('incomplete', 'insufficient_context') %}
+            <div class="ui-alert ui-alert-warning" role="alert">
+                <i class="bi bi-exclamation-triangle ui-alert-icon" aria-hidden="true"></i>
+                <div>
+                    <p class="ui-alert-title">{{ 'Additional Context Required' if assess_status == 'insufficient_context' else 'Incomplete Assessment' }}</p>
+                    <p class="ui-alert-body">
+                        {{ data.withheld_reason or assessment.withheld_reason or 'An official score could not be calculated reliably from the available inputs.' }}
+                        <a href="/upload" class="dash-inline-link">Update upload or add a job description</a> to generate a complete assessment.
+                    </p>
+                </div>
+            </div>
+            {% elif data.is_fallback %}
+            <div class="ui-alert ui-alert-warning" role="alert">
+                <i class="bi bi-exclamation-triangle ui-alert-icon" aria-hidden="true"></i>
+                <div>
+                    <p class="ui-alert-title">Fallback Result</p>
+                    <p class="ui-alert-body">
+                        AI output could not be parsed cleanly. Placeholder defaults are shown below and official ATS scores were not recorded.
+                        <a href="/upload" class="dash-inline-link">Re-upload your resume</a> to retry.
+                    </p>
+                </div>
+            </div>
+            {% elif data.is_partial %}
+            {{ alert_banner(
+                tone='neutral',
+                title='Partial AI Analysis',
+                message='Some fields were missing from the AI response or only partially extracted from the PDF.',
+                role='status'
+            ) }}
+            {% endif %}
+
+            {% if is_det and assessment.conflicts %}
+            <div class="ui-alert ui-alert-warning" role="alert">
+                <i class="bi bi-exclamation-circle ui-alert-icon" aria-hidden="true"></i>
+                <div>
+                    <p class="ui-alert-title">Input Alignment Notice</p>
+                    <ul class="dash-list mt-1">
+                        {% for conflict in assessment.conflicts %}
+                        <li>{{ conflict }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if data.extraction_quality and data.extraction_quality.warnings %}
+            <div class="ui-alert ui-alert-neutral" role="note">
+                <i class="bi bi-file-earmark-text ui-alert-icon" aria-hidden="true"></i>
+                <div>
+                    <p class="ui-alert-title">Extraction Notice ({{ data.extraction_quality.extraction_quality | title }})</p>
+                    <ul class="dash-list mt-1">
+                        {% for w in data.extraction_quality.warnings %}
+                        <li>{{ w }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Overview Row -->
+            <div class="dash-overview-grid">
+                {% call surface_card(variant='default', padding='lg') %}
+                <div class="dash-scores-pair">
+                    <div class="dash-score-col">
+                        {% if is_det and assessment.normalized_from_partial_rubric %}
+                        <h2 class="dash-score-title">Normalized ATS Match</h2>
+                        {% else %}
+                        <h2 class="dash-score-title">Estimated ATS Match</h2>
+                        {% endif %}
+
+                        {% if is_det %}
+                        <span class="dash-prov-pill">Deterministic calculation</span>
+                        {% endif %}
+
+                        <div class="circular-progress"
+                             role="progressbar"
+                             aria-label="{{ 'Normalized ATS Match' if (is_det and assessment.normalized_from_partial_rubric) else 'Estimated ATS Match' }}"
+                             aria-valuenow="{{ data.ats_score if data.ats_score is not none else 0 }}"
+                             aria-valuemin="0"
+                             aria-valuemax="100"
+                             data-score="{{ data.ats_score if data.ats_score is not none else '' }}"
+                             data-tone="{{ get_score_tone(data.ats_score) }}">
+                            <div class="inner-circle">
+                                <span class="{{ 'dash-ring-value' if data.ats_score is not none else 'dash-ring-pending' }}">{{ (data.ats_score ~ '%') if data.ats_score is not none else 'N/A' }}</span>
+                            </div>
+                        </div>
+
+                        <p class="dash-score-caption">
+                            {% if data.ats_score is not none %}
+                                {{ (assessment.score_label if is_det and assessment.score_label else get_readiness_label(data.ats_score)) }} &mdash; {{ 'Normalized Estimate' if (is_det and assessment.normalized_from_partial_rubric) else 'Advisory Estimate' }}
+                            {% elif is_det and assess_status in ('incomplete', 'insufficient_context') %}
+                                Score Withheld ({{ assess_status | replace('_', ' ') | title }})
+                            {% else %}
+                                Not Recorded (Fallback)
+                            {% endif %}
+                        </p>
+
+                        {% if is_det and data.ats_score is not none %}
+                        <p class="dash-score-note">
+                            Rubric <code>{{ assessment.rubric_version }}</code> &middot; {{ 'Job Description Match' if assessment.jd_provided else 'Estimated Role Match' }}
+                        </p>
+                        {% if assessment.normalized_from_partial_rubric %}
+                        <p class="dash-score-note">
+                            Normalized from {{ assessment.raw_applicable_score_decimal }} / {{ assessment.applicable_max_points }} applicable points (raw applicable score, scaled to 100 &mdash; not a raw score out of 100).
+                        </p>
+                        {% endif %}
+                        <p class="dash-score-note">
+                            Arithmetic is deterministic; extracted inputs come from submitted resume content and AI extraction. Claims have not been independently authenticated.
+                        </p>
+                        {% elif data.scoring_mode == 'legacy_transitional' and data.ats_score is not none %}
+                        <p class="dash-score-note">Legacy session estimate (detailed rubric breakdown unavailable).</p>
+                        {% endif %}
+                    </div>
+
+                    <div class="dash-score-col">
+                        {% if data.measured_interview_score is defined and data.measured_interview_score is not none %}
+                        <h2 class="dash-score-title">Mock Interview Score</h2>
+                        {{ evidence_badge('ai', label='AI-generated', compact=True) }}
+                        <div class="circular-progress"
+                             role="progressbar"
+                             aria-label="Mock Interview Score"
+                             aria-valuenow="{{ data.measured_interview_score }}"
+                             aria-valuemin="0"
+                             aria-valuemax="100"
+                             data-score="{{ data.measured_interview_score }}"
+                             data-tone="{{ get_score_tone(data.measured_interview_score) }}">
+                            <div class="inner-circle">
+                                <span class="dash-ring-value">{{ data.measured_interview_score }}%</span>
+                            </div>
+                        </div>
+                        <p class="dash-score-caption">Measured from completed Mock Interview</p>
+                        <p class="dash-score-note">Advisory AI dimension ratings scored with Python rubric math.</p>
+                        {% else %}
+                        <h2 class="dash-score-title">Mock Interview Performance</h2>
+                        {{ evidence_badge('unassessed', compact=True) }}
+                        <div class="circular-progress"
+                             role="progressbar"
+                             aria-label="Mock Interview Performance Pending"
+                             aria-valuenow="0"
+                             aria-valuemin="0"
+                             aria-valuemax="100"
+                             data-score=""
+                             data-tone="unassessed">
+                            <div class="inner-circle">
+                                <span class="dash-ring-pending">Pending</span>
+                            </div>
+                        </div>
+                        <p class="dash-score-caption">Not yet assessed</p>
+                        <p class="dash-score-note">Complete Mock Interview to measure interview performance.</p>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endcall %}
+
+                {% call surface_card(variant='default', padding='lg') %}
+                <div class="ui-section-heading">
+                    <h2 class="ui-section-title"><i class="bi bi-card-text" aria-hidden="true"></i><span>Candidate Summary</span></h2>
+                    {{ evidence_badge('ai', compact=True) }}
+                </div>
+                <p class="dash-summary-text">{{ data.candidate_summary | default('Analysis not available.') }}</p>
+                <dl class="dash-meta-list">
+                    <dt>Target role</dt>
+                    <dd>{{ data.target_role | default('Software Engineer') }}</dd>
+                    <dt>Mode</dt>
+                    <dd>{{ ('Job Description Match' if assessment.assessment_mode == 'job_description_match' else 'Estimated Role Match') if is_det else 'Legacy Assessment' }}</dd>
+                    <dt>Input origin</dt>
+                    <dd>Extracted from your resume &mdash; not independently verified.</dd>
+                    <dt>AI processing</dt>
+                    <dd>Redacted excerpts sent once to the configured external AI service during analysis.</dd>
+                </dl>
+                {% if fact_review is defined and fact_review %}
+                <p class="dash-score-note mt-3">
+                    <a href="#resume-fact-review" class="dash-inline-link">Review &amp; correct extracted facts</a>
+                </p>
+                {% endif %}
+                {% endcall %}
+            </div>
+
+            <!-- Assessment Confidence & Limitations -->
+            {% if evidence_view and (evidence_view.is_deterministic or evidence_view.confidence.key or evidence_view.verification.has_feedback) %}
+            {% set cv = evidence_view.confidence %}
+            {% set conf_tag_cls = 'dash-tag-demo' if cv.key == 'high' else ('dash-tag-partial' if cv.key == 'medium' else 'dash-tag-listed') %}
+            {% call surface_card(variant='default', padding='md') %}
+            <div class="ui-section-heading">
+                <h2 id="confidence-section-heading" class="ui-section-title">
+                    <i class="bi bi-shield-check" aria-hidden="true"></i>
+                    <span>Assessment Confidence &amp; Limitations</span>
+                </h2>
+                <span class="dash-tag {{ conf_tag_cls }}">
+                    <i class="bi {{ cv.icon }}" aria-hidden="true"></i>Evidence Confidence: {{ cv.label }}
+                </span>
+            </div>
+
+            <div class="dash-confidence-grid">
+                <div class="confidence-pillar">
+                    <p class="dash-pillar-label">PDF Extraction Quality</p>
+                    <p class="dash-pillar-value">
+                        <i class="bi {{ cv.extraction_icon }}" aria-hidden="true"></i>{{ cv.extraction_label }}
+                    </p>
+                    <p class="dash-pillar-desc">Measures readable text extracted from the PDF file (first 10 pages, no OCR).</p>
+                </div>
+                <div class="confidence-pillar">
+                    <p class="dash-pillar-label">Evidence Confidence</p>
+                    <p class="dash-pillar-value">
+                        <i class="bi {{ cv.icon }}" aria-hidden="true"></i>{{ cv.label }}
+                    </p>
+                    <p class="dash-pillar-desc">{{ cv.description }}</p>
+                </div>
+                <div class="confidence-pillar">
+                    <p class="dash-pillar-label">Independent Authenticity</p>
+                    <p class="dash-pillar-value">
+                        <i class="bi bi-person-check" aria-hidden="true"></i>Not Authenticated
+                    </p>
+                    <p class="dash-pillar-desc">{{ cv.authenticity_label }}.</p>
+                </div>
+            </div>
+
+            {% if cv.summary %}
+            <p class="dash-score-note mb-2" style="max-width: none;">{{ cv.summary }}</p>
+            {% endif %}
+
+            {% if cv.reasons %}
+            <ul class="dash-list">
+                {% for reason in cv.reasons %}
+                <li>{{ reason }}</li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="dash-score-note" style="max-width: none;">
+                {% if cv.key == 'insufficient_evidence' %}
+                Adequate source-matched resume evidence could not be established for this assessment.
+                {% else %}
+                Detailed confidence diagnostics are unavailable for this session.
                 {% endif %}
             </p>
-        </div>
-        <div class="d-flex flex-wrap align-items-center gap-2">
-            {% if is_det %}
-            <span class="badge {{ 'bg-primary' if assessment.assessment_mode == 'job_description_match' else 'bg-dark-slate border border-info text-info' }} px-3 py-2">
-                {{ 'Job Description Match' if assessment.assessment_mode == 'job_description_match' else 'Estimated Role Match' }}
-            </span>
-            {% else %}
-            <span class="badge bg-dark-slate border border-secondary text-secondary px-3 py-2">Legacy Assessment</span>
             {% endif %}
-            {% if data.extraction_quality and data.extraction_quality.extraction_quality %}
-            <span class="badge bg-dark-slate border border-secondary {{ 'text-success' if data.extraction_quality.extraction_quality == 'good' else ('text-info' if data.extraction_quality.extraction_quality == 'partial' else 'text-warning') }} px-3 py-2">
-                Extraction: {{ data.extraction_quality.extraction_quality | title }}
-            </span>
-            {% endif %}
-            {% if assess_conf %}
-            <span class="badge bg-dark-slate border border-secondary {{ 'text-success' if assess_conf == 'high' else ('text-info' if assess_conf == 'medium' else 'text-warning') }} px-3 py-2">
-                Evidence Confidence: {{ assess_conf | replace('_', ' ') | title }}
-            </span>
-            {% endif %}
-        </div>
-    </div>
 
-    {% if is_det and assess_status in ('incomplete', 'insufficient_context') %}
-    <div class="alert alert-warning mb-4" role="alert">
-        <i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i>
-        <strong>{{ 'Additional Context Required' if assess_status == 'insufficient_context' else 'Incomplete Assessment' }}:</strong>
-        {{ data.withheld_reason or assessment.withheld_reason or 'An official score could not be calculated reliably from the available inputs.' }}
-        <a href="/upload" class="alert-link">Update upload or add a job description</a> to generate a complete assessment.
-    </div>
-    {% elif data.is_fallback %}
-    <div class="alert alert-warning mb-4" role="alert">
-        <i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i>
-        <strong>Fallback Result:</strong> AI output could not be parsed cleanly. Placeholder defaults are shown below and official ATS scores were not recorded. <a href="/upload" class="alert-link">Re-upload your resume</a> to retry.
-    </div>
-    {% elif data.is_partial %}
-    <div class="alert alert-info mb-4" role="alert">
-        <i class="bi bi-info-circle-fill me-2" aria-hidden="true"></i>
-        <strong>Partial AI Analysis:</strong> Some fields were missing from the AI response or only partially extracted from the PDF.
-    </div>
-    {% endif %}
-
-    {% if is_det and assessment.conflicts %}
-    <div class="alert alert-warning mb-4" role="alert">
-        <i class="bi bi-exclamation-circle-fill me-2" aria-hidden="true"></i>
-        <strong>Input Alignment Notice:</strong>
-        <ul class="mb-0 mt-1 small">
-            {% for conflict in assessment.conflicts %}
-            <li>{{ conflict }}</li>
-            {% endfor %}
-        </ul>
-    </div>
-    {% endif %}
-
-    {% if data.extraction_quality and data.extraction_quality.warnings %}
-    <div class="alert alert-secondary mb-4" role="note">
-        <i class="bi bi-file-earmark-text me-2" aria-hidden="true"></i>
-        <strong>Extraction Notice ({{ data.extraction_quality.extraction_quality | title }}):</strong>
-        <ul class="mb-0 mt-1 small">
-            {% for w in data.extraction_quality.warnings %}
-            <li>{{ w }}</li>
-            {% endfor %}
-        </ul>
-    </div>
-    {% endif %}
-
-    <div class="row g-4">
-        <div class="col-12 animate-slide-up" style="animation-delay: 0.05s;">
-            <div class="card h-100 p-4 border-secondary shadow">
-                <h2 class="h5 font-poppins text-ibm-blue mb-3"><i class="bi bi-card-text me-1" aria-hidden="true"></i> Candidate Summary</h2>
-                <p class="font-inter text-light mb-0">{{ data.candidate_summary | default('Analysis not available.') }}</p>
-            </div>
-        </div>
-
-        <div class="col-md-6 animate-slide-up" style="animation-delay: 0.1s;">
-            <div class="card h-100 p-4 border-secondary text-center shadow">
-                {% if is_det and assessment.normalized_from_partial_rubric %}
-                <h2 class="h5 font-poppins mb-4">Normalized ATS Match</h2>
-                {% else %}
-                <h2 class="h5 font-poppins mb-4">Estimated ATS Match</h2>
-                {% endif %}
-                <div class="circular-progress mx-auto"
-                     role="progressbar"
-                     aria-label="{{ 'Normalized ATS Match' if (is_det and assessment.normalized_from_partial_rubric) else 'Estimated ATS Match' }}"
-                     aria-valuenow="{{ data.ats_score if data.ats_score is not none else 0 }}"
-                     aria-valuemin="0"
-                     aria-valuemax="100"
-                     data-score="{{ data.ats_score if data.ats_score is not none else 0 }}"
-                     data-color="{{ get_score_color_class(data.ats_score)[1] }}">
-                    <div class="inner-circle bg-surface">
-                        <span class="h2 font-poppins fw-bold mb-0 text-light">{{ (data.ats_score ~ '%') if data.ats_score is not none else 'N/A' }}</span>
-                    </div>
-                </div>
-                <p class="h6 mt-4 mb-0 font-inter text-secondary">
-                    {% if data.ats_score is not none %}
-                        {{ (assessment.score_label if is_det and assessment.score_label else get_readiness_label(data.ats_score)) }} — {{ 'Normalized Estimate' if (is_det and assessment.normalized_from_partial_rubric) else 'Advisory Estimate' }}
-                    {% elif is_det and assess_status in ('incomplete', 'insufficient_context') %}
-                        Score Withheld ({{ assess_status | replace('_', ' ') | title }})
-                    {% else %}
-                        Not Recorded (Fallback)
+            {% set ver = evidence_view.verification %}
+            {% if ver.has_feedback %}
+            <details class="ui-disclosure mt-3">
+                <summary class="ui-disclosure-summary">
+                    <span>Resume Verification Feedback</span>
+                    {% if ver.rejected_claims_count > 0 %}
+                    <span class="dash-tag dash-tag-listed">{{ ver.rejected_claims_count }} Excluded</span>
                     {% endif %}
-                </p>
-                {% if is_det and data.ats_score is not none %}
-                <p class="small text-secondary mt-1 mb-0">
-                    Deterministic rubric {{ assessment.rubric_version }} &middot; {{ 'Job Description Match' if assessment.jd_provided else 'Estimated Role Match' }}
-                </p>
-                {% if assessment.normalized_from_partial_rubric %}
-                <p class="small text-info mt-1 mb-0">
-                    Normalized from {{ assessment.raw_applicable_score_decimal }} / {{ assessment.applicable_max_points }} applicable points (raw applicable score, scaled to 100 — not a raw score out of 100).
-                </p>
-                {% endif %}
-                <p class="small text-secondary mt-1 mb-0">
-                    Resume-reported evidence only (not independently authenticated).
-                </p>
-                {% elif data.scoring_mode == 'legacy_transitional' and data.ats_score is not none %}
-                <p class="small text-muted mt-1 mb-0">Legacy session estimate (detailed rubric breakdown unavailable)</p>
-                {% endif %}
-            </div>
-        </div>
-
-        <div class="col-md-6 animate-slide-up" style="animation-delay: 0.15s;">
-            <div class="card h-100 p-4 border-secondary text-center shadow">
-                {% if data.measured_interview_score is defined and data.measured_interview_score is not none %}
-                <h2 class="h5 font-poppins mb-4">Mock Interview Score</h2>
-                <div class="circular-progress mx-auto"
-                     role="progressbar"
-                     aria-label="Mock Interview Score"
-                     aria-valuenow="{{ data.measured_interview_score }}"
-                     aria-valuemin="0"
-                     aria-valuemax="100"
-                     data-score="{{ data.measured_interview_score }}"
-                     data-color="{{ get_score_color_class(data.measured_interview_score)[1] }}">
-                    <div class="inner-circle bg-surface">
-                        <span class="h2 font-poppins fw-bold mb-0 text-light">{{ data.measured_interview_score }}%</span>
-                    </div>
-                </div>
-                <p class="h6 mt-4 mb-0 font-inter text-secondary">Measured from completed Mock Interview</p>
-                {% elif data.interview_score is not none %}
-                <h2 class="h5 font-poppins mb-4">Interview Readiness Estimate</h2>
-                <div class="circular-progress mx-auto"
-                     role="progressbar"
-                     aria-label="Interview Readiness Estimate"
-                     aria-valuenow="{{ data.interview_score }}"
-                     aria-valuemin="0"
-                     aria-valuemax="100"
-                     data-score="{{ data.interview_score }}"
-                     data-color="{{ get_score_color_class(data.interview_score)[1] }}">
-                    <div class="inner-circle bg-surface">
-                        <span class="h2 font-poppins fw-bold mb-0 text-light">{{ data.interview_score }}%</span>
-                    </div>
-                </div>
-                <p class="h6 mt-4 mb-0 font-inter text-secondary">Legacy resume estimate (complete Mock Interview for a measured score)</p>
-                {% else %}
-                <h2 class="h5 font-poppins mb-4">Mock Interview Performance</h2>
-                <div class="circular-progress mx-auto"
-                     role="progressbar"
-                     aria-label="Mock Interview Performance Pending"
-                     aria-valuenow="0"
-                     aria-valuemin="0"
-                     aria-valuemax="100"
-                     data-score="0"
-                     data-color="#475569">
-                    <div class="inner-circle bg-surface">
-                        <span class="h5 font-poppins fw-semibold mb-0 text-secondary">Pending</span>
-                    </div>
-                </div>
-                <p class="h6 mt-4 mb-0 font-inter text-secondary">Complete Mock Interview to measure interview performance</p>
-                {% endif %}
-            </div>
-        </div>
-
-        {% if evidence_view and (evidence_view.is_deterministic or evidence_view.confidence.key or evidence_view.verification.has_feedback) %}
-        {% set cv = evidence_view.confidence %}
-        <div class="col-12 animate-slide-up" style="animation-delay: 0.17s;">
-            <div class="card p-4 border-secondary shadow" aria-labelledby="confidence-section-heading">
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                    <h2 id="confidence-section-heading" class="h5 font-poppins text-ibm-blue mb-0">
-                        <i class="bi bi-shield-check me-1" aria-hidden="true"></i> Assessment Confidence &amp; Limitations
-                    </h2>
-                    <span class="badge bg-dark-slate border {{ cv.border_class }} {{ cv.text_class }} px-3 py-2">
-                        <i class="bi {{ cv.icon }} me-1" aria-hidden="true"></i>Evidence Confidence: {{ cv.label }}
-                    </span>
-                </div>
-                <div class="row g-3 mb-3">
-                    <div class="col-md-4">
-                        <div class="confidence-pillar">
-                            <p class="small text-muted mb-1">PDF Extraction Quality</p>
-                            <p class="fw-semibold mb-1 {{ cv.extraction_text_class }}">
-                                <i class="bi {{ cv.extraction_icon }} me-1" aria-hidden="true"></i>{{ cv.extraction_label }}
-                            </p>
-                            <p class="small text-secondary mb-0">Measures readable text extracted from the PDF file.</p>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="confidence-pillar">
-                            <p class="small text-muted mb-1">Evidence Confidence</p>
-                            <p class="fw-semibold mb-1 {{ cv.text_class }}">
-                                <i class="bi {{ cv.icon }} me-1" aria-hidden="true"></i>{{ cv.label }}
-                            </p>
-                            <p class="small text-secondary mb-0">{{ cv.description }}</p>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="confidence-pillar">
-                            <p class="small text-muted mb-1">Independent Authenticity</p>
-                            <p class="fw-semibold mb-1 text-light">
-                                <i class="bi bi-person-check me-1" aria-hidden="true"></i>Not Authenticated
-                            </p>
-                            <p class="small text-secondary mb-0">{{ cv.authenticity_label }}.</p>
-                        </div>
-                    </div>
-                </div>
-                {% if cv.summary %}
-                <p class="small text-secondary mb-2">{{ cv.summary }}</p>
-                {% endif %}
-                {% if cv.reasons %}
-                <ul class="small text-secondary mb-0 ps-3">
-                    {% for reason in cv.reasons %}
-                    <li class="mb-1">{{ reason }}</li>
-                    {% endfor %}
-                </ul>
-                {% else %}
-                <p class="small text-secondary mb-0">
-                    {% if cv.key == 'insufficient_evidence' %}
-                    Adequate verified resume evidence could not be established for this assessment.
-                    {% else %}
-                    Detailed confidence diagnostics are unavailable for this session.
+                </summary>
+                <div class="ui-disclosure-body">
+                    <p class="dash-score-note mb-2" style="max-width: none;">
+                        Checks whether extracted claims match the submitted resume text; does not independently authenticate claims.
+                    </p>
+                    {% if ver.rejected_message %}
+                    <p class="dash-score-note mb-2" style="max-width: none;">{{ ver.rejected_message }}</p>
                     {% endif %}
-                </p>
-                {% endif %}
-
-                {% set ver = evidence_view.verification %}
-                {% if ver.has_feedback %}
-                <details class="evidence-disclosure mt-3">
-                    <summary class="evidence-summary">
-                        <i class="bi bi-clipboard-check" aria-hidden="true"></i>
-                        Resume Verification Feedback
-                        {% if ver.rejected_claims_count > 0 %}
-                        <span class="badge bg-warning-subtle text-warning border border-warning ms-1">{{ ver.rejected_claims_count }} Excluded</span>
-                        {% endif %}
-                    </summary>
-                    <div class="pt-2 small text-secondary">
-                        {% if ver.rejected_message %}
-                        <p class="mb-2"><i class="bi bi-info-circle text-warning me-1" aria-hidden="true"></i>{{ ver.rejected_message }}</p>
-                        {% endif %}
-                        {% if ver.duplicate_message %}
-                        <p class="mb-2"><i class="bi bi-layers text-info me-1" aria-hidden="true"></i>{{ ver.duplicate_message }}</p>
-                        {% endif %}
-                        {% if ver.warnings %}
-                        <p class="fw-semibold text-light mb-1">Profile Verification Notes</p>
-                        <ul class="mb-2 ps-3">
-                            {% for w in ver.warnings %}
-                            <li class="mb-1">{{ w }}</li>
-                            {% endfor %}
-                        </ul>
-                        {% endif %}
-                        {% if ver.extraction_notes %}
-                        <p class="fw-semibold text-light mb-1">Extraction Limitations</p>
-                        <ul class="mb-0 ps-3">
-                            {% for en in ver.extraction_notes %}
-                            <li class="mb-1">{{ en }}</li>
-                            {% endfor %}
-                        </ul>
-                        {% endif %}
-                    </div>
-                </details>
-                {% endif %}
-            </div>
-        </div>
-        {% endif %}
-
-        {% if is_det and assessment.categories %}
-        {% set cat_views = evidence_view.categories if (evidence_view and evidence_view.categories) else [] %}
-        <div class="col-12 animate-slide-up" style="animation-delay: 0.18s;">
-            <div class="card p-4 border-secondary shadow">
-                <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-2">
-                    <h2 class="h5 font-poppins text-ibm-blue mb-0"><i class="bi bi-bar-chart-line me-1" aria-hidden="true"></i> Score Breakdown (100 Points)</h2>
-                    <span class="small text-secondary">
-                        Rubric {{ assessment.rubric_version }}
-                        {% if assessment.normalized_from_partial_rubric %}
-                            &middot; Raw: {{ assessment.raw_applicable_score_decimal }} / {{ assessment.applicable_max_points }} &middot; Normalized: {{ assessment.overall_score }} / 100
-                        {% elif assessment.overall_score is not none %}
-                            &middot; Total: {{ assessment.overall_score }} / 100
-                        {% endif %}
-                    </span>
+                    {% if ver.duplicate_message %}
+                    <p class="dash-score-note mb-2" style="max-width: none;">{{ ver.duplicate_message }}</p>
+                    {% endif %}
+                    {% if ver.warnings %}
+                    <h3 class="dash-subhead mt-2">Profile Source-Matching Notes</h3>
+                    <ul class="dash-list mb-2">
+                        {% for w in ver.warnings %}
+                        <li>{{ w }}</li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}
+                    {% if ver.extraction_notes %}
+                    <h3 class="dash-subhead mt-2">Extraction Limitations</h3>
+                    <ul class="dash-list">
+                        {% for en in ver.extraction_notes %}
+                        <li>{{ en }}</li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}
                 </div>
-                <p class="small text-secondary mb-3">
-                    PDF text extraction quality, evidence confidence, and independent authenticity are distinct: scores measure alignment against verified, redacted resume excerpts and do not independently authenticate credentials or achievements.
-                </p>
-                <div class="row g-3">
-                    {% if cat_views %}
-                    {% for cat in cat_views %}
-                    <div class="col-md-6">
-                        <div class="p-3 rounded border border-secondary bg-dark-slate h-100">
-                            {% if not cat.applicable %}
-                            <div class="d-flex justify-content-between align-items-baseline gap-2 mb-1">
-                                <span class="fw-semibold text-light small">{{ cat.label }}</span>
-                                <span class="badge bg-secondary-subtle border border-secondary text-light">
-                                    <i class="bi bi-slash-circle me-1" aria-hidden="true"></i>Not Applicable
-                                </span>
-                            </div>
-                            <div class="progress bg-surface" style="height: 8px;">
-                                <div class="progress-bar bg-secondary" role="progressbar" aria-label="{{ cat.label }} Not Applicable" aria-valuenow="0" aria-valuemin="0" aria-valuemax="{{ cat.max_points }}"></div>
-                            </div>
-                            {% if cat.explanation %}
-                            <p class="small text-secondary mb-0 mt-2">{{ cat.explanation }}</p>
-                            {% endif %}
-                            {% else %}
-                            <div class="d-flex justify-content-between align-items-baseline gap-2 mb-1">
-                                <span class="fw-semibold text-light small">{{ cat.label }}</span>
-                                <span class="small {{ 'text-warning' if cat.is_zero else 'text-secondary' }}">
-                                    {{ cat.awarded_points }} / {{ cat.max_points }}
-                                    {% if cat.is_zero %}
-                                    <span class="badge bg-danger-subtle text-danger border border-danger ms-1">0 pts</span>
-                                    {% endif %}
-                                </span>
-                            </div>
-                            <div class="progress bg-surface" style="height: 8px;">
-                                <div class="progress-bar rubric-progress-bar {{ cat.bar_class }}"
-                                     role="progressbar"
-                                     aria-label="{{ cat.label }}"
-                                     aria-valuenow="{{ cat.awarded_points }}"
-                                     aria-valuemin="0"
-                                     aria-valuemax="{{ cat.max_points }}"
-                                     data-width="{{ cat.pct }}"></div>
-                            </div>
-                            {% if cat.explanation %}
-                            <p class="small text-secondary mb-2 mt-2">{{ cat.explanation }}</p>
-                            {% endif %}
-                            <details class="evidence-disclosure mt-2">
-                                <summary class="evidence-summary">
-                                    <i class="bi bi-search" aria-hidden="true"></i>
-                                    View Evidence &amp; Subcriteria
-                                    {% if cat.evidence_refs %}
-                                    <span class="text-muted small">({{ cat.evidence_refs | length }} ref{{ '' if cat.evidence_refs | length == 1 else 's' }})</span>
-                                    {% endif %}
-                                </summary>
-                                <div class="pt-2 small">
-                                    {% if cat.subcriteria_rows %}
-                                    <p class="fw-semibold text-light mb-1">Subcriteria</p>
-                                    <div class="subcriteria-grid mb-2">
-                                        {% for row in cat.subcriteria_rows %}
-                                        <div class="subcriteria-cell">
-                                            <div class="text-muted" style="font-size: 0.72rem;">{{ row.label }}</div>
-                                            <div class="text-light fw-semibold">{{ row.value }}</div>
-                                        </div>
-                                        {% endfor %}
-                                    </div>
-                                    {% endif %}
+            </details>
+            {% endif %}
+            {% endcall %}
+            {% endif %}
 
-                                    <p class="fw-semibold text-light mb-1">Verified Supporting Evidence</p>
-                                    {% if cat.evidence_items %}
-                                    <div class="d-flex flex-column gap-2 mb-2">
-                                        {% for ev in cat.evidence_items %}
-                                        <div class="evidence-item">
-                                            <div class="mb-1">
-                                                <span class="evidence-ref-pill">{{ ev.source_ref }}</span>
-                                                <span class="text-muted ms-1">{{ ev.source_section }}</span>
-                                            </div>
-                                            <p class="text-secondary mb-0">{{ ev.preview }}</p>
-                                            {% if ev.truncated %}
-                                            <details class="mt-1">
-                                                <summary class="text-ibm-blue" style="cursor: pointer;">Show full excerpt</summary>
-                                                <p class="text-secondary mb-0 mt-1">{{ ev.excerpt }}</p>
-                                            </details>
-                                            {% endif %}
-                                        </div>
-                                        {% endfor %}
-                                    </div>
-                                    {% else %}
-                                    <p class="text-secondary mb-2">No verified supporting excerpt is available.</p>
-                                    {% endif %}
-                                    {% if cat.refs_without_excerpt %}
-                                    <p class="text-muted mb-2">
-                                        Referenced line(s) without excerpt preview:
-                                        {% for ref in cat.refs_without_excerpt %}
-                                        <span class="evidence-ref-pill">{{ ref }}</span>
-                                        {% endfor %}
-                                    </p>
-                                    {% endif %}
+            <!-- Score Breakdown (6 Categories) -->
+            {% if is_det and assessment.categories %}
+            {% set cat_views = evidence_view.categories if (evidence_view and evidence_view.categories) else [] %}
+            {% call surface_card(variant='default', padding='md') %}
+            <div class="ui-section-heading">
+                <h2 class="ui-section-title">
+                    <i class="bi bi-bar-chart-line" aria-hidden="true"></i>
+                    <span>Score Breakdown (100 Points)</span>
+                </h2>
+                <span class="dash-prov-pill">
+                    Deterministic calculation &middot; Rubric {{ assessment.rubric_version }}
+                    {% if assessment.normalized_from_partial_rubric %}
+                    &middot; Raw {{ assessment.raw_applicable_score_decimal }} / {{ assessment.applicable_max_points }} &middot; Normalized {{ assessment.overall_score }} / 100
+                    {% elif assessment.overall_score is not none %}
+                    &middot; Total {{ assessment.overall_score }} / 100
+                    {% endif %}
+                </span>
+            </div>
+            <p class="dash-score-note mb-3" style="max-width: none;">
+                Scores measure alignment against redacted, source-matched resume excerpts. Matched excerpts confirm text presence in the uploaded PDF &mdash; they do not independently authenticate credentials, employment, or achievements.
+            </p>
 
-                                    {% if cat.missing_items %}
-                                    <p class="fw-semibold text-light mb-1">Not Demonstrated / Missing Evidence</p>
-                                    <ul class="text-secondary mb-0 ps-3">
-                                        {% for m in cat.missing_items %}
-                                        <li class="mb-1">{{ m }}</li>
-                                        {% endfor %}
-                                    </ul>
+            <div class="dash-cat-grid">
+                {% if cat_views %}
+                {% for cat in cat_views %}
+                <div class="dash-cat-card">
+                    {% if not cat.applicable %}
+                    <div class="dash-cat-header">
+                        <span class="dash-cat-title">{{ cat.label }}</span>
+                        {{ evidence_badge('unassessed', label='Not Applicable', compact=True) }}
+                    </div>
+                    <div class="dash-progress-track">
+                        <div class="rubric-progress-bar bg-score-unassessed" role="progressbar" aria-label="{{ cat.label }} Not Applicable" aria-valuenow="0" aria-valuemin="0" aria-valuemax="{{ cat.max_points }}" style="width: 0%;"></div>
+                    </div>
+                    {% if cat.explanation %}
+                    <p class="dash-cat-explanation">{{ cat.explanation }}</p>
+                    {% endif %}
+                    {% else %}
+                    <div class="dash-cat-header">
+                        <span class="dash-cat-title">{{ cat.label }}</span>
+                        <span class="dash-cat-points">
+                            <span>{{ cat.awarded_points }} / {{ cat.max_points }}</span>
+                            {% if cat.is_zero %}
+                            <span class="dash-tag dash-tag-missing">0 pts</span>
+                            {% endif %}
+                        </span>
+                    </div>
+                    <div class="dash-progress-track">
+                        <div class="rubric-progress-bar {{ cat.bar_class }}"
+                             role="progressbar"
+                             aria-label="{{ cat.label }}"
+                             aria-valuenow="{{ cat.awarded_points }}"
+                             aria-valuemin="0"
+                             aria-valuemax="{{ cat.max_points }}"
+                             data-width="{{ cat.pct }}"
+                             style="width: {{ cat.pct }}%;"></div>
+                    </div>
+                    {% if cat.explanation %}
+                    <p class="dash-cat-explanation">{{ cat.explanation }}</p>
+                    {% endif %}
+                    <details class="ui-disclosure mt-1">
+                        <summary class="ui-disclosure-summary">
+                            <span>View Evidence &amp; Subcriteria</span>
+                            {% if cat.evidence_refs %}
+                            <span class="dash-subtle">({{ cat.evidence_refs | length }} ref{{ '' if cat.evidence_refs | length == 1 else 's' }})</span>
+                            {% endif %}
+                        </summary>
+                        <div class="ui-disclosure-body">
+                            {% if cat.subcriteria_rows %}
+                            <h3 class="dash-subhead">Subcriteria</h3>
+                            <div class="subcriteria-grid mb-3">
+                                {% for row in cat.subcriteria_rows %}
+                                <div class="subcriteria-cell">
+                                    <div class="subcriteria-label">{{ row.label }}</div>
+                                    <div class="subcriteria-value">{{ row.value }}</div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+                                <h3 class="dash-subhead mb-0">Source-Matched Resume Excerpts</h3>
+                                {{ evidence_badge('candidate', compact=True) }}
+                            </div>
+                            <p class="dash-score-note mb-2" style="max-width: none;">
+                                Matched to the submitted resume. Claims have not been independently authenticated.
+                            </p>
+
+                            {% if cat.evidence_items %}
+                            <div class="d-flex flex-column gap-2 mb-2">
+                                {% for ev in cat.evidence_items %}
+                                <div class="evidence-item">
+                                    <div class="mb-1">
+                                        <span class="evidence-ref-pill">{{ ev.source_ref }}</span>
+                                        <span class="dash-subtle small ms-1">{{ ev.source_section }}</span>
+                                    </div>
+                                    <p class="dash-cat-explanation">{{ ev.preview }}</p>
+                                    {% if ev.truncated %}
+                                    <details class="mt-1">
+                                        <summary class="dash-inline-link small" style="cursor: pointer;">Show full excerpt</summary>
+                                        <p class="dash-cat-explanation mt-1">{{ ev.excerpt }}</p>
+                                    </details>
                                     {% endif %}
                                 </div>
-                            </details>
+                                {% endfor %}
+                            </div>
+                            {% else %}
+                            <p class="dash-cat-explanation mb-2">No source-matched resume excerpt is available.</p>
+                            {% endif %}
+
+                            {% if cat.refs_without_excerpt %}
+                            <p class="dash-subtle small mb-2">
+                                Referenced line(s) without excerpt preview:
+                                {% for ref in cat.refs_without_excerpt %}
+                                <span class="evidence-ref-pill">{{ ref }}</span>
+                                {% endfor %}
+                            </p>
+                            {% endif %}
+
+                            {% if cat.missing_items %}
+                            <h3 class="dash-subhead mt-2">Not Demonstrated / Missing Evidence</h3>
+                            <ul class="dash-list">
+                                {% for m in cat.missing_items %}
+                                <li>{{ m }}</li>
+                                {% endfor %}
+                            </ul>
                             {% endif %}
                         </div>
-                    </div>
-                    {% endfor %}
-                    {% else %}
-                    {% for cat in assessment.categories %}
+                    </details>
+                    {% endif %}
+                </div>
+                {% endfor %}
+                {% else %}
+                {% for cat in assessment.categories %}
+                <div class="dash-cat-card">
                     {% if not cat.applicable %}
-                    <div class="col-md-6">
-                        <div class="d-flex justify-content-between align-items-baseline mb-1">
-                            <span class="fw-semibold text-light small">{{ cat.label }}</span>
-                            <span class="badge bg-dark-slate border border-secondary text-secondary">Not Applicable</span>
-                        </div>
-                        <div class="progress bg-dark-slate" style="height: 8px;">
-                            <div class="progress-bar bg-secondary" role="progressbar" aria-label="{{ cat.label }} Not Applicable" aria-valuenow="0" aria-valuemin="0" aria-valuemax="{{ cat.max_points }}"></div>
-                        </div>
-                        {% if cat.explanation %}
-                        <p class="small text-secondary mb-0 mt-1">{{ cat.explanation }}</p>
-                        {% endif %}
+                    <div class="dash-cat-header">
+                        <span class="dash-cat-title">{{ cat.label }}</span>
+                        {{ evidence_badge('unassessed', label='Not Applicable', compact=True) }}
+                    </div>
+                    <div class="dash-progress-track">
+                        <div class="rubric-progress-bar bg-score-unassessed" role="progressbar" aria-label="{{ cat.label }} Not Applicable" aria-valuenow="0" aria-valuemin="0" aria-valuemax="{{ cat.max_points }}" style="width: 0%;"></div>
                     </div>
                     {% else %}
                     {% set pct = ((cat.awarded_points / cat.max_points) * 100) | round | int if cat.max_points else 0 %}
-                    <div class="col-md-6">
-                        <div class="d-flex justify-content-between align-items-baseline mb-1">
-                            <span class="fw-semibold text-light small">{{ cat.label }}</span>
-                            <span class="small text-secondary">{{ cat.awarded_points }} / {{ cat.max_points }}</span>
+                    <div class="dash-cat-header">
+                        <span class="dash-cat-title">{{ cat.label }}</span>
+                        <span class="dash-cat-points">{{ cat.awarded_points }} / {{ cat.max_points }}</span>
+                    </div>
+                    <div class="dash-progress-track">
+                        <div class="rubric-progress-bar {{ 'bg-score-strong' if pct >= 80 else ('bg-score-good' if pct >= 55 else ('bg-score-moderate' if pct >= 30 else 'bg-score-needs-work')) }}"
+                             role="progressbar"
+                             aria-label="{{ cat.label }}"
+                             aria-valuenow="{{ cat.awarded_points }}"
+                             aria-valuemin="0"
+                             aria-valuemax="{{ cat.max_points }}"
+                             data-width="{{ pct }}"
+                             style="width: {{ pct }}%;"></div>
+                    </div>
+                    {% endif %}
+                    {% if cat.explanation %}
+                    <p class="dash-cat-explanation">{{ cat.explanation }}</p>
+                    {% endif %}
+                </div>
+                {% endfor %}
+                {% endif %}
+            </div>
+            {% endcall %}
+            {% endif %}
+
+            <!-- Requirement Alignment -->
+            {% if is_det and evidence_view and evidence_view.requirements.has_any %}
+            {% set rv = evidence_view.requirements %}
+            {% call surface_card(variant='default', padding='md') %}
+            {{ section_heading(rv.heading, icon='bi-list-check', heading_id='requirement-alignment-heading') }}
+
+            {% macro _req_tag_cls(status_group) -%}
+                {{- 'dash-tag-demo' if status_group == 'demonstrated' else ('dash-tag-partial' if status_group == 'partial' else ('dash-tag-listed' if status_group == 'listed' else 'dash-tag-missing')) -}}
+            {%- endmacro %}
+
+            {% if rv.demonstrated %}
+            <div class="dash-req-group">
+                <h3 class="dash-req-group-title"><i class="bi bi-check-circle" aria-hidden="true"></i>Demonstrated ({{ rv.demonstrated | length }})</h3>
+                <div class="dash-req-grid">
+                    {% for req in rv.demonstrated %}
+                    <div class="requirement-row">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
+                            <span class="dash-cat-title">{{ req.label }}</span>
+                            <span class="dash-tag {{ _req_tag_cls(req.status_group) }}"><i class="bi {{ req.icon }}" aria-hidden="true"></i>{{ req.status_label }}</span>
                         </div>
-                        <div class="progress bg-dark-slate" style="height: 8px;">
-                            <div class="progress-bar rubric-progress-bar {{ 'bg-success' if pct >= 80 else ('bg-ibm-blue' if pct >= 55 else ('bg-warning' if pct >= 30 else 'bg-danger')) }}"
-                                 role="progressbar"
-                                 aria-label="{{ cat.label }}"
-                                 aria-valuenow="{{ cat.awarded_points }}"
-                                 aria-valuemin="0"
-                                 aria-valuemax="{{ cat.max_points }}"
-                                 data-width="{{ pct }}"></div>
+                        <div class="dash-subtle small mb-1">
+                            Tier: {{ req.tier_label }}{% if req.credit_display %} &middot; Credit: {{ req.credit_display }}{% endif %}{% if req.matched_skill %} &middot; Matched: {{ req.matched_skill }}{% endif %}
                         </div>
-                        {% if cat.explanation %}
-                        <p class="small text-secondary mb-0 mt-1">{{ cat.explanation }}</p>
+                        {% if req.note %}<p class="dash-cat-explanation mb-1">{{ req.note }}</p>{% endif %}
+                        {% if req.evidence_refs %}
+                        <div class="d-flex flex-wrap gap-1">{% for ref in req.evidence_refs %}<span class="evidence-ref-pill">{{ ref }}</span>{% endfor %}</div>
                         {% endif %}
                     </div>
-                    {% endif %}
                     {% endfor %}
-                    {% endif %}
                 </div>
             </div>
-        </div>
-        {% endif %}
+            {% endif %}
 
-        {% if is_det and evidence_view and evidence_view.requirements.has_any %}
-        {% set rv = evidence_view.requirements %}
-        <div class="col-12 animate-slide-up" style="animation-delay: 0.19s;">
-            <div class="card p-4 border-secondary shadow" aria-labelledby="requirement-alignment-heading">
-                <h2 id="requirement-alignment-heading" class="h5 font-poppins mb-3">
-                    <i class="bi bi-list-check me-1 text-ibm-blue" aria-hidden="true"></i> {{ rv.heading }}
+            {% if rv.partial %}
+            <div class="dash-req-group">
+                <h3 class="dash-req-group-title"><i class="bi bi-arrow-left-right" aria-hidden="true"></i>Partially Demonstrated ({{ rv.partial | length }})</h3>
+                <div class="dash-req-grid">
+                    {% for req in rv.partial %}
+                    <div class="requirement-row">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
+                            <span class="dash-cat-title">{{ req.label }}</span>
+                            <span class="dash-tag {{ _req_tag_cls(req.status_group) }}"><i class="bi {{ req.icon }}" aria-hidden="true"></i>{{ req.status_label }}</span>
+                        </div>
+                        <div class="dash-subtle small mb-1">
+                            Tier: {{ req.tier_label }}{% if req.credit_display %} &middot; Credit: {{ req.credit_display }}{% endif %}{% if req.matched_skill %} &middot; Matched: {{ req.matched_skill }}{% endif %}
+                        </div>
+                        {% if req.note %}<p class="dash-cat-explanation mb-1">{{ req.note }}</p>{% endif %}
+                        {% if req.evidence_refs %}
+                        <div class="d-flex flex-wrap gap-1">{% for ref in req.evidence_refs %}<span class="evidence-ref-pill">{{ ref }}</span>{% endfor %}</div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% if rv.transferable_notes %}
+                <ul class="dash-list mt-2">{% for tn in rv.transferable_notes %}<li>{{ tn }}</li>{% endfor %}</ul>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            {% if rv.listed %}
+            <div class="dash-req-group">
+                <h3 class="dash-req-group-title"><i class="bi bi-journal-text" aria-hidden="true"></i>Listed, Not Demonstrated ({{ rv.listed | length }})</h3>
+                <div class="dash-req-grid">
+                    {% for req in rv.listed %}
+                    <div class="requirement-row">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
+                            <span class="dash-cat-title">{{ req.label }}</span>
+                            <span class="dash-tag {{ _req_tag_cls(req.status_group) }}"><i class="bi {{ req.icon }}" aria-hidden="true"></i>{{ req.status_label }}</span>
+                        </div>
+                        <div class="dash-subtle small mb-1">
+                            Tier: {{ req.tier_label }}{% if req.credit_display %} &middot; Credit: {{ req.credit_display }}{% endif %}{% if req.matched_skill %} &middot; Matched: {{ req.matched_skill }}{% endif %}
+                        </div>
+                        {% if req.note %}<p class="dash-cat-explanation mb-1">{{ req.note }}</p>{% endif %}
+                        {% if req.evidence_refs %}
+                        <div class="d-flex flex-wrap gap-1">{% for ref in req.evidence_refs %}<span class="evidence-ref-pill">{{ ref }}</span>{% endfor %}</div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
+            {% if rv.not_demonstrated %}
+            <div class="dash-req-group">
+                <h3 class="dash-req-group-title"><i class="bi bi-dash-circle" aria-hidden="true"></i>Not Demonstrated in Submitted Evidence ({{ rv.not_demonstrated | length }})</h3>
+                <p class="dash-score-note mb-2" style="max-width: none;">Absence from submitted resume text does not prove you lack a skill; add project or work evidence if applicable.</p>
+                <div class="dash-req-grid">
+                    {% for req in rv.not_demonstrated %}
+                    <div class="requirement-row">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
+                            <span class="dash-cat-title">{{ req.label }}</span>
+                            <span class="dash-tag {{ _req_tag_cls(req.status_group) }}"><i class="bi {{ req.icon }}" aria-hidden="true"></i>{{ req.status_label }}</span>
+                        </div>
+                        <div class="dash-subtle small mb-1">
+                            Tier: {{ req.tier_label }}{% if req.credit_display %} &middot; Credit: {{ req.credit_display }}{% endif %}
+                        </div>
+                        <p class="dash-cat-explanation">{{ req.note or 'Not demonstrated in the submitted resume evidence.' }}</p>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
+            {% if rv.unsupported_jd_dimensions %}
+            <div class="ui-alert ui-alert-neutral mt-3" role="note">
+                <i class="bi bi-slash-circle ui-alert-icon" aria-hidden="true"></i>
+                <div>
+                    <p class="ui-alert-title">Job Description Dimensions Not Evaluated</p>
+                    <p class="ui-alert-body mb-1">These requirements were identified in the submitted job description but are not included in or passed by the deterministic technical match score.</p>
+                    <ul class="dash-list">{% for dim in rv.unsupported_jd_dimensions %}<li>{{ dim }}</li>{% endfor %}</ul>
+                </div>
+            </div>
+            {% endif %}
+            {% endcall %}
+            {% elif is_det and (assessment.matched_requirements or assessment.unsupported_requirements) %}
+            {% call surface_card(variant='default', padding='md') %}
+            {{ section_heading('Requirement Alignment', icon='bi-list-check') }}
+            {% if assessment.matched_requirements %}
+            <p class="dash-score-note mb-2">Matched Requirements</p>
+            <div class="dash-tag-list mb-3">
+                {% for req in assessment.matched_requirements %}
+                <span class="dash-tag {{ 'dash-tag-demo' if req.status == 'demonstrated' else 'dash-tag-partial' }}">{{ req.label }} &middot; {{ req.status | replace('_', ' ') | title }}</span>
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% if assessment.unsupported_requirements %}
+            <p class="dash-score-note mb-2">Not Demonstrated in the Submitted Resume Evidence</p>
+            <div class="dash-tag-list">
+                {% for req in assessment.unsupported_requirements %}
+                <span class="dash-tag dash-tag-missing">{{ req.label }}</span>
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% endcall %}
+            {% endif %}
+
+            <!-- Certifications & Achievements (Resume-Reported) -->
+            {% if evidence_view and evidence_view.credentials.has_items %}
+            {% set cred = evidence_view.credentials %}
+            {% call surface_card(variant='default', padding='md') %}
+            <div class="ui-section-heading">
+                <h2 id="credentials-heading" class="ui-section-title">
+                    <i class="bi bi-award" aria-hidden="true"></i>
+                    <span>Certifications &amp; Achievements (Resume-Reported)</span>
                 </h2>
-
-                {% if rv.demonstrated %}
-                <div class="mb-3">
-                    <h3 class="h6 font-poppins text-success mb-2"><i class="bi bi-check-circle me-1" aria-hidden="true"></i>Demonstrated ({{ rv.demonstrated | length }})</h3>
-                    <div class="row g-2">
-                        {% for req in rv.demonstrated %}
-                        <div class="col-md-6">
-                            <div class="requirement-row h-100">
-                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
-                                    <span class="fw-semibold text-light small">{{ req.label }}</span>
-                                    <span class="badge {{ req.badge_class }}"><i class="bi {{ req.icon }} me-1" aria-hidden="true"></i>{{ req.status_label }}</span>
-                                </div>
-                                <div class="small text-muted mb-1">
-                                    Tier: {{ req.tier_label }}{% if req.credit_display %} &middot; Credit: {{ req.credit_display }}{% endif %}{% if req.matched_skill %} &middot; Matched: {{ req.matched_skill }}{% endif %}
-                                </div>
-                                {% if req.note %}
-                                <p class="small text-secondary mb-1">{{ req.note }}</p>
-                                {% endif %}
-                                {% if req.evidence_refs %}
-                                <div class="d-flex flex-wrap gap-1">
-                                    {% for ref in req.evidence_refs %}<span class="evidence-ref-pill">{{ ref }}</span>{% endfor %}
-                                </div>
-                                {% endif %}
-                            </div>
-                        </div>
-                        {% endfor %}
-                    </div>
-                </div>
-                {% endif %}
-
-                {% if rv.partial %}
-                <div class="mb-3">
-                    <h3 class="h6 font-poppins text-info mb-2"><i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i>Partially Demonstrated ({{ rv.partial | length }})</h3>
-                    <div class="row g-2">
-                        {% for req in rv.partial %}
-                        <div class="col-md-6">
-                            <div class="requirement-row h-100">
-                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
-                                    <span class="fw-semibold text-light small">{{ req.label }}</span>
-                                    <span class="badge {{ req.badge_class }}"><i class="bi {{ req.icon }} me-1" aria-hidden="true"></i>{{ req.status_label }}</span>
-                                </div>
-                                <div class="small text-muted mb-1">
-                                    Tier: {{ req.tier_label }}{% if req.credit_display %} &middot; Credit: {{ req.credit_display }}{% endif %}{% if req.matched_skill %} &middot; Matched: {{ req.matched_skill }}{% endif %}
-                                </div>
-                                {% if req.note %}
-                                <p class="small text-secondary mb-1">{{ req.note }}</p>
-                                {% endif %}
-                                {% if req.evidence_refs %}
-                                <div class="d-flex flex-wrap gap-1">
-                                    {% for ref in req.evidence_refs %}<span class="evidence-ref-pill">{{ ref }}</span>{% endfor %}
-                                </div>
-                                {% endif %}
-                            </div>
-                        </div>
-                        {% endfor %}
-                    </div>
-                    {% if rv.transferable_notes %}
-                    <ul class="small text-secondary mt-2 mb-0 ps-3">
-                        {% for tn in rv.transferable_notes %}<li class="mb-1">{{ tn }}</li>{% endfor %}
-                    </ul>
-                    {% endif %}
-                </div>
-                {% endif %}
-
-                {% if rv.listed %}
-                <div class="mb-3">
-                    <h3 class="h6 font-poppins text-warning mb-2"><i class="bi bi-journal-text me-1" aria-hidden="true"></i>Listed, Not Demonstrated ({{ rv.listed | length }})</h3>
-                    <div class="row g-2">
-                        {% for req in rv.listed %}
-                        <div class="col-md-6">
-                            <div class="requirement-row h-100">
-                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
-                                    <span class="fw-semibold text-light small">{{ req.label }}</span>
-                                    <span class="badge {{ req.badge_class }}"><i class="bi {{ req.icon }} me-1" aria-hidden="true"></i>{{ req.status_label }}</span>
-                                </div>
-                                <div class="small text-muted mb-1">
-                                    Tier: {{ req.tier_label }}{% if req.credit_display %} &middot; Credit: {{ req.credit_display }}{% endif %}{% if req.matched_skill %} &middot; Matched: {{ req.matched_skill }}{% endif %}
-                                </div>
-                                {% if req.note %}
-                                <p class="small text-secondary mb-1">{{ req.note }}</p>
-                                {% endif %}
-                                {% if req.evidence_refs %}
-                                <div class="d-flex flex-wrap gap-1">
-                                    {% for ref in req.evidence_refs %}<span class="evidence-ref-pill">{{ ref }}</span>{% endfor %}
-                                </div>
-                                {% endif %}
-                            </div>
-                        </div>
-                        {% endfor %}
-                    </div>
-                </div>
-                {% endif %}
-
-                {% if rv.not_demonstrated %}
-                <div class="mb-3">
-                    <h3 class="h6 font-poppins text-danger mb-2"><i class="bi bi-dash-circle me-1" aria-hidden="true"></i>Not Demonstrated in Submitted Evidence ({{ rv.not_demonstrated | length }})</h3>
-                    <div class="row g-2">
-                        {% for req in rv.not_demonstrated %}
-                        <div class="col-md-6">
-                            <div class="requirement-row h-100">
-                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
-                                    <span class="fw-semibold text-light small">{{ req.label }}</span>
-                                    <span class="badge {{ req.badge_class }}"><i class="bi {{ req.icon }} me-1" aria-hidden="true"></i>{{ req.status_label }}</span>
-                                </div>
-                                <div class="small text-muted mb-1">
-                                    Tier: {{ req.tier_label }}{% if req.credit_display %} &middot; Credit: {{ req.credit_display }}{% endif %}
-                                </div>
-                                <p class="small text-secondary mb-0">{{ req.note or 'Not demonstrated in the submitted resume evidence.' }}</p>
-                            </div>
-                        </div>
-                        {% endfor %}
-                    </div>
-                </div>
-                {% endif %}
-
-                {% if rv.unsupported_jd_dimensions %}
-                <div class="p-3 rounded border border-secondary bg-dark-slate" role="note">
-                    <h3 class="h6 font-poppins text-light mb-1">
-                        <i class="bi bi-slash-circle text-secondary me-1" aria-hidden="true"></i>Job Description Dimensions Not Evaluated
-                    </h3>
-                    <p class="small text-secondary mb-2">
-                        These requirements were identified in the submitted job description but are not included in or passed by the deterministic technical match score.
-                    </p>
-                    <ul class="small text-secondary mb-0 ps-3">
-                        {% for dim in rv.unsupported_jd_dimensions %}
-                        <li class="mb-1">{{ dim }}</li>
-                        {% endfor %}
-                    </ul>
-                </div>
-                {% endif %}
+                {{ evidence_badge('candidate', label='Candidate-provided', compact=True) }}
             </div>
-        </div>
-        {% elif is_det and (assessment.matched_requirements or assessment.unsupported_requirements) %}
-        <div class="col-12 animate-slide-up" style="animation-delay: 0.19s;">
-            <div class="card p-4 border-secondary shadow">
-                <h2 class="h5 font-poppins mb-3"><i class="bi bi-list-check me-1 text-ibm-blue" aria-hidden="true"></i> Requirement Alignment</h2>
-                {% if assessment.matched_requirements %}
-                <p class="small text-secondary mb-2">Matched Requirements</p>
-                <div class="d-flex flex-wrap gap-2 mb-3">
-                    {% for req in assessment.matched_requirements %}
-                    <span class="badge {{ 'bg-success-subtle text-success border border-success' if req.status == 'demonstrated' else 'bg-info-subtle text-info border border-info' }} p-2">
-                        {{ req.label }} &middot; {{ req.status | replace('_', ' ') | title }}
-                    </span>
-                    {% endfor %}
-                </div>
-                {% endif %}
-                {% if assessment.unsupported_requirements %}
-                <p class="small text-secondary mb-2">Not Demonstrated in the Submitted Resume Evidence</p>
-                <div class="d-flex flex-wrap gap-2">
-                    {% for req in assessment.unsupported_requirements %}
-                    <span class="badge bg-danger-subtle text-danger border border-danger p-2">
-                        {{ req.label }}
-                    </span>
-                    {% endfor %}
-                </div>
-                {% endif %}
-            </div>
-        </div>
-        {% endif %}
-
-        {% if evidence_view and evidence_view.credentials.has_items %}
-        {% set cred = evidence_view.credentials %}
-        <div class="col-12 animate-slide-up" style="animation-delay: 0.195s;">
-            <div class="card p-4 border-secondary shadow" aria-labelledby="credentials-heading">
-                <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-2">
-                    <h2 id="credentials-heading" class="h5 font-poppins text-ibm-blue mb-0">
-                        <i class="bi bi-award me-1" aria-hidden="true"></i> Certifications &amp; Achievements (Resume-Reported)
-                    </h2>
-                    <span class="badge bg-secondary-subtle border border-secondary text-light">Not Independently Authenticated</span>
-                </div>
-                <p class="small text-secondary mb-3">{{ cred.disclaimer }}</p>
-                <div class="row g-3">
-                    {% for grp in cred.groups %}
-                    <div class="col-md-6">
-                        <h3 class="h6 font-poppins text-light mb-2">{{ grp.label }}</h3>
-                        <div class="d-flex flex-column gap-2">
-                            {% for item in grp.entries %}
-                            <div class="requirement-row">
-                                <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-1 mb-1">
-                                    <span class="fw-semibold text-light small">{{ item.description }}</span>
-                                    <span class="evidence-ref-pill">{{ item.evidence.source_ref }}</span>
-                                </div>
-                                {% if item.is_certification %}
-                                <p class="small text-muted mb-1">Self-reported — not independently authenticated.</p>
-                                {% endif %}
-                                <p class="small text-secondary mb-0">{{ item.evidence.preview }}</p>
-                                {% if item.evidence.truncated %}
-                                <details class="mt-1">
-                                    <summary class="text-ibm-blue small" style="cursor: pointer;">Show full excerpt</summary>
-                                    <p class="small text-secondary mb-0 mt-1">{{ item.evidence.excerpt }}</p>
-                                </details>
-                                {% endif %}
+            <p class="dash-score-note mb-3" style="max-width: none;">{{ cred.disclaimer }}</p>
+            <div class="dash-req-grid">
+                {% for grp in cred.groups %}
+                <div>
+                    <h3 class="dash-req-group-title">{{ grp.label }}</h3>
+                    <div class="d-flex flex-column gap-2">
+                        {% for item in grp.entries %}
+                        <div class="requirement-row">
+                            <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-1 mb-1">
+                                <span class="dash-cat-title">{{ item.description }}</span>
+                                <span class="evidence-ref-pill">{{ item.evidence.source_ref }}</span>
                             </div>
-                            {% endfor %}
+                            {% if item.is_certification %}
+                            <p class="dash-subtle small mb-1">Self-reported — not independently authenticated.</p>
+                            {% endif %}
+                            <p class="dash-cat-explanation">{{ item.evidence.preview }}</p>
+                            {% if item.evidence.truncated %}
+                            <details class="mt-1">
+                                <summary class="dash-inline-link small" style="cursor: pointer;">Show full excerpt</summary>
+                                <p class="dash-cat-explanation mt-1">{{ item.evidence.excerpt }}</p>
+                            </details>
+                            {% endif %}
                         </div>
+                        {% endfor %}
                     </div>
-                    {% endfor %}
                 </div>
+                {% endfor %}
             </div>
-        </div>
-        {% endif %}
+            {% endcall %}
+            {% endif %}
 
-        {% if fact_review is defined and fact_review and fact_review.has_any_facts and workflow and workflow.resume_completed %}
-        <div class="col-12 animate-slide-up" style="animation-delay: 0.198s;">
-            <section id="resume-fact-review" class="card p-4 border-secondary shadow" aria-labelledby="fact-review-heading">
+            <!-- Review & Correct Extracted Facts (D3: meaningful empty state, no dead branches) -->
+            <section id="resume-fact-review" class="ui-card ui-card-pad-md" aria-labelledby="fact-review-heading">
+                {% if fact_review is defined and fact_review and workflow and workflow.resume_completed %}
                 <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
                     <div>
-                        <h2 id="fact-review-heading" class="h5 font-poppins text-ibm-blue mb-1">
-                            <i class="bi bi-pencil-square me-1" aria-hidden="true"></i> Review &amp; Correct Extracted Facts
+                        <h2 id="fact-review-heading" class="ui-section-title mb-1">
+                            <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                            <span>Review &amp; Correct Extracted Facts</span>
                         </h2>
-                        <p class="small text-secondary mb-0">
-                            Confirm or adjust the facts extracted from your uploaded document before using them for interview and roadmap preparation. Contact details are intentionally excluded.
+                        <p class="dash-score-note" style="max-width: none;">
+                            Confirm or adjust facts extracted from your uploaded document before using them for interview and roadmap preparation. Contact details are intentionally excluded.
                         </p>
                     </div>
-                    <span id="fact-review-state-badge" class="badge {{ 'bg-success-subtle text-success border border-success' if fact_review.confirmed else 'bg-dark-slate border border-secondary text-light' }} px-3 py-2">
+                    <span id="fact-review-state-badge" class="dash-tag {{ 'dash-tag-demo' if fact_review.confirmed else ('dash-tag-listed' if fact_review.has_corrections else '') }}">
                         {{ 'Reviewed & Confirmed' if fact_review.confirmed else ('Edits Saved' if fact_review.has_corrections else 'Pending Review') }}
                     </span>
                 </div>
 
-                <div class="d-flex flex-wrap gap-2 mb-3" role="note" aria-label="Fact provenance legend">
-                    <span class="badge bg-dark-slate border border-info text-info"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Extracted from resume</span>
-                    <span class="badge bg-warning-subtle text-warning border border-warning"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edited by you</span>
-                    <span class="badge bg-secondary-subtle text-light border border-secondary"><i class="bi bi-stars me-1" aria-hidden="true"></i>AI assessment</span>
-                    <span class="badge bg-dark-slate border border-secondary text-secondary"><i class="bi bi-shield-exclamation me-1" aria-hidden="true"></i>Not independently verified</span>
+                <div class="fact-legend" role="note" aria-label="Fact provenance legend">
+                    {{ evidence_badge('candidate', label='Extracted from resume', compact=True) }}
+                    <span class="dash-tag dash-tag-listed"><i class="bi bi-pencil" aria-hidden="true"></i>Edited by you</span>
+                    {{ evidence_badge('ai', label='AI assessment', compact=True) }}
+                    {{ evidence_badge('unassessed', label='Not independently verified', compact=True) }}
                 </div>
 
-                <div class="alert alert-secondary py-2 px-3 small mb-3" role="note">
-                    <i class="bi bi-info-circle me-1" aria-hidden="true"></i>{{ fact_review.score_notice }}
+                <div class="ui-alert ui-alert-neutral mb-3" role="note">
+                    <i class="bi bi-info-circle ui-alert-icon" aria-hidden="true"></i>
+                    <p class="ui-alert-body">{{ fact_review.score_notice }}</p>
                 </div>
 
-                <div id="fact-review-status" class="alert d-none py-2 px-3 small mb-3" role="status" aria-live="polite"></div>
+                {% if not fact_review.has_any_facts %}
+                <div class="ui-alert ui-alert-neutral mb-3" role="status" id="fact-review-empty-notice">
+                    <i class="bi bi-inbox ui-alert-icon" aria-hidden="true"></i>
+                    <div>
+                        <p class="ui-alert-title">No extracted facts available yet</p>
+                        <p class="ui-alert-body">Structured extracted facts are unavailable for this session (for example, legacy assessments omit structured records). You can add session-scoped entries below or <a href="/upload" class="dash-inline-link">re-upload your resume</a>.</p>
+                    </div>
+                </div>
+                {% endif %}
+
+                <div id="fact-review-status" class="ui-alert d-none mb-3" role="status" aria-live="polite" tabindex="-1"></div>
                 <div id="fact-review-root"></div>
 
-                {% if fact_review.has_profile %}
                 <noscript>
-                    <p class="small text-secondary mb-0">Enable JavaScript to edit extracted resume facts inline. Current session counts: {{ fact_review.counts.total_active }} active items ({{ fact_review.counts.edited }} edited, {{ fact_review.counts.added }} added).</p>
+                    <p class="dash-score-note mt-2" style="max-width: none;">Enable JavaScript to edit extracted resume facts inline. Current session counts: {{ fact_review.counts.total_active }} active items ({{ fact_review.counts.edited }} edited, {{ fact_review.counts.added }} added).</p>
                 </noscript>
-                {% elif not fact_review.has_any_facts %}
-                <p class="small text-secondary mb-0">Structured extracted facts are unavailable for this legacy assessment. You can still add session-scoped skills, projects, or experience above.</p>
-                {% endif %}
                 <script type="application/json" id="resume-fact-review-data">{{ fact_review | tojson }}</script>
+                {% else %}
+                <h2 id="fact-review-heading" class="ui-section-title mb-3">
+                    <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                    <span>Review &amp; Correct Extracted Facts</span>
+                </h2>
+                {{ empty_state(
+                    title='No editable extracted facts available',
+                    body='Structured extracted facts are not available until resume analysis completes successfully. Upload a text-readable PDF to extract and review candidate facts.',
+                    icon='bi-file-earmark-text',
+                    cta_label='Upload Different Resume',
+                    cta_href='/upload'
+                ) }}
+                {% endif %}
             </section>
+
+            <!-- Analysis Notes (only render non-empty cards) -->
+            {% if data.technical_skills or data.missing_skills or data.strengths or data.improvements or data.recommended_topics or data.suggestions %}
+            <div class="dash-notes-grid">
+                {% if data.technical_skills %}
+                {% call surface_card(variant='default', padding='md') %}
+                <div class="ui-section-heading">
+                    <h2 class="ui-section-title"><i class="bi bi-check-circle" aria-hidden="true"></i><span>Detected Skills</span></h2>
+                    {{ evidence_badge('candidate', label='Candidate-provided', compact=True) }}
+                </div>
+                <div class="dash-tag-list">
+                    {% for skill in data.technical_skills %}
+                    <span class="dash-tag dash-tag-demo">{{ skill }}</span>
+                    {% endfor %}
+                </div>
+                {% endcall %}
+                {% endif %}
+
+                {% if data.missing_skills %}
+                {% call surface_card(variant='default', padding='md') %}
+                <div class="ui-section-heading">
+                    <h2 class="ui-section-title"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>Skills to Improve</span></h2>
+                    {{ evidence_badge('unassessed', label='Not demonstrated', compact=True) }}
+                </div>
+                <p class="dash-score-note mb-2" style="max-width: none;">Listed as not demonstrated in the submitted resume text.</p>
+                <div class="dash-tag-list">
+                    {% for missing in data.missing_skills %}
+                    <span class="dash-tag dash-tag-missing">{{ missing }}</span>
+                    {% endfor %}
+                </div>
+                {% endcall %}
+                {% endif %}
+
+                {% if data.strengths %}
+                {% call surface_card(variant='default', padding='md') %}
+                <div class="ui-section-heading">
+                    <h2 class="ui-section-title"><i class="bi bi-lightning" aria-hidden="true"></i><span>Key Strengths</span></h2>
+                    {{ evidence_badge('ai', compact=True) }}
+                </div>
+                <ul class="dash-list">
+                    {% for strength in data.strengths %}
+                    <li>{{ strength }}</li>
+                    {% endfor %}
+                </ul>
+                {% endcall %}
+                {% endif %}
+
+                {% if data.improvements %}
+                {% call surface_card(variant='default', padding='md') %}
+                <div class="ui-section-heading">
+                    <h2 class="ui-section-title"><i class="bi bi-arrow-up-right-circle" aria-hidden="true"></i><span>Recommended Improvements</span></h2>
+                    {{ evidence_badge('ai', compact=True) }}
+                </div>
+                <ul class="dash-list">
+                    {% for improvement in data.improvements %}
+                    <li>{{ improvement }}</li>
+                    {% endfor %}
+                </ul>
+                {% endcall %}
+                {% endif %}
+
+                {% if data.recommended_topics %}
+                {% call surface_card(variant='default', padding='md') %}
+                <div class="ui-section-heading">
+                    <h2 class="ui-section-title"><i class="bi bi-book" aria-hidden="true"></i><span>Recommended Interview Topics</span></h2>
+                    {{ evidence_badge('ai', compact=True) }}
+                </div>
+                <div class="dash-tag-list">
+                    {% for topic in data.recommended_topics %}
+                    <span class="dash-tag">{{ topic }}</span>
+                    {% endfor %}
+                </div>
+                {% endcall %}
+                {% endif %}
+
+                {% if data.suggestions %}
+                {% call surface_card(variant='default', padding='md') %}
+                <div class="ui-section-heading">
+                    <h2 class="ui-section-title"><i class="bi bi-lightbulb" aria-hidden="true"></i><span>Actionable Suggestions</span></h2>
+                    {{ evidence_badge('ai', compact=True) }}
+                </div>
+                <ul class="dash-list">
+                    {% for suggestion in data.suggestions %}
+                    <li>{{ suggestion }}</li>
+                    {% endfor %}
+                </ul>
+                {% endcall %}
+                {% endif %}
+            </div>
+            {% endif %}
+
+            <!-- Next Steps (D1: non-blocking native links, zero disabled padlock buttons) -->
+            {% call surface_card(variant='secondary', padding='md') %}
+            {{ section_heading('Ready for the next stage?', icon='bi-compass') }}
+            {% if workflow and workflow.next_action %}
+            <p class="dash-score-note" style="max-width: none;">{{ workflow.next_action.message }}</p>
+            {% endif %}
+            <div class="dash-next-actions">
+                {% if not (workflow and workflow.interview_unlocked) %}
+                <a href="/upload" class="ui-btn ui-btn-primary">
+                    <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                    <span>Re-upload Resume</span>
+                </a>
+                <a href="/coding" class="ui-btn ui-btn-secondary">
+                    <i class="bi bi-code-slash" aria-hidden="true"></i>
+                    <span>Coding Practice</span>
+                </a>
+                {% else %}
+                <a href="/interview" class="ui-btn {{ 'ui-btn-secondary' if workflow.interview_completed else 'ui-btn-primary' }}">
+                    <i class="bi {{ 'bi-check-circle' if workflow.interview_completed else 'bi-mic' }}" aria-hidden="true"></i>
+                    <span>{{ 'Retake Mock Interview' if workflow.interview_completed else 'Start Mock Interview' }}</span>
+                </a>
+                <a href="/coding" class="ui-btn {{ 'ui-btn-secondary' if workflow.coding_completed else ('ui-btn-primary' if workflow.interview_completed else 'ui-btn-secondary') }}">
+                    <i class="bi {{ 'bi-check-circle' if workflow.coding_completed else 'bi-code-slash' }}" aria-hidden="true"></i>
+                    <span>{{ 'Retry Coding Challenge' if workflow.coding_completed else 'Start Coding Challenge' }}</span>
+                </a>
+                {% endif %}
+                <a href="/roadmap#study-planner" class="ui-btn ui-btn-secondary">
+                    <i class="bi bi-calendar2-check" aria-hidden="true"></i>
+                    <span>Open Preparation Workspace</span>
+                </a>
+                <a href="/report" class="ui-btn ui-btn-secondary">
+                    <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
+                    <span>View Report</span>
+                </a>
+            </div>
+            <p class="dash-footnote">
+                Session data (including reviewed facts) has an absolute 24-hour lifetime from session creation or reset; activity does not extend this deadline. Uploaded PDFs are deleted after analysis completes or non-retryable failure; abandoned PDFs become eligible for periodic cleanup after 15 minutes while the application is running (actual removal may be delayed). Raw job descriptions are removed from session after analysis completes.
+            </p>
+            {% endcall %}
         </div>
         {% endif %}
-
-        <div class="col-md-6 animate-slide-up" style="animation-delay: 0.2s;">
-            <div class="card h-100 p-4 border-secondary shadow">
-                <h2 class="h5 font-poppins text-success mb-3"><i class="bi bi-check-circle me-1" aria-hidden="true"></i> Detected Skills</h2>
-                <div class="d-flex flex-wrap gap-2">
-                    {% if data.technical_skills %}
-                        {% for skill in data.technical_skills %}
-                            <span class="badge bg-success-subtle text-success border border-success p-2">{{ skill }}</span>
-                        {% endfor %}
-                    {% else %}
-                        <span class="text-secondary small">No technical skills detected.</span>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
-
-        <div class="col-md-6 animate-slide-up" style="animation-delay: 0.25s;">
-            <div class="card h-100 p-4 border-secondary shadow">
-                <h2 class="h5 font-poppins text-danger mb-3"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i> Skills to Improve</h2>
-                <div class="d-flex flex-wrap gap-2">
-                    {% if data.missing_skills|length > 0 %}
-                        {% for missing in data.missing_skills %}
-                            <span class="badge bg-danger-subtle text-danger border border-danger p-2">{{ missing }}</span>
-                        {% endfor %}
-                    {% else %}
-                        <span class="badge bg-success-subtle text-success border border-success p-2">None Detected</span>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
-
-        <div class="col-md-6 animate-slide-up" style="animation-delay: 0.3s;">
-            <div class="card h-100 p-4 border-secondary shadow">
-                <h2 class="h5 font-poppins mb-3"><i class="bi bi-lightning text-warning me-1" aria-hidden="true"></i> Key Strengths</h2>
-                <ul class="list-unstyled font-inter text-secondary mb-0">
-                    {% for strength in data.strengths %}
-                        <li class="mb-2"><i class="bi bi-check2 text-success me-2" aria-hidden="true"></i>{{ strength }}</li>
-                    {% else %}
-                        <li class="small">No specific strengths identified.</li>
-                    {% endfor %}
-                </ul>
-            </div>
-        </div>
-
-        <div class="col-md-6 animate-slide-up" style="animation-delay: 0.35s;">
-            <div class="card h-100 p-4 border-secondary shadow">
-                <h2 class="h5 font-poppins mb-3"><i class="bi bi-arrow-up-right-circle text-info me-1" aria-hidden="true"></i> Recommended Improvements</h2>
-                <ul class="list-unstyled font-inter text-secondary mb-0">
-                    {% for improvement in data.improvements %}
-                        <li class="mb-2"><i class="bi bi-tools text-warning me-2" aria-hidden="true"></i>{{ improvement }}</li>
-                    {% else %}
-                        <li class="small">No specific improvements identified.</li>
-                    {% endfor %}
-                </ul>
-            </div>
-        </div>
-        
-        <div class="col-12 animate-slide-up" style="animation-delay: 0.4s;">
-            <div class="card p-4 border-secondary shadow">
-                <h2 class="h5 font-poppins text-ibm-blue mb-3"><i class="bi bi-book me-1" aria-hidden="true"></i> Recommended Interview Topics</h2>
-                <div class="d-flex flex-wrap gap-2">
-                    {% for topic in data.recommended_topics %}
-                        <span class="badge bg-dark-slate border border-secondary text-light p-2">{{ topic }}</span>
-                    {% else %}
-                        <span class="text-secondary small">No specific interview topics identified.</span>
-                    {% endfor %}
-                </div>
-            </div>
-        </div>
-
-        <div class="col-12 animate-slide-up" style="animation-delay: 0.45s;">
-            <div class="card p-4 border-secondary shadow">
-                <h2 class="h5 font-poppins mb-3"><i class="bi bi-lightbulb text-ibm-blue me-1" aria-hidden="true"></i> Actionable Suggestions</h2>
-                <ul class="list-group list-group-flush border-secondary font-inter">
-                    {% for suggestion in data.suggestions %}
-                        <li class="list-group-item bg-transparent text-secondary border-secondary px-0"><i class="bi bi-dot" aria-hidden="true"></i> {{ suggestion }}</li>
-                    {% else %}
-                        <li class="list-group-item bg-transparent text-secondary border-secondary px-0 small">No specific suggestions returned.</li>
-                    {% endfor %}
-                </ul>
-            </div>
-        </div>
     </div>
-
-   <div class="row mt-5 pt-4 border-top border-secondary animate-slide-up" style="animation-delay: 0.5s;">
-        <div class="col-12 text-center">
-            <h2 class="h4 font-poppins fw-bold mb-2">Ready for the next stage?</h2>
-            {% if workflow and workflow.next_action %}
-            <p class="text-secondary font-inter mb-4">{{ workflow.next_action.message }}</p>
-            {% endif %}
-            <div class="d-flex flex-wrap justify-content-center gap-3">
-                {% if not (workflow and workflow.interview_unlocked) %}
-                <a href="/upload" class="btn btn-ibm-blue btn-lg rounded-pill px-4 shadow-lg"><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i> Re-upload Resume to Unlock Assessments</a>
-                {% else %}
-                <a href="/interview" class="btn {{ 'btn-outline-light' if workflow.interview_completed else 'btn-ibm-blue shadow-lg' }} btn-lg rounded-pill px-4">
-                    <i class="bi {{ 'bi-check-circle-fill text-success' if workflow.interview_completed else 'bi-mic-fill' }} me-1" aria-hidden="true"></i>
-                    {{ 'Retake Mock Interview' if workflow.interview_completed else 'Start Mock Interview' }}
-                </a>
-                <a href="/coding" class="btn {{ 'btn-outline-light' if workflow.coding_completed else ('btn-ibm-blue shadow-lg' if workflow.interview_completed else 'btn-outline-light') }} btn-lg rounded-pill px-4">
-                    <i class="bi {{ 'bi-check-circle-fill text-success' if workflow.coding_completed else 'bi-code-slash' }} me-1" aria-hidden="true"></i>
-                    {{ 'Retry Coding Challenge' if workflow.coding_completed else 'Start Coding Challenge' }}
-                </a>
-                {% if workflow.roadmap_unlocked %}
-                <a href="/roadmap" class="btn {{ 'btn-outline-light' if workflow.roadmap_completed else 'btn-ibm-blue shadow-lg' }} btn-lg rounded-pill px-4">
-                    <i class="bi {{ 'bi-check-circle-fill text-success' if workflow.roadmap_completed else 'bi-map' }} me-1" aria-hidden="true"></i>
-                    {{ 'View Career Roadmap' if workflow.roadmap_completed else 'Generate Career Roadmap' }}
-                </a>
-                {% else %}
-                <button type="button" class="btn btn-outline-secondary btn-lg rounded-pill px-4" disabled aria-disabled="true" title="{{ workflow.lock_reasons.roadmap }}">
-                    <i class="bi bi-lock me-1" aria-hidden="true"></i> Career Roadmap
-                </button>
-                {% endif %}
-                {% if workflow.report_unlocked %}
-                <a href="/report" class="btn btn-ibm-blue btn-lg rounded-pill px-4 shadow-lg">
-                    <i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i> View &amp; Print Report
-                </a>
-                {% else %}
-                <button type="button" class="btn btn-outline-secondary btn-lg rounded-pill px-4" disabled aria-disabled="true" title="{{ workflow.lock_reasons.report }}">
-                    <i class="bi bi-lock me-1" aria-hidden="true"></i> Final Report
-                </button>
-                {% endif %}
-                {% endif %}
-            </div>
-            <div class="mt-4 pt-3 border-top border-secondary d-flex flex-wrap justify-content-center align-items-center gap-2 small">
-                <span class="text-muted">Self-directed tools (separate from official assessment scores):</span>
-                <a href="/roadmap#study-planner" class="btn btn-sm btn-outline-info rounded-pill px-3"><i class="bi bi-calendar2-check me-1" aria-hidden="true"></i>Preparation Workspace</a>
-                <a href="/report" class="btn btn-sm btn-outline-secondary rounded-pill px-3"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Consolidated Report</a>
-            </div>
-        </div>
-    </div>
-    {% endif %}
 </div>
 {% endblock %}
 

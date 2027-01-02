@@ -258,12 +258,12 @@
                     <div class="col-md-6">
                         <label for="pl-pref-strengths" class="form-label small text-secondary mb-1">Declared Strengths (comma-separated)</label>
                         <input type="text" id="pl-pref-strengths" class="form-control form-dark" placeholder="e.g., Arrays, SQL, Python">
-                        <div class="form-text text-muted small">Lowers recommendation priority slightly (-15 pts) so you focus on gaps.</div>
+                        <div class="form-text text-muted small">Deprioritizes these slightly so recommendations focus on your gaps.</div>
                     </div>
                     <div class="col-md-6">
                         <label for="pl-pref-weak" class="form-label small text-secondary mb-1">Topics You Find Difficult (comma-separated)</label>
                         <input type="text" id="pl-pref-weak" class="form-control form-dark" placeholder="e.g., Dynamic Programming, Sliding Window, Concurrency">
-                        <div class="form-text text-muted small">Raises priority (+40 pts) whenever prerequisites are ready.</div>
+                        <div class="form-text text-muted small">Prioritizes these whenever prerequisites are ready.</div>
                     </div>
                     <div class="col-md-4">
                         <label for="pl-pref-hours" class="form-label small text-secondary mb-1">Weekly Availability (hours, 1–40)</label>
@@ -282,7 +282,7 @@
                     <div class="col-md-4">
                         <label for="pl-pref-date" class="form-label small text-secondary mb-1">Optional Target Date</label>
                         <input type="date" id="pl-pref-date" class="form-control form-dark">
-                        <div class="form-text text-muted small">Adds +10 urgency for foundational topics within 30 days.</div>
+                        <div class="form-text text-muted small">Gives foundational topics extra priority when your target date is within 30 days.</div>
                     </div>
                     <div class="col-12 d-flex flex-wrap gap-2 pt-2">
                         <button type="submit" id="pl-save-profile-btn" class="btn btn-ibm-blue px-4">Save Preferences &amp; Recalculate</button>

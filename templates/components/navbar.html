@@ -7,51 +7,29 @@
             <span class="navbar-toggler-icon"></span>
         </button>
         <div class="collapse navbar-collapse" id="navbarNav">
-            {% if request.path == '/' %}
-            <ul class="navbar-nav ms-auto mb-2 mb-lg-0 font-inter align-items-lg-center gap-lg-1">
-                <li class="nav-item"><a class="nav-link" href="/#features">Features</a></li>
-                <li class="nav-item"><a class="nav-link" href="/#workflow">Workflow</a></li>
-                <li class="nav-item d-none d-lg-flex align-items-center" aria-hidden="true"><span class="nav-section-divider"></span></li>
-                <li class="nav-item"><a class="nav-link" href="/roadmap" title="Unified preparation workspace: roadmap, study schedule, and tasks">Prepare</a></li>
-                <li class="nav-item"><a class="nav-link" href="/report" title="Consolidated evaluation and preparation report">Report</a></li>
-            </ul>
-            <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-3 mt-2 mt-lg-0">
-                <div class="dropdown theme-switcher">
-                    <button type="button" id="theme-menu-btn" class="btn btn-sm btn-theme-toggle rounded-pill px-3 dropdown-toggle d-inline-flex align-items-center gap-1" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Appearance: System">
-                        <i class="bi bi-circle-half" id="theme-active-icon" aria-hidden="true"></i>
-                        <span id="theme-active-label">System</span>
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end theme-menu shadow-sm" aria-labelledby="theme-menu-btn">
-                        <li><button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-2" data-theme-choice="light" aria-pressed="false"><span><i class="bi bi-sun me-2" aria-hidden="true"></i>Light</span><i class="bi bi-check2 theme-check" aria-hidden="true"></i></button></li>
-                        <li><button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-2" data-theme-choice="dark" aria-pressed="false"><span><i class="bi bi-moon-stars me-2" aria-hidden="true"></i>Dark</span><i class="bi bi-check2 theme-check" aria-hidden="true"></i></button></li>
-                        <li><button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-2 is-selected" data-theme-choice="system" aria-pressed="true"><span><i class="bi bi-circle-half me-2" aria-hidden="true"></i>System</span><i class="bi bi-check2 theme-check" aria-hidden="true"></i></button></li>
-                    </ul>
-                </div>
-                <a href="/upload" class="btn btn-ibm-blue rounded-pill px-4">Get Started</a>
-            </div>
-            {% else %}
             {% set wf = workflow or (pipeline_nav.workflow if pipeline_nav else None) %}
+            {% set resume_completed = wf and wf.resume_completed %}
+            {% set resume_uploaded = wf and wf.resume_uploaded %}
+            {% set resume_href = '/dashboard' if resume_completed else '/upload' %}
+            {% set resume_active = request.path in ('/upload', '/dashboard') %}
             <ul class="navbar-nav ms-auto mb-2 mb-lg-0 font-inter align-items-lg-center gap-lg-1">
-                <li class="nav-item" data-nav-stage="upload">
-                    <a class="nav-link {{ 'active' if request.path == '/upload' else '' }}" {% if request.path == '/upload' %}aria-current="page"{% endif %} href="/upload">Resume{% if wf and wf.resume_uploaded %} <i class="bi bi-check-circle-fill text-success small ms-1" aria-hidden="true"></i><span class="visually-hidden"> (Uploaded)</span>{% endif %}</a>
-                </li>
-                <li class="nav-item" data-nav-stage="dashboard">
-                    <a class="nav-link {{ 'active' if request.path == '/dashboard' else '' }}" {% if request.path == '/dashboard' %}aria-current="page"{% endif %} href="/dashboard">Dashboard{% if wf and wf.resume_completed %} <i class="bi bi-check-circle-fill text-success small ms-1" aria-hidden="true"></i><span class="visually-hidden"> (Completed)</span>{% endif %}</a>
-                </li>
-                <li class="nav-item d-none d-lg-flex align-items-center" aria-hidden="true"><span class="nav-section-divider"></span></li>
-                <li class="nav-item" data-nav-stage="roadmap">
-                    <a class="nav-link {{ 'active' if request.path == '/roadmap' else '' }}" {% if request.path == '/roadmap' %}aria-current="page"{% endif %} href="/roadmap" title="Unified preparation workspace: roadmap, study schedule, and tasks">Prepare{% if wf and wf.roadmap_completed %} <i class="bi bi-check-circle-fill text-success small ms-1" aria-hidden="true"></i><span class="visually-hidden"> (Completed)</span>{% endif %}</a>
+                <li class="nav-item" data-nav-stage="resume">
+                    <a class="nav-link {{ 'active' if resume_active else '' }}" {% if resume_active %}aria-current="page"{% endif %} href="{{ resume_href }}">Resume{% if resume_completed %} <i class="bi bi-check-circle-fill text-success small ms-1" aria-hidden="true"></i><span class="visually-hidden"> (Completed)</span>{% elif resume_uploaded %} <i class="bi bi-file-earmark-check text-secondary small ms-1" aria-hidden="true"></i><span class="visually-hidden"> (Uploaded)</span>{% endif %}</a>
                 </li>
                 <li class="nav-item" data-nav-stage="interview">
                     <a class="nav-link {{ 'active' if request.path == '/interview' else '' }}" {% if request.path == '/interview' %}aria-current="page"{% endif %} href="/interview">Interview{% if wf and wf.interview_completed %} <i class="bi bi-check-circle-fill text-success small ms-1" aria-hidden="true"></i><span class="visually-hidden"> (Completed)</span>{% endif %}</a>
                 </li>
                 <li class="nav-item" data-nav-stage="coding">
-                    <a class="nav-link {{ 'active' if request.path.startswith('/coding') else '' }}" {% if request.path.startswith('/coding') %}aria-current="page"{% endif %} href="/coding">Coding{% if wf and wf.coding_completed %} <i class="bi bi-check-circle-fill text-success small ms-1" aria-hidden="true"></i><span class="visually-hidden"> (Completed)</span>{% endif %}</a>
+                    <a class="nav-link {{ 'active' if request.path.startswith('/coding') else '' }}" {% if request.path.startswith('/coding') %}aria-current="page"{% endif %} href="/coding">Code{% if wf and wf.coding_completed %} <i class="bi bi-check-circle-fill text-success small ms-1" aria-hidden="true"></i><span class="visually-hidden"> (Completed)</span>{% endif %}</a>
+                </li>
+                <li class="nav-item" data-nav-stage="roadmap">
+                    <a class="nav-link {{ 'active' if request.path == '/roadmap' else '' }}" {% if request.path == '/roadmap' %}aria-current="page"{% endif %} href="/roadmap" title="Unified preparation workspace: roadmap, study schedule, and tasks">Plan{% if wf and wf.roadmap_completed %} <i class="bi bi-check-circle-fill text-success small ms-1" aria-hidden="true"></i><span class="visually-hidden"> (Completed)</span>{% endif %}</a>
                 </li>
                 <li class="nav-item" data-nav-stage="report">
-                    <a class="nav-link {{ 'active' if request.path == '/report' else '' }}" {% if request.path == '/report' %}aria-current="page"{% endif %} href="/report">Report</a>
+                    <a class="nav-link {{ 'active' if request.path == '/report' else '' }}" {% if request.path == '/report' %}aria-current="page"{% endif %} href="/report" title="Consolidated evaluation and preparation report">Report</a>
                 </li>
             </ul>
+            <div class="d-none d-lg-flex align-items-center" aria-hidden="true"><span class="nav-section-divider"></span></div>
             <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-2 mt-2 mt-lg-0">
                 <div class="dropdown theme-switcher">
                     <button type="button" id="theme-menu-btn" class="btn btn-sm btn-theme-toggle rounded-pill px-3 dropdown-toggle d-inline-flex align-items-center gap-1" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Appearance: System">
@@ -64,11 +42,14 @@
                         <li><button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-2 is-selected" data-theme-choice="system" aria-pressed="true"><span><i class="bi bi-circle-half me-2" aria-hidden="true"></i>System</span><i class="bi bi-check2 theme-check" aria-hidden="true"></i></button></li>
                     </ul>
                 </div>
+                {% if request.path == '/' %}
+                <a href="/upload" class="btn btn-ibm-blue rounded-pill px-4">Get Started</a>
+                {% else %}
                 <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 text-nowrap" data-action="start-fresh-opportunity" aria-label="Start Fresh Opportunity" title="Delete this temporary session and clear local practice data">
                     <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Start Fresh
                 </button>
+                {% endif %}
             </div>
-            {% endif %}
         </div>
     </div>
 </nav>

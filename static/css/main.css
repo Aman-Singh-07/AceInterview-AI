@@ -1,57 +1,104 @@
 /* ==========================================================================
-   AceInterview AI — Phase 9E Centralized Dual-Theme Design System
-   Calm Professional Blue + Neutral Slate (Light, Dark, System)
+   AceInterview AI — Phase 2 Dual-Theme Design System
+   Graphite + Deep Teal (Light, Dark, System)
+   Self-hosted Inter (v4.1) and JetBrains Mono (v2.304) under SIL OFL 1.1.
    All semantic tokens pass WCAG 2.2 AA contrast verification.
    ========================================================================== */
+
+/* Self-hosted fonts (font-display: swap; no preload; zero external font CDN) */
+@font-face {
+    font-family: 'Inter';
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url('../fonts/inter/InterVariable.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: 'JetBrains Mono';
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url('../fonts/jetbrains-mono/JetBrainsMono-Regular.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: 'JetBrains Mono';
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+    src: url('../fonts/jetbrains-mono/JetBrainsMono-Medium.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: 'JetBrains Mono';
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+    src: url('../fonts/jetbrains-mono/JetBrainsMono-SemiBold.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: 'JetBrains Mono';
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+    src: url('../fonts/jetbrains-mono/JetBrainsMono-Bold.woff2') format('woff2');
+}
 
 :root,
 [data-bs-theme="light"] {
     color-scheme: light;
 
+    /* Typography */
+    --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
     /* Core semantic surfaces */
-    --app-bg: #F7F8FA;
+    --app-bg: #F6F7F7;
     --surface-primary: #FFFFFF;
-    --surface-secondary: #F1F5F9;
-    --surface-elevated: #E9EEF5;
-    --surface-console: #F8FAFC;
+    --surface-secondary: #EEF0F1;
+    --surface-elevated: #E4E7E9;
+    --surface-console: #F1F3F4;
     --navbar-bg: rgba(255, 255, 255, 0.94);
 
     /* Semantic text */
-    --text-primary: #172033;
-    --text-secondary: #4B596D;
-    --text-muted: #59677A;
+    --text-primary: #15181B;
+    --text-secondary: #4D565E;
+    --text-muted: #5C666F;
 
     /* Semantic borders & interactive outlines */
-    --border-default: #D7DFEA;
-    --border-strong: #64748B;
-    --interactive-outline: #64748B;
+    --border-default: #D9DDE0;
+    --border-strong: #747E87;
+    --interactive-outline: #747E87;
 
-    /* Actions & links */
-    --action-primary: #3157D5;
-    --action-hover: #2545B3;
-    --action-disabled: #6B82C9;
+    /* Actions & links (Deep Teal reserved for actions, active nav, links, focus) */
+    --action-primary: #0B6F66;
+    --action-hover: #095A53;
+    --action-disabled: #E4E7E9;
+    --action-disabled-text: #5C666F;
     --action-primary-text: #FFFFFF;
-    --link-text: #2747B8;
-    --focus-ring: #3157D5;
-    --focus-ring-soft: rgba(49, 87, 213, 0.22);
+    --link-text: #0A655D;
+    --focus-ring: #0B6F66;
+    --focus-ring-soft: rgba(11, 111, 102, 0.22);
 
-    /* Status semantic colors (paired text / bg / border) */
-    --status-success: #166534;
-    --status-success-bg: #ECFDF5;
-    --status-success-border: #15803D;
-    --status-warning: #854D0E;
-    --status-warning-bg: #FEFCE8;
-    --status-warning-border: #A16207;
-    --status-error: #991B1B;
-    --status-error-bg: #FEF2F2;
-    --status-error-border: #B91C1C;
-    --status-info: #075985;
-    --status-info-bg: #F0F9FF;
-    --status-info-border: #0369A1;
+    /* Status semantic colors (info stays neutral graphite; borders >= 3:1) */
+    --status-success: #17663A;
+    --status-success-bg: #EDF8F1;
+    --status-success-border: #17663A;
+    --status-warning: #7A5000;
+    --status-warning-bg: #FDF6E3;
+    --status-warning-border: #7A5000;
+    --status-error: #A11D14;
+    --status-error-bg: #FDF0EF;
+    --status-error-border: #A11D14;
+    --status-info: #3F4A53;
+    --status-info-bg: #EEF0F1;
+    --status-info-border: #747E87;
 
-    /* Subtle neutral elevation */
-    --shadow-card: 0 2px 10px rgba(23, 32, 51, 0.06);
-    --shadow-elevated: 0 8px 24px rgba(23, 32, 51, 0.10);
+    /* Restrained neutral elevation */
+    --shadow-card: 0 1px 3px rgba(21, 24, 27, 0.06);
+    --shadow-elevated: 0 4px 14px rgba(21, 24, 27, 0.08);
 
     /* Shared layout metrics */
     --radius-sm: 0.375rem;
@@ -60,12 +107,13 @@
     --radius-xl: 1rem;
     --touch-target-min: 40px;
 
-    /* Back-compatible semantic aliases used by existing feature CSS */
+    /* Compatibility aliases (preserved until template migration completes) */
     --bg-dark-slate: var(--app-bg);
     --bg-console: var(--surface-console);
     --bg-surface: var(--surface-primary);
     --bg-surface-elevated: var(--surface-elevated);
     --border-subtle: var(--border-default);
+    /* DEPRECATED: migrate to --action-primary, --action-hover, --link-text */
     --ibm-blue: var(--action-primary);
     --ibm-blue-hover: var(--action-hover);
     --ibm-blue-text: var(--link-text);
@@ -75,15 +123,30 @@
     --color-info-text: var(--status-info);
 
     /* Bootstrap 5.3 variable mappings */
+    --bs-font-sans-serif: var(--font-sans);
+    --bs-font-monospace: var(--font-mono);
+    --bs-body-font-family: var(--font-sans);
     --bs-body-bg: var(--app-bg);
     --bs-body-color: var(--text-primary);
     --bs-heading-color: var(--text-primary);
     --bs-emphasis-color: var(--text-primary);
     --bs-secondary-color: var(--text-secondary);
-    --bs-secondary-rgb: 75, 89, 109;
+    --bs-secondary-rgb: 77, 86, 94;
+    --bs-primary: var(--action-primary);
+    --bs-primary-rgb: 11, 111, 102;
+    --bs-success: var(--status-success);
+    --bs-success-rgb: 23, 102, 58;
+    --bs-warning: var(--status-warning);
+    --bs-warning-rgb: 122, 80, 0;
+    --bs-danger: var(--status-error);
+    --bs-danger-rgb: 161, 29, 20;
+    --bs-info: var(--status-info);
+    --bs-info-rgb: 63, 74, 83;
     --bs-border-color: var(--border-default);
     --bs-link-color: var(--link-text);
+    --bs-link-color-rgb: 10, 101, 93;
     --bs-link-hover-color: var(--action-hover);
+    --bs-focus-ring-color: var(--focus-ring-soft);
     --bs-tertiary-bg: var(--surface-secondary);
     --bs-card-bg: var(--surface-primary);
     --bs-card-border-color: var(--border-default);
@@ -93,56 +156,58 @@
     color-scheme: dark;
 
     /* Core semantic surfaces */
-    --app-bg: #0D1321;
-    --surface-primary: #151E2E;
-    --surface-secondary: #1D2A40;
-    --surface-elevated: #24344D;
-    --surface-console: #0B1120;
-    --navbar-bg: rgba(13, 19, 33, 0.94);
+    --app-bg: #0F1113;
+    --surface-primary: #171A1D;
+    --surface-secondary: #1F2327;
+    --surface-elevated: #282D32;
+    --surface-console: #0B0D0E;
+    --navbar-bg: rgba(15, 17, 19, 0.94);
 
     /* Semantic text */
-    --text-primary: #EEF2F8;
-    --text-secondary: #B1BDD0;
-    --text-muted: #8FA1B8;
+    --text-primary: #ECEEF0;
+    --text-secondary: #A9B1B9;
+    --text-muted: #8F99A2;
 
-    /* Semantic borders & interactive outlines (adjusted #6C7E99 >= 3.49:1 on #1D2A40) */
-    --border-default: #40516B;
-    --border-strong: #5E6F89;
-    --interactive-outline: #6C7E99;
+    /* Semantic borders & interactive outlines */
+    --border-default: #2E343A;
+    --border-strong: #6B7580;
+    --interactive-outline: #6B7580;
 
-    /* Actions & links */
-    --action-primary: #6E8FFF;
-    --action-hover: #8BA6FF;
-    --action-disabled: #3D518A;
-    --action-primary-text: #0D1321;
-    --link-text: #A6B9FF;
-    --focus-ring: #A6B9FF;
-    --focus-ring-soft: rgba(166, 185, 255, 0.25);
+    /* Actions & links (Teal reserved for actions, active nav, links, focus) */
+    --action-primary: #3DBFAE;
+    --action-hover: #5FD0C1;
+    --action-disabled: #282D32;
+    --action-disabled-text: #8F99A2;
+    --action-primary-text: #0F1113;
+    --link-text: #6FD3C5;
+    --focus-ring: #6FD3C5;
+    --focus-ring-soft: rgba(111, 211, 197, 0.25);
 
-    /* Status semantic colors (paired text / bg / border) */
-    --status-success: #7EE2A8;
-    --status-success-bg: #112921;
-    --status-success-border: #34D399;
-    --status-warning: #FCD34D;
-    --status-warning-bg: #2B220F;
-    --status-warning-border: #F59E0B;
-    --status-error: #FCA5A5;
-    --status-error-bg: #31151B;
-    --status-error-border: #F87171;
-    --status-info: #7DD3FC;
-    --status-info-bg: #112438;
-    --status-info-border: #38BDF8;
+    /* Status semantic colors (info stays neutral graphite; borders >= 3:1) */
+    --status-success: #6FD39A;
+    --status-success-bg: #12261B;
+    --status-success-border: #6FD39A;
+    --status-warning: #E6BA5C;
+    --status-warning-bg: #2A2110;
+    --status-warning-border: #E6BA5C;
+    --status-error: #F48C85;
+    --status-error-bg: #2D1614;
+    --status-error-border: #F48C85;
+    --status-info: #B8C0C8;
+    --status-info-bg: #1F2327;
+    --status-info-border: #6B7580;
 
-    /* Subtle neutral elevation */
-    --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.28);
-    --shadow-elevated: 0 10px 26px rgba(0, 0, 0, 0.36);
+    /* Restrained neutral elevation */
+    --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.28);
+    --shadow-elevated: 0 6px 18px rgba(0, 0, 0, 0.34);
 
-    /* Back-compatible semantic aliases */
+    /* Compatibility aliases (preserved until template migration completes) */
     --bg-dark-slate: var(--app-bg);
     --bg-console: var(--surface-console);
     --bg-surface: var(--surface-primary);
     --bg-surface-elevated: var(--surface-elevated);
     --border-subtle: var(--border-default);
+    /* DEPRECATED: migrate to --action-primary, --action-hover, --link-text */
     --ibm-blue: var(--action-primary);
     --ibm-blue-hover: var(--action-hover);
     --ibm-blue-text: var(--link-text);
@@ -157,10 +222,22 @@
     --bs-heading-color: var(--text-primary);
     --bs-emphasis-color: var(--text-primary);
     --bs-secondary-color: var(--text-secondary);
-    --bs-secondary-rgb: 177, 189, 208;
+    --bs-secondary-rgb: 169, 177, 185;
+    --bs-primary: var(--action-primary);
+    --bs-primary-rgb: 61, 191, 174;
+    --bs-success: var(--status-success);
+    --bs-success-rgb: 111, 211, 154;
+    --bs-warning: var(--status-warning);
+    --bs-warning-rgb: 230, 186, 92;
+    --bs-danger: var(--status-error);
+    --bs-danger-rgb: 244, 140, 133;
+    --bs-info: var(--status-info);
+    --bs-info-rgb: 184, 192, 200;
     --bs-border-color: var(--border-default);
     --bs-link-color: var(--link-text);
+    --bs-link-color-rgb: 111, 211, 197;
     --bs-link-hover-color: var(--action-hover);
+    --bs-focus-ring-color: var(--focus-ring-soft);
     --bs-tertiary-bg: var(--surface-secondary);
     --bs-card-bg: var(--surface-primary);
     --bs-card-border-color: var(--border-default);
@@ -175,8 +252,16 @@ body.app-body,
 body.bg-dark-slate {
     background-color: var(--app-bg);
     color: var(--text-primary);
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-family: var(--font-sans);
     line-height: 1.6;
+}
+
+code,
+pre,
+kbd,
+samp,
+.font-monospace {
+    font-family: var(--font-mono) !important;
 }
 
 /* Semantic surface utility mappings (preserves existing template class names) */
@@ -208,8 +293,47 @@ body.bg-dark-slate {
     border-color: var(--action-primary) !important;
 }
 
+.bg-ibm-blue {
+    background-color: var(--action-primary) !important;
+    color: var(--action-primary-text) !important;
+}
+
+.border-info {
+    border-color: var(--status-info-border) !important;
+}
+
 .border-secondary {
     border-color: var(--border-default) !important;
+}
+
+/* Semantic score tones (rings & progress bars — zero backend hexes) */
+.score-tone-strong { --ring-color: var(--status-success); }
+.score-tone-good { --ring-color: var(--action-primary); }
+.score-tone-moderate { --ring-color: var(--status-warning); }
+.score-tone-needs_work { --ring-color: var(--status-error); }
+.score-tone-unassessed { --ring-color: var(--border-strong); }
+
+.progress {
+    background-color: var(--surface-elevated);
+}
+
+.bg-score-strong { background-color: var(--status-success) !important; }
+.bg-score-good { background-color: var(--action-primary) !important; }
+.bg-score-moderate { background-color: var(--status-warning) !important; }
+.bg-score-needs-work { background-color: var(--status-error) !important; }
+.bg-score-unassessed { background-color: var(--border-strong) !important; }
+
+/* Theme-aware notification toasts */
+.app-toast-neutral {
+    background-color: var(--surface-elevated);
+    color: var(--text-primary);
+    border: 1px solid var(--border-strong) !important;
+}
+
+.app-toast-danger {
+    background-color: var(--status-error-bg);
+    color: var(--status-error);
+    border: 1px solid var(--status-error-border) !important;
 }
 
 .text-secondary {
@@ -240,45 +364,76 @@ body.bg-dark-slate {
     color: var(--text-primary) !important;
 }
 
-/* Protect filled high-contrast status badges & solid buttons from text-light inversion */
-.badge.bg-success,
-.badge.bg-success.text-light,
-.badge.bg-danger,
-.badge.bg-danger.text-light,
-.badge.bg-primary,
-.badge.bg-primary.text-light,
-.badge.bg-secondary.text-light,
-.bg-primary.text-white,
-.bg-danger.text-white,
-.bg-success.text-white {
+/* Accessible filled status badges (Light: solid semantic bg; Dark: tinted bg + border) */
+[data-bs-theme="light"] .badge.bg-primary,
+[data-bs-theme="light"] .badge.bg-primary.text-light,
+[data-bs-theme="light"] .bg-primary.text-white {
+    background-color: var(--action-primary) !important;
+    color: var(--action-primary-text) !important;
+}
+
+[data-bs-theme="light"] .badge.bg-success,
+[data-bs-theme="light"] .badge.bg-success.text-light,
+[data-bs-theme="light"] .bg-success.text-white {
+    background-color: var(--status-success) !important;
     color: #FFFFFF !important;
 }
 
-[data-bs-theme="light"] .badge.bg-success {
-    background-color: #166534 !important;
+[data-bs-theme="light"] .badge.bg-danger,
+[data-bs-theme="light"] .badge.bg-danger.text-light,
+[data-bs-theme="light"] .bg-danger.text-white {
+    background-color: var(--status-error) !important;
     color: #FFFFFF !important;
 }
 
-[data-bs-theme="light"] .badge.bg-danger {
-    background-color: #991B1B !important;
+[data-bs-theme="light"] .badge.bg-secondary,
+[data-bs-theme="light"] .badge.bg-secondary.text-light {
+    background-color: var(--text-secondary) !important;
     color: #FFFFFF !important;
 }
 
-[data-bs-theme="light"] .badge.bg-secondary {
-    background-color: #475569 !important;
-    color: #FFFFFF !important;
+[data-bs-theme="light"] .badge.bg-info.text-dark,
+[data-bs-theme="dark"] .badge.bg-info.text-dark {
+    background-color: var(--status-info-bg) !important;
+    color: var(--status-info) !important;
+    border: 1px solid var(--status-info-border);
 }
 
-[data-bs-theme="light"] .badge.bg-info.text-dark {
-    background-color: #E0F2FE !important;
-    color: #075985 !important;
-    border: 1px solid #0369A1;
+[data-bs-theme="light"] .badge.bg-warning.text-dark,
+[data-bs-theme="dark"] .badge.bg-warning.text-dark {
+    background-color: var(--status-warning-bg) !important;
+    color: var(--status-warning) !important;
+    border: 1px solid var(--status-warning-border);
 }
 
-[data-bs-theme="light"] .badge.bg-warning.text-dark {
-    background-color: #FEF3C7 !important;
-    color: #854D0E !important;
-    border: 1px solid #A16207;
+[data-bs-theme="dark"] .badge.bg-primary,
+[data-bs-theme="dark"] .badge.bg-primary.text-light,
+[data-bs-theme="dark"] .bg-primary.text-white {
+    background-color: var(--action-primary) !important;
+    color: var(--action-primary-text) !important;
+}
+
+[data-bs-theme="dark"] .badge.bg-success,
+[data-bs-theme="dark"] .badge.bg-success.text-light,
+[data-bs-theme="dark"] .bg-success.text-white {
+    background-color: var(--status-success-bg) !important;
+    color: var(--status-success) !important;
+    border: 1px solid var(--status-success-border);
+}
+
+[data-bs-theme="dark"] .badge.bg-danger,
+[data-bs-theme="dark"] .badge.bg-danger.text-light,
+[data-bs-theme="dark"] .bg-danger.text-white {
+    background-color: var(--status-error-bg) !important;
+    color: var(--status-error) !important;
+    border: 1px solid var(--status-error-border);
+}
+
+[data-bs-theme="dark"] .badge.bg-secondary,
+[data-bs-theme="dark"] .badge.bg-secondary.text-light {
+    background-color: var(--surface-elevated) !important;
+    color: var(--text-primary) !important;
+    border: 1px solid var(--border-strong);
 }
 
 [data-bs-theme="dark"] .badge.bg-dark {
@@ -343,8 +498,9 @@ body.bg-dark-slate {
     color: var(--status-success);
 }
 
-.font-poppins { font-family: 'Poppins', system-ui, -apple-system, sans-serif; }
-.font-inter { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+/* DEPRECATED compatibility class: mapped to Inter until templates drop .font-poppins */
+.font-poppins { font-family: var(--font-sans); }
+.font-inter { font-family: var(--font-sans); }
 
 /* Skip link for keyboard navigation */
 .skip-link {
@@ -355,7 +511,7 @@ body.bg-dark-slate {
     background-color: var(--action-primary);
     color: var(--action-primary-text);
     padding: 0.5rem 1rem;
-    border-radius: 0.5rem;
+    border-radius: var(--radius-md);
     font-weight: 600;
     text-decoration: none;
 }
@@ -392,19 +548,24 @@ summary:focus-visible,
     color: var(--text-secondary);
     font-weight: 500;
     padding: 0.45rem 0.65rem;
-    border-radius: 0.375rem;
+    border-radius: var(--radius-sm);
     white-space: nowrap;
 }
 
-.app-navbar .nav-link:hover,
-.app-navbar .nav-link.active {
+.app-navbar .nav-link:hover {
     color: var(--text-primary);
     background-color: var(--surface-secondary);
 }
 
+.app-navbar .nav-link.active {
+    color: var(--link-text);
+    background-color: var(--surface-secondary);
+    box-shadow: inset 0 -2px 0 var(--action-primary);
+}
+
 .app-navbar .nav-link.disabled {
     color: var(--text-muted);
-    opacity: 0.65;
+    cursor: not-allowed;
 }
 
 .app-navbar .navbar-toggler {
@@ -454,6 +615,7 @@ summary:focus-visible,
 
 .theme-menu .dropdown-item.is-selected {
     background-color: var(--surface-secondary);
+    color: var(--link-text);
     font-weight: 600;
 }
 
@@ -488,6 +650,32 @@ summary:focus-visible,
 }
 
 /* Custom Buttons */
+.btn-primary {
+    --bs-btn-bg: var(--action-primary);
+    --bs-btn-color: var(--action-primary-text);
+    --bs-btn-border-color: var(--action-primary);
+    --bs-btn-hover-bg: var(--action-hover);
+    --bs-btn-hover-color: var(--action-primary-text);
+    --bs-btn-hover-border-color: var(--action-hover);
+    --bs-btn-active-bg: var(--action-hover);
+    --bs-btn-active-color: var(--action-primary-text);
+    --bs-btn-active-border-color: var(--action-hover);
+    --bs-btn-disabled-bg: var(--action-disabled);
+    --bs-btn-disabled-color: var(--action-disabled-text);
+    --bs-btn-disabled-border-color: var(--border-default);
+}
+
+.btn-outline-primary {
+    --bs-btn-color: var(--link-text);
+    --bs-btn-border-color: var(--action-primary);
+    --bs-btn-hover-bg: var(--action-primary);
+    --bs-btn-hover-color: var(--action-primary-text);
+    --bs-btn-hover-border-color: var(--action-primary);
+    --bs-btn-active-bg: var(--action-hover);
+    --bs-btn-active-color: var(--action-primary-text);
+    --bs-btn-active-border-color: var(--action-hover);
+}
+
 .btn-ibm-blue {
     background-color: var(--action-primary);
     color: var(--action-primary-text);
@@ -505,10 +693,13 @@ summary:focus-visible,
     color: var(--action-primary-text);
 }
 
-.btn-ibm-blue:disabled {
+.btn-ibm-blue:disabled,
+.btn-ibm-blue[aria-disabled="true"] {
     background-color: var(--action-disabled);
-    color: var(--action-primary-text);
-    opacity: 0.72;
+    color: var(--action-disabled-text);
+    border-color: var(--border-default);
+    opacity: 1;
+    cursor: not-allowed;
 }
 
 .btn-outline-light {
@@ -593,11 +784,10 @@ summary:focus-visible,
 }
 
 .feature-card {
-    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .feature-card:hover {
-    transform: translateY(-2px);
     border-color: var(--action-primary) !important;
     box-shadow: var(--shadow-elevated);
 }
@@ -616,6 +806,15 @@ summary:focus-visible,
 .form-dark::placeholder,
 .form-control::placeholder {
     color: var(--text-muted);
+    opacity: 1;
+}
+
+.form-control:disabled,
+.form-select:disabled {
+    background-color: var(--surface-elevated) !important;
+    color: var(--text-muted) !important;
+    border-color: var(--border-default) !important;
+    opacity: 1;
 }
 
 .form-control:focus,

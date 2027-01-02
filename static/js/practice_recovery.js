@@ -215,7 +215,7 @@ export function buildRecoveryGuidance(errorKind, context = {}) {
       return {
         tone: 'warning',
         title: 'Local Runner Unavailable',
-        message: 'Browser execution is disabled because CODE_RUNNER_ORIGIN is missing or invalid. You can still browse problems, reveal hints, edit drafts, manage custom tests, or submit code for AI static review.',
+        message: 'Browser code execution is currently unavailable. You can still explore problems and hints, edit drafts, manage custom tests, or submit code for AI static review.',
         canRestartRunner: false,
         canRetryRun: false,
       };

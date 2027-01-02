@@ -45,59 +45,55 @@ window.parseJsonSafe = async function(res) {
     return { status: 'error', message: `Unexpected server response (HTTP ${res.status}). Please try again.` };
 };
 
-// Synchronizes navbar completion indicators strictly from the authoritative
-// server-side workflow state while keeping preparation stages freely navigable.
+// Synchronizes the unified 5-item navbar completion indicators strictly from
+// the authoritative server-side workflow state while keeping stages navigable.
 window.syncNavbarWorkflow = function(workflow) {
     if (!workflow || typeof workflow !== 'object') return;
     const path = window.location.pathname;
+    const resumeCompleted = Boolean(workflow.resume_completed);
+    const resumeUploaded = Boolean(workflow.resume_uploaded);
     const stages = [
         {
-            stage: 'upload',
-            href: '/upload',
+            stage: 'resume',
+            href: resumeCompleted ? '/dashboard' : '/upload',
             label: 'Resume',
-            active: path === '/upload',
-            completed: Boolean(workflow.resume_uploaded),
-            completedLabel: ' (Uploaded)',
-        },
-        {
-            stage: 'dashboard',
-            href: '/dashboard',
-            label: 'Dashboard',
-            active: path === '/dashboard',
-            completed: Boolean(workflow.resume_completed),
-            completedLabel: ' (Completed)',
+            active: path === '/upload' || path === '/dashboard',
+            iconClass: resumeCompleted
+                ? 'bi-check-circle-fill text-success'
+                : (resumeUploaded ? 'bi-file-earmark-check text-secondary' : ''),
+            statusLabel: resumeCompleted ? ' (Completed)' : (resumeUploaded ? ' (Uploaded)' : ''),
         },
         {
             stage: 'interview',
             href: '/interview',
             label: 'Interview',
             active: path === '/interview',
-            completed: Boolean(workflow.interview_completed),
-            completedLabel: ' (Completed)',
+            iconClass: workflow.interview_completed ? 'bi-check-circle-fill text-success' : '',
+            statusLabel: workflow.interview_completed ? ' (Completed)' : '',
         },
         {
             stage: 'coding',
             href: '/coding',
-            label: 'Coding',
+            label: 'Code',
             active: path.startsWith('/coding'),
-            completed: Boolean(workflow.coding_completed),
-            completedLabel: ' (Completed)',
+            iconClass: workflow.coding_completed ? 'bi-check-circle-fill text-success' : '',
+            statusLabel: workflow.coding_completed ? ' (Completed)' : '',
         },
         {
             stage: 'roadmap',
             href: '/roadmap',
-            label: 'Prepare',
+            label: 'Plan',
             active: path === '/roadmap',
-            completed: Boolean(workflow.roadmap_completed),
-            completedLabel: ' (Completed)',
+            iconClass: workflow.roadmap_completed ? 'bi-check-circle-fill text-success' : '',
+            statusLabel: workflow.roadmap_completed ? ' (Completed)' : '',
         },
         {
             stage: 'report',
             href: '/report',
             label: 'Report',
             active: path === '/report',
-            completed: false,
-            completedLabel: '',
+            iconClass: '',
+            statusLabel: '',
         },
     ];
 
@@ -110,13 +106,13 @@ window.syncNavbarWorkflow = function(workflow) {
         if (def.active) a.setAttribute('aria-current', 'page');
         a.href = def.href;
         a.appendChild(document.createTextNode(def.label));
-        if (def.completed) {
+        if (def.iconClass) {
             const icon = document.createElement('i');
-            icon.className = 'bi bi-check-circle-fill text-success small ms-1';
+            icon.className = `bi ${def.iconClass} small ms-1`;
             icon.setAttribute('aria-hidden', 'true');
             const sr = document.createElement('span');
             sr.className = 'visually-hidden';
-            sr.textContent = def.completedLabel;
+            sr.textContent = def.statusLabel;
             a.appendChild(document.createTextNode(' '));
             a.appendChild(icon);
             a.appendChild(sr);
@@ -136,7 +132,7 @@ window.showToast = function(message, type = 'danger') {
         document.body.appendChild(container);
     }
 
-    const bgClass = type === 'danger' ? 'bg-danger text-white' : 'bg-primary text-white';
+    const bgClass = type === 'danger' ? 'app-toast-danger' : 'app-toast-neutral';
     const iconClass = type === 'danger' ? 'bi-exclamation-triangle-fill' : 'bi-info-circle-fill';
 
     const toastElement = document.createElement('div');
@@ -158,7 +154,7 @@ window.showToast = function(message, type = 'danger') {
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
-    closeBtn.className = 'btn-close btn-close-white me-2 m-auto';
+    closeBtn.className = 'btn-close me-2 m-auto';
     closeBtn.setAttribute('data-bs-dismiss', 'toast');
     closeBtn.setAttribute('aria-label', 'Close');
 

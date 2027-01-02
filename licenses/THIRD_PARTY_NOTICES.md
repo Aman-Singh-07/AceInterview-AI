@@ -85,6 +85,17 @@ Verified from `browser_runner/assets/clang/`, `sysroot.tar.gz` (`1,418` entries,
 
 ---
 
+## 4B. Self-Hosted Web Fonts (SIL OFL 1.1)
+
+Unmodified official WOFF2 binaries bundled under `static/fonts/` (no external Google Fonts requests; `font-display: swap`; no preloading).
+
+| Font | Exact Release / Source | Weights / Format | License | Retained License File |
+| --- | --- | --- | --- | --- |
+| **Inter** (`InterVariable.woff2`) | [`rsms/inter@v4.1`](https://github.com/rsms/inter/releases/tag/v4.1) (`Inter-4.1.zip`, SHA-256 `9883FDD4A49D4FB66BD8177BA6625EF9A64AA45899767DDE3D36AA425756B11E`) | Variable `100–900` normal (`352,240` B, SHA-256 `693B77D4F32EE9B8BFC995589B5FAD5E99ADF2832738661F5402F9978429A8E3`) | **SIL OFL 1.1** (`Copyright (c) 2016 The Inter Project Authors`) | [`Inter-OFL-1.1.txt`](./LICENSES/Fonts/Inter-OFL-1.1.txt) |
+| **JetBrains Mono** (`Regular`, `Medium`, `SemiBold`, `Bold`) | [`JetBrains/JetBrainsMono@v2.304`](https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304) (`JetBrainsMono-2.304.zip`, SHA-256 `6F6376C6ED2960EA8A963CD7387EC9D76E3F629125BC33D1FDCD7EB7012F7BBF`) | Static `400` (`92,164` B, `A9CB1CD8...45F2`), `500` (`93,824` B, `086C48DF...353`), `600` (`94,472` B, `918EDAD5...AF1`), `700` (`94,588` B, `C503CC5E...8A2`) | **SIL OFL 1.1** (`Copyright 2020 The JetBrains Mono Project Authors`) | [`JetBrainsMono-OFL-1.1.txt`](./LICENSES/Fonts/JetBrainsMono-OFL-1.1.txt) |
+
+---
+
 ## 5. Exact SHA-256 References for Runner Notices
 
 See [`browser_runner/THIRD_PARTY_NOTICES.md`](../browser_runner/THIRD_PARTY_NOTICES.md) and [`browser_runner/artifact_manifest.json`](../browser_runner/artifact_manifest.json) (`v2.0`, `36` files) for every individual runtime asset SHA-256 digest and status dimension.

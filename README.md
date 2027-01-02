@@ -25,7 +25,7 @@ AceInterview AI helps candidates prepare for one target opportunity per temporar
 **One opportunity = One temporary preparation session.**
 
 - **No mandatory accounts:** Temporary anonymous preparation sessions only; no permanent student profile, login, or cross-opportunity history.
-- **Session & upload retention:** Server-side resume, assessment, fact-review, and planner data stay scoped to your temporary Flask session (automatically expiring after **24 hours** of inactivity). Uploaded PDFs are validated (`<= 5 MB`, `%PDF-` signature, parseable structure), bound to per-session owner tokens, and swept after analysis or abandonment (**15 minutes** max cleanup retention).
+- **Session & upload retention:** Server-side resume, assessment, fact-review, and planner data stay scoped to your temporary Flask session (with an **absolute 24-hour lifetime** from session creation or reset; activity does not extend this deadline). Uploaded PDFs are validated (`<= 5 MB`, `%PDF-` signature, parseable structure) and bound to per-session owner tokens. Files become eligible for cleanup after **15 minutes**; periodic cleanup sweeps run approximately every **60 seconds** while the application is running, though actual deletion can be delayed and deletion at exactly 15 minutes is not guaranteed.
 - **Start Fresh:** Clicking **Start Fresh** calls `POST /api/session/clear`, deletes the server session and opportunity data, and clears only this app's four opportunity browser-storage keys (`ace_practice_drafts_v1`, `ace_practice_tests_v1`, `ace_practice_history_v1`, `ace_local_practice_last_run_v1`).
 - **Appearance preference (`ace_theme_preference_v1`)** is intentionally independent of preparation data and survives Start Fresh and session deletion.
 - **External AI processing & browser execution:** Browser-local `Run Code` / `Run Tests` executes inside the isolated `browser_runner/` origin without sending candidate code to a compiler server. When **AI features are enabled and invoked** (resume analysis, mock interviews, AI code review, roadmap generation, Career Coach), extracted/submitted prompts and code are sent to the configured external AI provider (**IBM watsonx.ai**) with basic contact-info redaction; full anonymization and provider-side deletion/retention guarantees are not claimed.
@@ -211,7 +211,7 @@ docker run -p 5000:5000 \
 - AI static code review inspects source text without executing candidate code against hidden tests; server-verified sandboxed DSA grading is not available.
 - Browser-local coding execution results stay in `localStorage` as untrusted personal practice overlays and require `CODE_RUNNER_ORIGIN` to be configured.
 - Single-worker Gunicorn (`--workers 1 --threads 8`) is required when using filesystem sessions and in-memory rate limits.
-- Sessions expire after 24 hours of inactivity and do not retain historical trends or sync across devices.
+- Sessions have an absolute 24-hour lifetime from creation or reset (activity does not extend this deadline) and do not retain historical trends or sync across devices.
 - Formal cross-browser QA (Firefox/Safari) and full manual screen-reader/axe-core audits remain pending outside the automated suite and Chromium checks.
 
 ---

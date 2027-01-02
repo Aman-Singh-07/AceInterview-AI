@@ -44,6 +44,7 @@ from utils.session_manager import (
     start_interview_session,
     mark_interview_failed,
     try_session_submission_lock,
+    STATUS_COMPLETED,
     STATUS_IN_PROGRESS,
     STATUS_NOT_ATTEMPTED,
 )
@@ -64,6 +65,18 @@ def _ai_error_response(message, result=None):
         payload["error_category"] = cat
         payload["availability_state"] = classify_availability_state(cat)
     return jsonify(payload), 503
+
+
+def _has_preservable_interview_session():
+    """Returns True when a completed or in-progress attempt should survive a failed replacement start."""
+    status = session.get('interview_status')
+    questions = session.get('interview_questions')
+    has_questions = isinstance(questions, list) and len(questions) > 0
+    if status == STATUS_IN_PROGRESS and has_questions:
+        return True
+    if status == STATUS_COMPLETED and (has_questions or session.get('interview_score') is not None):
+        return True
+    return False
 
 
 def _workflow_payload(wf):
@@ -564,7 +577,8 @@ def start_interview():
         )
 
         if result['status'] == 'error' or not result.get('data') or not isinstance(result['data'], list):
-            mark_interview_failed()
+            if not _has_preservable_interview_session():
+                mark_interview_failed()
             return _ai_error_response(
                 result.get('message') or "Unable to generate interview questions right now. Please try again.",
                 result=result,
