@@ -41,8 +41,8 @@ This runbook covers production startup requirements, health/readiness probes, pr
   ```
 - **Single-worker constraint (`--workers 1`):** Filesystem session locks, in-process resume-analysis job admission (`MAX_CONCURRENT_ANALYSIS_JOBS` / `MAX_QUEUED_ANALYSIS_JOBS`), PDF validation semaphore (`BoundedSemaphore(2)`), and default `memory://` rate limits are **single-process**. Do NOT scale Gunicorn workers above `1` without migrating sessions, rate-limit storage, and job coordination to shared backends.
 - **Ephemeral filesystem retention:**
-  - Server-side session files (`flask_session/`) expire after **24 hours** of inactivity.
-  - Uploaded temporary resumes (`uploads/resumes/`) and stale job files (`uploads/jobs/`) are swept on startup and periodically (max 15-minute retention for abandoned resumes).
+  - Server-side session files (`flask_session/`) have an **absolute 24-hour lifetime** from session creation or reset (activity does not extend this deadline).
+  - Uploaded temporary resumes (`uploads/resumes/`) and stale job files (`uploads/jobs/`) are swept on startup and by periodic cleanup sweeps approximately every **60 seconds** while the application is running. Files become eligible for cleanup after **15 minutes**, but actual deletion can be delayed and deletion at exactly 15 minutes is not guaranteed.
   - Restarting or redeploying on an ephemeral filesystem discards all active temporary sessions, in-flight resume-analysis jobs, and rate-limit counters. This matches the product model (*one opportunity = one temporary session*), but operators should expect active users to start fresh after a restart.
 - **Graceful shutdown:** Gunicorn sends `SIGTERM` with `--graceful-timeout 30`; `agents/clients/granite_client.py` registers `atexit.register(close_watsonx_model)` to close the shared HTTP client on exit.
 - **Separate-origin browser runner prerequisite:** Never serve `browser_runner/` from Flask `static/`. Before deploying `browser_runner/` to Cloudflare Pages (or equivalent header-capable static host), generate and verify `_headers` for the exact HTTPS Flask origin:

@@ -261,13 +261,13 @@ def test_wcag_contrast_directly_from_main_css_and_no_global_invert():
 
 def test_simplified_navigation_report_print_and_readme_accuracy(client):
     home_nav = client.get("/").get_data(as_text=True).split("</nav>")[0]
-    for expected in ('href="/roadmap"', 'href="/report"', "Prepare", "Report", "Features", "Workflow"):
+    for expected in ('href="/upload"', 'href="/interview"', 'href="/coding"', 'href="/roadmap"', 'href="/report"', "Resume", "Interview", "Code", "Plan", "Report", "Get Started"):
         assert expected in home_nav
     assert 'href="/planner"' not in home_nav
     assert 'href="/progress-report"' not in home_nav
 
     inner_nav = client.get("/upload").get_data(as_text=True).split("</nav>")[0]
-    for expected in ("Resume", "Dashboard", "Prepare", "Interview", "Coding", "Report", "Start Fresh"):
+    for expected in ("Resume", "Interview", "Code", "Plan", "Report", "Start Fresh"):
         assert expected in inner_nav
     assert 'href="/planner"' not in inner_nav
     assert 'href="/progress-report"' not in inner_nav

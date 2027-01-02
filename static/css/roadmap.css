@@ -1,15 +1,17 @@
-/* Roadmap & AI Career Coach — Dual-Theme Semantic Tokens (Phase 9E) */
+/* Roadmap & AI Career Coach — Phase 5J Graphite + Deep Teal Semantic Tokens */
+
 .custom-scrollbar::-webkit-scrollbar { width: 6px; }
 .custom-scrollbar::-webkit-scrollbar-track { background: var(--app-bg); }
 .custom-scrollbar::-webkit-scrollbar-thumb { background-color: var(--border-strong); border-radius: 4px; }
 
 .timeline-card {
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    border-top: 3px solid var(--action-primary);
+    transition: border-color 0.2s ease, transform 0.2s ease;
 }
 
 .timeline-card:hover {
-    transform: translateY(-3px);
-    box-shadow: var(--shadow-elevated) !important;
+    border-color: var(--action-primary);
+    transform: translateY(-2px);
 }
 
 .coach-chat-box {
@@ -34,6 +36,23 @@
     border: 1px solid var(--border-default);
     border-left: 3px solid var(--action-primary);
     color: var(--text-primary);
+}
+
+.roadmap-skill-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.35rem 0.65rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background-color: var(--surface-primary);
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+
+.roadmap-list-icon {
+    color: var(--action-primary);
+    flex-shrink: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

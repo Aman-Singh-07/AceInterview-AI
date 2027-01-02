@@ -1,0 +1,326 @@
+/* ==========================================================================
+   AceInterview AI — Phase 5B Homepage Layout Styles
+   Uses Phase 2–4 Graphite + Deep Teal tokens and shared `.ui-*` components.
+   Zero gradients, decorative shadows, or external assets.
+   ========================================================================== */
+
+.home-section {
+    padding: 3rem 0;
+}
+
+.home-section-alt {
+    background-color: var(--surface-secondary);
+    border-top: 1px solid var(--border-default);
+    border-bottom: 1px solid var(--border-default);
+}
+
+/* 1. Hero (2-column left-aligned desktop, stacked mobile) */
+.home-hero {
+    padding: 3.5rem 0 3rem;
+}
+
+.home-hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: 2.5rem;
+    align-items: center;
+}
+
+.home-eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    margin: 0 0 var(--space-3);
+}
+
+.home-hero-title {
+    font-family: var(--font-sans);
+    font-size: clamp(1.85rem, 3.6vw, 2.75rem);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+    color: var(--text-primary);
+    margin: 0 0 var(--space-4);
+    max-width: 18ch;
+}
+
+.home-hero-lead {
+    font-family: var(--font-sans);
+    font-size: 1.0625rem;
+    line-height: 1.6;
+    color: var(--text-secondary);
+    margin: 0 0 var(--space-5);
+    max-width: 36rem;
+}
+
+.home-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
+}
+
+.home-hero-meta {
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+    margin: 0;
+}
+
+/* Illustrative workstation overview card */
+.home-preview-title {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0 0 var(--space-1);
+}
+
+.home-preview-caption {
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+    margin: 0 0 var(--space-3);
+}
+
+.home-preview-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--border-default);
+}
+
+.home-preview-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--border-default);
+    font-size: 0.875rem;
+    color: var(--text-primary);
+}
+
+.home-preview-label {
+    font-weight: 500;
+    min-width: 0;
+}
+
+.home-preview-foot {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin: var(--space-3) 0 0;
+}
+
+/* 2. Five-step preparation workflow */
+.home-stepper {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--space-3);
+}
+
+.home-step-link {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    height: 100%;
+    padding: var(--space-4);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-lg);
+    background-color: var(--surface-primary);
+    color: var(--text-primary);
+    text-decoration: none;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.home-step-link:hover {
+    border-color: var(--action-primary);
+    background-color: var(--surface-primary);
+    color: var(--text-primary);
+}
+
+.home-step-num {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--link-text);
+}
+
+.home-step-title {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.home-step-desc {
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    color: var(--text-secondary);
+}
+
+.home-step-note {
+    margin-top: auto;
+    padding-top: var(--space-2);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--text-muted);
+}
+
+/* 3. 2x2 Capability grid */
+.home-capabilities {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+}
+
+.home-cap-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    height: 100%;
+}
+
+.home-cap-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.home-cap-icon {
+    font-size: 1.25rem;
+    color: var(--link-text);
+    flex: 0 0 auto;
+}
+
+.home-cap-title {
+    font-size: 1.0625rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0;
+}
+
+.home-cap-body {
+    font-size: 0.9rem;
+    line-height: 1.55;
+    color: var(--text-secondary);
+    margin: 0;
+}
+
+.home-cap-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: auto;
+    padding-top: var(--space-2);
+}
+
+/* 4. Evidence & Privacy section */
+.home-evidence-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+}
+
+.home-evidence-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+    height: 100%;
+}
+
+.home-evidence-desc {
+    font-size: 0.84rem;
+    line-height: 1.5;
+    color: var(--text-secondary);
+    margin: 0;
+}
+
+.home-privacy-note {
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--border-default);
+}
+
+.home-privacy-title {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0 0 var(--space-2);
+}
+
+.home-privacy-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2) var(--space-5);
+    margin: 0;
+    padding-left: 1.15rem;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    color: var(--text-secondary);
+}
+
+/* Responsive breakpoints */
+@media (max-width: 991.98px) {
+    .home-hero {
+        padding: 2.5rem 0 2.25rem;
+    }
+
+    .home-hero-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-5);
+    }
+
+    .home-hero-title {
+        max-width: none;
+    }
+
+    .home-stepper {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .home-evidence-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .home-privacy-list {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 575.98px) {
+    .home-section {
+        padding: 2.25rem 0;
+    }
+
+    .home-hero {
+        padding: 2rem 0 1.75rem;
+    }
+
+    .home-hero-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .home-preview-row {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: var(--space-1);
+    }
+
+    .home-stepper,
+    .home-capabilities,
+    .home-evidence-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .home-step-link {
+        transition: none;
+    }
+}

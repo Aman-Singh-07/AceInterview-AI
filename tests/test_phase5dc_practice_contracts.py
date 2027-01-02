@@ -226,7 +226,8 @@ def test_practice_ui_hygiene_and_score_isolation_contract(client, app, mock_gran
     assert "Local Practice Results — Browser Evaluated" in page
     assert "These results are generated in your browser and are intended for personal practice. They are not tamper-proof, server-verified hiring assessment results." in page
     assert "Official Coding Score" not in page
-    assert "user_defined" in page
+    assert "user_defined" not in page
+    assert "custom or verified public test cases" in page
 
     # Forged local practice metrics sent to /api/coding/submit MUST be ignored
     with client.session_transaction() as sess:

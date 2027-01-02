@@ -1,16 +1,27 @@
 document.addEventListener("DOMContentLoaded", () => {
     const readyState = document.getElementById('roadmap-ready-state');
     const generateBtn = document.getElementById('generate-roadmap-btn');
+    const regenBtn = document.getElementById('regenerate-roadmap-btn');
     const loadingOverlay = document.getElementById('loading-overlay');
     const roadmapDashboard = document.getElementById('roadmap-dashboard');
     const roadmapErrorAlert = document.getElementById('roadmap-error-alert');
+    const regenNotice = document.getElementById('roadmap-regen-notice');
+    const liveStatus = document.getElementById('planner-live-status');
     const coachForm = document.getElementById('coach-form');
     const coachInput = document.getElementById('coach-input');
     const chatHistory = document.getElementById('coach-chat-history');
     const sendBtn = document.getElementById('coach-send-btn');
 
     let isGeneratingRoadmap = false;
+    let hasValidDisplayedRoadmap = false;
     let coachUnlockedState = Boolean(coachInput && !coachInput.disabled);
+
+    function announce(msg) {
+        if (liveStatus && msg) {
+            liveStatus.textContent = '';
+            setTimeout(() => { liveStatus.textContent = String(msg); }, 10);
+        }
+    }
 
     function clearResolvedPrereqFlashes(stages) {
         stages.forEach(stage => {
@@ -22,106 +33,159 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    function syncReportNav(unlocked) {
-        const item = document.querySelector('[data-nav-stage="report"]');
-        if (!item) return;
-        item.replaceChildren();
-        const a = document.createElement('a');
-        a.className = 'nav-link';
-        a.href = '/report';
-        a.textContent = 'Report';
-        item.appendChild(a);
+    // Preserve the shared Phase 4 five-item navbar without replacing elements or destroying icons.
+    function syncRoadmapNavbar(reportUnlocked) {
+        const roadmapLink = document.querySelector('[data-nav-stage="roadmap"] a');
+        if (!roadmapLink) return;
+        const existingIcon = roadmapLink.querySelector('i');
+        const existingSr = roadmapLink.querySelector('.visually-hidden');
+        if (reportUnlocked && !existingIcon) {
+            const icon = document.createElement('i');
+            icon.className = 'bi bi-check-circle-fill text-success small ms-1';
+            icon.setAttribute('aria-hidden', 'true');
+            const sr = document.createElement('span');
+            sr.className = 'visually-hidden';
+            sr.textContent = ' (Completed)';
+            roadmapLink.appendChild(document.createTextNode(' '));
+            roadmapLink.appendChild(icon);
+            roadmapLink.appendChild(sr);
+        } else if (!reportUnlocked && existingIcon) {
+            existingIcon.remove();
+            if (existingSr) existingSr.remove();
+        }
+    }
+
+    function setAlertContent(box, toneClass, message, retryLabel = null) {
+        if (!box) return;
+        box.className = `ui-alert ${toneClass} mb-3`;
+        box.replaceChildren();
+        const icon = document.createElement('i');
+        icon.className = toneClass === 'ui-alert-error'
+            ? 'bi bi-exclamation-octagon ui-alert-icon'
+            : (toneClass === 'ui-alert-warning' ? 'bi bi-exclamation-triangle ui-alert-icon' : 'bi bi-info-circle ui-alert-icon');
+        icon.setAttribute('aria-hidden', 'true');
+        const body = document.createElement('div');
+        body.className = 'd-flex flex-wrap justify-content-between align-items-center gap-2 w-100';
+        const p = document.createElement('p');
+        p.className = 'ui-alert-body mb-0';
+        p.textContent = message;
+        body.appendChild(p);
+        if (retryLabel) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.id = 'roadmap-fallback-retry-btn';
+            btn.className = 'ui-btn ui-btn-secondary ui-btn-sm planner-touch-btn';
+            btn.textContent = retryLabel;
+            btn.addEventListener('click', () => generateRoadmap());
+            body.appendChild(btn);
+        }
+        box.append(icon, body);
+        box.classList.remove('d-none');
     }
 
     function renderRoadmap(result) {
         const data = result.data;
         const alertBox = document.getElementById('roadmap-quality-alert');
         const reportBtn = document.getElementById('view-report-btn');
+        const reportLabel = document.getElementById('view-report-label');
         const reportNote = document.getElementById('report-locked-note');
         const coachSection = document.getElementById('coach-section');
         const coachNote = document.getElementById('coach-locked-note');
 
         const isFallback = Boolean(result.is_fallback || result.score_is_fallback);
+
+        // D2: Never overwrite a previously valid displayed roadmap with a fallback response.
+        if (isFallback && hasValidDisplayedRoadmap) {
+            if (loadingOverlay) loadingOverlay.classList.add('d-none');
+            if (readyState) readyState.classList.add('d-none');
+            if (roadmapDashboard) roadmapDashboard.classList.remove('d-none');
+            setAlertContent(
+                regenNotice,
+                'ui-alert-warning',
+                'Regeneration returned an incomplete or fallback result — your previous valid roadmap was retained.',
+                'Retry Refresh'
+            );
+            if (regenNotice) regenNotice.focus();
+            announce('Roadmap regeneration returned fallback defaults; previous valid roadmap retained.');
+            restoreActionButtons();
+            return;
+        }
+
+        if (regenNotice) regenNotice.classList.add('d-none');
+
         const reportUnlocked = Boolean(result.report_unlocked) && !isFallback;
         const coachUnlocked = Boolean(result.coach_unlocked !== undefined ? result.coach_unlocked : result.report_unlocked) && !isFallback;
         coachUnlockedState = coachUnlocked;
+        hasValidDisplayedRoadmap = !isFallback;
 
         if (reportBtn) {
             reportBtn.href = '/report';
             reportBtn.removeAttribute('aria-disabled');
             reportBtn.classList.remove('d-none');
-            reportBtn.textContent = reportUnlocked ? 'View & Download Final Report' : 'View & Download Partial Report';
+        }
+        if (reportLabel) {
+            reportLabel.textContent = reportUnlocked ? 'View & Download Final Report' : 'View & Download Partial Report';
+        } else if (reportBtn) {
+            const span = reportBtn.querySelector('span');
+            if (span) span.textContent = reportUnlocked ? 'View & Download Final Report' : 'View & Download Partial Report';
         }
         if (reportNote) {
             if (reportUnlocked) {
                 reportNote.classList.add('d-none');
             } else {
-                reportNote.textContent = 'Partial report is available now; retry generating a valid roadmap to include official readiness.';
+                reportNote.textContent = 'Partial report is available now; generate an up-to-date AI roadmap for full workspace guidance.';
                 reportNote.classList.remove('d-none');
             }
         }
-        if (coachSection) {
-            coachSection.classList.toggle('d-none', !coachUnlocked);
-        }
+        if (coachSection) coachSection.classList.toggle('d-none', !coachUnlocked);
         if (coachInput) coachInput.disabled = !coachUnlocked;
         if (sendBtn) sendBtn.disabled = !coachUnlocked;
         if (coachNote) {
             if (coachUnlocked) {
                 coachNote.classList.add('d-none');
             } else {
-                coachNote.textContent = 'The roadmap used fallback defaults without an official readiness score. Retry generating your roadmap to unlock the AI Career Coach.';
+                coachNote.textContent = 'The roadmap used fallback defaults. Retry generating your roadmap to unlock the AI Career Coach.';
                 coachNote.classList.remove('d-none');
             }
         }
 
-        syncReportNav(reportUnlocked, 'Retry generating your roadmap to unlock the final report.');
-        const roadmapNavItem = document.querySelector('[data-nav-stage="roadmap"] a');
-        if (roadmapNavItem) {
-            const existingIcon = roadmapNavItem.querySelector('i');
-            const existingSr = roadmapNavItem.querySelector('.visually-hidden');
-            if (reportUnlocked && !existingIcon) {
-                const icon = document.createElement('i');
-                icon.className = 'bi bi-check-circle-fill text-success small ms-1';
-                icon.setAttribute('aria-hidden', 'true');
-                const sr = document.createElement('span');
-                sr.className = 'visually-hidden';
-                sr.textContent = ' (Completed)';
-                roadmapNavItem.appendChild(document.createTextNode(' '));
-                roadmapNavItem.appendChild(icon);
-                roadmapNavItem.appendChild(sr);
-            } else if (!reportUnlocked && existingIcon) {
-                existingIcon.remove();
-                if (existingSr) existingSr.remove();
-            }
-        }
+        syncRoadmapNavbar(reportUnlocked);
 
         if (reportUnlocked) {
             clearResolvedPrereqFlashes(['report', 'coach', 'roadmap']);
         }
 
         if (alertBox) {
-            alertBox.replaceChildren();
             if (isFallback) {
-                alertBox.className = 'alert alert-warning mb-4 d-flex flex-wrap justify-content-between align-items-center gap-2';
-                alertBox.appendChild(document.createTextNode('Fallback Roadmap: AI output could not be fully parsed, so generic guidance is shown and AI readiness was not recorded.'));
-                const retryBtn = document.createElement('button');
-                retryBtn.type = 'button';
-                retryBtn.id = 'roadmap-fallback-retry-btn';
-                retryBtn.className = 'btn btn-sm btn-outline-warning rounded-pill px-3';
-                retryBtn.textContent = 'Retry Roadmap';
-                retryBtn.addEventListener('click', () => generateRoadmap());
-                alertBox.appendChild(retryBtn);
+                setAlertContent(
+                    alertBox,
+                    'ui-alert-warning',
+                    'Fallback Roadmap: AI output could not be fully parsed, so generic guidance is shown.',
+                    'Retry Roadmap'
+                );
             } else if (result.is_partial) {
-                alertBox.className = 'alert alert-info mb-4';
-                alertBox.textContent = 'Partial AI Roadmap: Some roadmap sections were backfilled with default recommendations.';
+                setAlertContent(
+                    alertBox,
+                    'ui-alert-neutral',
+                    'Partial AI Roadmap: Some roadmap sections were backfilled with default recommendations.'
+                );
             } else {
                 alertBox.classList.add('d-none');
+                alertBox.replaceChildren();
             }
         }
 
         document.getElementById('rm-summary').textContent = data.summary || 'No summary available.';
-        const readinessDisplay = isFallback ? 'N/A' : `${data.overall_readiness}%`;
-        document.getElementById('rm-readiness').textContent = readinessDisplay;
+        const coverageEl = document.getElementById('rm-readiness');
+        const avgLabelEl = document.getElementById('rm-avg-label');
+        if (coverageEl && typeof result.completed_stage_count === 'number') {
+            coverageEl.textContent = `${result.completed_stage_count}/3 stages`;
+            if (avgLabelEl) {
+                avgLabelEl.textContent = (result.completed_stage_count > 0 && result.completed_stage_count < 3)
+                    ? `Partial Assessment Average (${result.completed_stage_count}/3):`
+                    : 'Assessment Average:';
+            }
+        }
         const detEl = document.getElementById('rm-deterministic');
         if (detEl) {
             detEl.textContent = (result.deterministic_aggregate_score !== null && result.deterministic_aggregate_score !== undefined)
@@ -130,7 +194,6 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         document.getElementById('rm-motivation').textContent = data.motivation ? `"${data.motivation}"` : '';
 
-        // Populate Skills Badges safely via textContent (never invent skills when empty)
         const skillsContainer = document.getElementById('rm-skills');
         skillsContainer.replaceChildren();
         const safeSkills = Array.isArray(data.priority_skills)
@@ -147,24 +210,46 @@ document.addEventListener("DOMContentLoaded", () => {
         } else {
             safeSkills.forEach(skill => {
                 const badge = document.createElement('span');
-                badge.className = 'badge border border-warning text-warning p-2 fs-6';
+                badge.className = 'roadmap-skill-chip';
                 badge.textContent = String(skill);
                 skillsContainer.appendChild(badge);
             });
         }
 
-        populateList('rm-30-day', data.day_30_plan, 'bi-check2-circle text-danger');
-        populateList('rm-60-day', data.day_60_plan, 'bi-check2-circle text-warning');
-        populateList('rm-90-day', data.day_90_plan, 'bi-check2-circle text-success');
-        populateList('rm-projects', data.projects, 'bi-code-square text-ibm-blue', 'No project recommendations returned.');
+        populateList('rm-30-day', data.day_30_plan, 'bi-check2-circle');
+        populateList('rm-60-day', data.day_60_plan, 'bi-check2-circle');
+        populateList('rm-90-day', data.day_90_plan, 'bi-check2-circle');
+        populateList('rm-projects', data.projects, 'bi-code-square', 'No project recommendations returned.');
 
         const safeCerts = Array.isArray(data.certifications) ? data.certifications.filter(Boolean) : [];
         const safeResources = Array.isArray(data.resources) ? data.resources.filter(Boolean) : [];
-        populateList('rm-certs', [...safeCerts, ...safeResources], 'bi-bookmark-star text-info', 'No certifications or resources returned.');
+        populateList('rm-certs', [...safeCerts, ...safeResources], 'bi-bookmark-star', 'No certifications or resources returned.');
 
         if (readyState) readyState.classList.add('d-none');
         if (loadingOverlay) loadingOverlay.classList.add('d-none');
         if (roadmapDashboard) roadmapDashboard.classList.remove('d-none');
+        restoreActionButtons();
+    }
+
+    function restoreActionButtons() {
+        if (generateBtn) {
+            generateBtn.disabled = false;
+            const icon = document.createElement('i');
+            icon.className = 'bi bi-stars';
+            icon.setAttribute('aria-hidden', 'true');
+            const label = document.createElement('span');
+            label.textContent = hasValidDisplayedRoadmap ? 'Refresh AI Roadmap' : 'Retry Roadmap Generation';
+            generateBtn.replaceChildren(icon, label);
+        }
+        if (regenBtn) {
+            regenBtn.disabled = false;
+            const icon = document.createElement('i');
+            icon.className = 'bi bi-arrow-clockwise';
+            icon.setAttribute('aria-hidden', 'true');
+            const label = document.createElement('span');
+            label.textContent = 'Refresh AI Roadmap';
+            regenBtn.replaceChildren(icon, label);
+        }
     }
 
     function formatAiErrorMessage(data, fallbackMsg) {
@@ -185,33 +270,54 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function showGenerationError(message) {
+        const msg = message || 'Unable to generate roadmap right now. Please retry.';
         if (loadingOverlay) loadingOverlay.classList.add('d-none');
+
+        // D2: Keep previously valid roadmap visible when regeneration fails.
+        if (hasValidDisplayedRoadmap) {
+            if (readyState) readyState.classList.add('d-none');
+            if (roadmapDashboard) roadmapDashboard.classList.remove('d-none');
+            setAlertContent(
+                regenNotice,
+                'ui-alert-warning',
+                `Roadmap regeneration failed — your previous valid roadmap was retained. (${msg})`,
+                'Retry Refresh'
+            );
+            if (regenNotice) regenNotice.focus();
+            announce('Roadmap regeneration failed; previous valid roadmap retained.');
+            restoreActionButtons();
+            return;
+        }
+
         if (roadmapDashboard) roadmapDashboard.classList.add('d-none');
         if (readyState) readyState.classList.remove('d-none');
-        if (roadmapErrorAlert) {
-            roadmapErrorAlert.textContent = message || 'Unable to generate roadmap right now. Please retry.';
-            roadmapErrorAlert.classList.remove('d-none');
-        }
-        if (generateBtn) {
-            generateBtn.disabled = false;
-            generateBtn.textContent = 'Retry Roadmap Generation';
-        }
+        setAlertContent(roadmapErrorAlert, 'ui-alert-error', msg);
+        if (roadmapErrorAlert) roadmapErrorAlert.focus();
+        announce(`Roadmap generation failed: ${msg}`);
+        restoreActionButtons();
     }
 
     async function generateRoadmap() {
         if (isGeneratingRoadmap) return;
         isGeneratingRoadmap = true;
-        if (generateBtn) {
-            generateBtn.disabled = true;
+        const activeBtn = hasValidDisplayedRoadmap ? regenBtn : generateBtn;
+        if (activeBtn) {
+            activeBtn.disabled = true;
             const spinner = document.createElement('span');
-            spinner.className = 'spinner-border spinner-border-sm me-2';
+            spinner.className = 'spinner-border spinner-border-sm';
             spinner.setAttribute('aria-hidden', 'true');
-            generateBtn.replaceChildren(spinner, document.createTextNode('Generating...'));
+            const label = document.createElement('span');
+            label.textContent = 'Generating...';
+            activeBtn.replaceChildren(spinner, label);
         }
         if (roadmapErrorAlert) roadmapErrorAlert.classList.add('d-none');
-        if (readyState) readyState.classList.add('d-none');
-        if (roadmapDashboard) roadmapDashboard.classList.add('d-none');
-        if (loadingOverlay) loadingOverlay.classList.remove('d-none');
+        if (regenNotice) regenNotice.classList.add('d-none');
+        if (!hasValidDisplayedRoadmap) {
+            if (readyState) readyState.classList.add('d-none');
+            if (roadmapDashboard) roadmapDashboard.classList.add('d-none');
+            if (loadingOverlay) loadingOverlay.classList.remove('d-none');
+        }
+        announce('Generating AI 90-day roadmap...');
 
         try {
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
@@ -227,6 +333,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
             if (res.ok && result.status === 'success') {
                 renderRoadmap(result);
+                if (!result.is_fallback && !result.score_is_fallback) {
+                    announce('AI 90-day roadmap updated.');
+                }
             } else if (res.status === 403 && result.redirect) {
                 window.location.href = result.redirect;
                 return;
@@ -234,15 +343,13 @@ document.addEventListener("DOMContentLoaded", () => {
                 showGenerationError(formatAiErrorMessage(result, 'Failed to generate roadmap data. Please retry.'));
             }
         } catch (err) {
-            console.error('Failed to load roadmap:', err);
             showGenerationError((err && err.message) ? err.message : 'Network error generating roadmap. Please retry.');
         } finally {
             isGeneratingRoadmap = false;
         }
     }
 
-    // Load cached roadmap immediately on page load with ZERO AI call;
-    // otherwise wait for the user's explicit click on Generate My Roadmap.
+    // Load cached roadmap immediately on page load with ZERO AI call.
     const cachedEl = document.getElementById('cached-roadmap-data');
     if (cachedEl) {
         try {
@@ -250,16 +357,14 @@ document.addEventListener("DOMContentLoaded", () => {
             if (cachedPayload && cachedPayload.status === 'success' && cachedPayload.data) {
                 renderRoadmap(cachedPayload);
             }
-        } catch (err) {
-            console.error('Failed to parse cached roadmap JSON:', err);
+        } catch (_) {
+            // Leave empty state visible if cached JSON cannot be parsed.
         }
     }
 
-    if (generateBtn) {
-        generateBtn.addEventListener('click', () => generateRoadmap());
-    }
+    if (generateBtn) generateBtn.addEventListener('click', () => generateRoadmap());
+    if (regenBtn) regenBtn.addEventListener('click', () => generateRoadmap());
 
-    // Helper to render lists safely without innerHTML
     function populateList(elementId, items, iconClass, emptyLabel = 'No recommendations returned.') {
         const ul = document.getElementById(elementId);
         if (!ul) return;
@@ -279,16 +384,17 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         safeItems.forEach(item => {
             const li = document.createElement('li');
-            li.className = 'mb-3';
+            li.className = 'mb-2 d-flex align-items-start gap-2';
             const icon = document.createElement('i');
-            icon.className = `bi ${iconClass} me-2 fs-5 align-middle`;
-            li.appendChild(icon);
-            li.appendChild(document.createTextNode(' ' + String(item)));
+            icon.className = `bi ${iconClass} roadmap-list-icon mt-1`;
+            icon.setAttribute('aria-hidden', 'true');
+            const span = document.createElement('span');
+            span.textContent = String(item);
+            li.append(icon, span);
             ul.appendChild(li);
         });
     }
 
-    // Career Coach Chat Logic (State 6 only)
     if (coachForm) {
         coachForm.addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -325,7 +431,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 } else {
                     appendMessage('ai', formatAiErrorMessage(data, 'Unable to reach the Career Coach right now. Please try again.'));
                 }
-            } catch (err) {
+            } catch (_) {
                 const typingEl = document.getElementById(typingId);
                 if (typingEl) typingEl.remove();
                 appendMessage('ai', 'Sorry, I lost connection. Please ask again.');

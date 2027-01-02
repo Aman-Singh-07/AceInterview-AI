@@ -101,6 +101,7 @@ def roadmap_page():
             "status": "success",
             "data": cached_data,
             "deterministic_aggregate_score": summary['deterministic_aggregate_score'],
+            "completed_stage_count": 3 - len(missing_stages),
             "is_fallback": False,
             "is_partial": summary['roadmap_is_partial'],
             "score_is_fallback": False,
@@ -176,6 +177,7 @@ def api_generate_roadmap():
                 "status": "success",
                 "data": session['roadmap_data'],
                 "deterministic_aggregate_score": summary['deterministic_aggregate_score'],
+                "completed_stage_count": sum(1 for s in (summary['ats_score'], summary['interview_score'], summary['coding_score']) if s is not None),
                 "is_fallback": False,
                 "is_partial": summary['roadmap_is_partial'],
                 "score_is_fallback": False,
@@ -229,6 +231,7 @@ def api_generate_roadmap():
         )
         wf = get_workflow_state()
         result['deterministic_aggregate_score'] = summary['deterministic_aggregate_score']
+        result['completed_stage_count'] = sum(1 for s in (summary['ats_score'], summary['interview_score'], summary['coding_score']) if s is not None)
         result['report_unlocked'] = wf['report_unlocked']
         result['coach_unlocked'] = wf['coach_unlocked']
         return jsonify(result)

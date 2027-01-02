@@ -155,7 +155,7 @@ def test_confidence_states_high_medium_low_and_insufficient(client):
     assert "PDF Extraction Quality" in html_high
     assert "Independent Authenticity" in html_high
     assert "Not Authenticated" in html_high
-    assert "Clean text extraction with verified supporting evidence references." in html_high
+    assert "Clean text extraction with source-matched resume references." in html_high
 
     # Medium
     p_med = _build_rich_profile(rejected_claims_count=1, eq_overrides={"extraction_quality": "partial"})
@@ -181,7 +181,7 @@ def test_confidence_states_high_medium_low_and_insufficient(client):
     html_ins = client.get("/dashboard").get_data(as_text=True)
     assert "Evidence Confidence: Insufficient Evidence" in html_ins
     assert "insufficient_evidence" not in html_ins
-    assert "Adequate verified resume evidence could not be established" in html_ins
+    assert "Adequate source-matched resume evidence could not be established" in html_ins
     assert "Evidence Confidence: High" not in html_ins
     assert "Evidence Confidence: Medium" not in html_ins
     assert "Evidence Confidence: Low" not in html_ins
@@ -208,8 +208,15 @@ def test_missing_diagnostics_and_legacy_session_degrade_gracefully(client):
     html = client.get("/dashboard").get_data(as_text=True)
     assert "Legacy Assessment" in html
     assert "74%" in html
-    assert "None" not in html.replace("None Detected", "")
-    assert "[]" not in html
+    import re
+    visible_html = re.sub(
+        r'<script[^>]+id="resume-fact-review-data"[^>]*>.*?</script>',
+        "",
+        html,
+        flags=re.S,
+    )
+    assert "None" not in visible_html.replace("None Detected", "")
+    assert "[]" not in visible_html
 
     # Deterministic assessment with empty confidence_reasons
     p = _build_rich_profile()
@@ -329,7 +336,7 @@ def test_six_categories_zero_vs_na_and_partial_rubric_rendering(client):
     assert "0 / 25" in html_zero
     assert "0 pts" in html_zero
     assert "Not Applicable" not in html_zero
-    assert "No verified supporting excerpt is available." in html_zero
+    assert "No source-matched resume excerpt is available." in html_zero
 
     # Client-side JS does not recompute deterministic rubric scores
     dash_js = (Path(__file__).resolve().parent.parent / "static" / "js" / "dashboard.js").read_text(encoding="utf-8")
@@ -405,7 +412,7 @@ def test_verification_feedback_neutral_language_and_credential_disclaimer(client
     html = client.get("/dashboard").get_data(as_text=True)
     assert "Resume Verification Feedback" in html
     assert "2 Excluded" in html
-    assert "2 resume claims could not be verified against the extracted source text and were excluded from scoring." in html
+    assert "2 resume claims could not be matched to the extracted source text and were excluded from scoring." in html
     assert "The graduation year could not be confirmed from the education evidence and was excluded." in html
     assert "Some PDF content may not have been extracted in its original reading order." in html
     # Neutral tone: never accuses candidate of fraud/fabrication

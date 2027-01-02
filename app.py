@@ -198,8 +198,8 @@ def create_app():
             "frame-ancestors 'none'; "
             "form-action 'self'; "
             "script-src 'self' https://cdn.jsdelivr.net; "
-            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; "
-            "font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; "
+            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+            "font-src 'self' https://cdn.jsdelivr.net; "
             "img-src 'self' data:; "
             f"frame-src {frame_src}"
         )
@@ -227,7 +227,7 @@ def create_app():
     @app.context_processor
     def utility_processor():
         from flask import has_request_context, session
-        from utils.score_calculator import get_score_color_class, get_readiness_label
+        from utils.score_calculator import get_score_color_class, get_score_tone, get_readiness_label
         from utils.session_manager import get_assessment_summary, get_workflow_state
 
         pipeline_nav = None
@@ -243,6 +243,7 @@ def create_app():
             }
         return dict(
             get_score_color_class=get_score_color_class,
+            get_score_tone=get_score_tone,
             get_readiness_label=get_readiness_label,
             pipeline_nav=pipeline_nav,
             workflow=workflow,

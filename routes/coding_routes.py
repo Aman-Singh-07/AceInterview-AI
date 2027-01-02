@@ -60,6 +60,19 @@ _RESULT_NEUTRAL_TEXT = {
 }
 
 
+def _has_preservable_coding_session():
+    """Returns True when a completed or in-progress coding attempt should survive a failed replacement generate."""
+    status = session.get('coding_status')
+    has_problem = is_valid_active_problem(session.get('active_problem'))
+    if status == STATUS_IN_PROGRESS and has_problem:
+        return True
+    if status == STATUS_COMPLETED and (
+        has_problem or session.get('coding_score') is not None or 'last_review' in session
+    ):
+        return True
+    return False
+
+
 def _coding_ai_error_response(message, result=None):
     cat = (result or {}).get("error_category") or (result or {}).get("failure_category")
     if not cat:
@@ -392,7 +405,8 @@ def api_generate_coding():
             response_payload['coding_metadata'] = metadata
             return jsonify(response_payload)
 
-        mark_coding_failed()
+        if not _has_preservable_coding_session():
+            mark_coding_failed()
         return _coding_ai_error_response(
             result.get('message') or "Failed to generate coding problem. Please try again.",
             result=result,

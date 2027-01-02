@@ -24,7 +24,7 @@ _CONFIDENCE_META: Dict[str, dict] = {
         "border_class": "border-success",
         "icon": "bi-shield-check",
         "description": (
-            "Readable PDF extraction and verified supporting evidence coverage are strong for the submitted resume."
+            "Readable PDF extraction and source-matched resume excerpt coverage are strong for the submitted resume."
         ),
     },
     "medium": {
@@ -33,7 +33,7 @@ _CONFIDENCE_META: Dict[str, dict] = {
         "border_class": "border-info",
         "icon": "bi-shield-exclamation",
         "description": (
-            "Some extraction, evidence-coverage, or verification limitations reduced confidence in this estimate."
+            "Some extraction, evidence-coverage, or source-matching limitations reduced confidence in this estimate."
         ),
     },
     "low": {
@@ -42,7 +42,7 @@ _CONFIDENCE_META: Dict[str, dict] = {
         "border_class": "border-warning",
         "icon": "bi-exclamation-triangle",
         "description": (
-            "Notable extraction or verification limitations affect the reliability of this estimate."
+            "Notable extraction or source-matching limitations affect the reliability of this estimate."
         ),
     },
     "insufficient_evidence": {
@@ -51,7 +51,7 @@ _CONFIDENCE_META: Dict[str, dict] = {
         "border_class": "border-warning",
         "icon": "bi-question-circle",
         "description": (
-            "Adequate verified resume evidence could not be established for this assessment."
+            "Adequate source-matched resume evidence could not be established for this assessment."
         ),
     },
 }
@@ -70,11 +70,11 @@ _SUBCRITERIA_LABELS: Dict[str, str] = {
     "relevance": "Role Relevance",
     "technical_depth": "Technical Depth",
     "breadth_or_ownership": "Breadth / Ownership",
-    "eligible_entries": "Verified Entries Considered",
+    "eligible_entries": "Source-Matched Entries Considered",
     "relevant_fulltime_roles": "Relevant Full-Time Roles",
     "matched": "Competencies Demonstrated",
     "evaluated": "Competencies Evaluated",
-    "verified_quantified_metrics": "Verified Quantified Metrics",
+    "verified_quantified_metrics": "Source-Matched Quantified Metrics",
     "quantified_score": "Quantified Impact Points",
     "qualitative_items": "Qualitative / Award Items",
     "certifications_self_reported": "Self-Reported Certifications",
@@ -101,7 +101,7 @@ _PROFILE_WARNING_MESSAGES: Dict[str, str] = {
         "A quantified-impact indicator could not be confirmed from the supporting excerpt and was not counted."
     ),
     "seniority_downgraded_no_experience_evidence": (
-        "Seniority level could not be confirmed without verified professional experience evidence."
+        "Seniority level could not be confirmed without source-matched professional experience evidence."
     ),
     "profile_missing": (
         "Structured resume evidence could not be extracted for this assessment."
@@ -139,7 +139,7 @@ _REQUIREMENT_STATUS_META: Dict[str, dict] = {
     "negated": {
         "label": "Not Demonstrated (Excluded Statement)",
         "group": "not_demonstrated",
-        "badge_class": "bg-secondary-subtle text-light border border-secondary",
+        "badge_class": "bg-secondary-subtle text-secondary border border-secondary",
         "icon": "bi-slash-circle",
     },
     "not_demonstrated": {
@@ -223,6 +223,69 @@ _CREDENTIAL_BUCKET_LABELS: Tuple[Tuple[str, str, bool], ...] = (
     ("competitive_programming", "Competitive Programming", False),
     ("leadership", "Leadership", False),
 )
+
+
+# Explicit presentation-only phrase replacements for legacy scorer wording
+# originating in services/ats_scorer.py (kept untouched). Never alters scores,
+# matching logic, evidence references, or dict keys.
+_PRESENTER_SCORER_PHRASES: Tuple[Tuple[str, str], ...] = (
+    (
+        "Clean text extraction with verified supporting evidence references.",
+        "Clean text extraction with source-matched resume references.",
+    ),
+    (
+        "No verified project, internship, or work entries extracted from the resume.",
+        "No source-matched project, internship, or work entries extracted from the resume.",
+    ),
+    (
+        "Entries lacked verified source excerpts.",
+        "Entries lacked source-matched resume excerpts.",
+    ),
+    (
+        "Mid/senior target expects verified domain-relevant full-time engineering ownership;",
+        "Mid/senior target expects source-matched domain-relevant full-time engineering ownership;",
+    ),
+    (
+        "deduplicated verified entries",
+        "deduplicated source-matched entries",
+    ),
+    (
+        "Competency not demonstrated in verified resume excerpts.",
+        "Competency not demonstrated in source-matched resume excerpts.",
+    ),
+    (
+        "strictly inside verified resume source excerpts",
+        "strictly inside source-matched resume excerpts",
+    ),
+    (
+        "and verified excerpt readability",
+        "and source-matched excerpt readability",
+    ),
+    (
+        "No verified candidate evidence items were extracted;",
+        "No source-matched candidate evidence items were extracted;",
+    ),
+    (
+        "evidence confidence reflects verified evidence coverage,",
+        "evidence confidence reflects source-matched evidence coverage,",
+    ),
+    (
+        "Evidence verification confidence:",
+        "Evidence source-match confidence:",
+    ),
+)
+
+
+def _present_scorer_text(text: str) -> str:
+    if not text:
+        return text
+    out = text
+    for src, dst in _PRESENTER_SCORER_PHRASES:
+        if src in out:
+            out = out.replace(src, dst)
+    if out.startswith("Verified ") and " quantified metric(s)," in out:
+        out = "Source-matched " + out[len("Verified "):]
+    return out
 
 
 def _clean_text(value, max_len: int = 400) -> str:
@@ -326,7 +389,7 @@ def _neutralize_requirement_note(status: str, raw_note: str) -> str:
             return "Not demonstrated in the submitted resume evidence."
     if "not demonstrated in resume" in low:
         return note.replace("Not demonstrated in resume", "Not demonstrated in the submitted resume evidence")
-    return note or (
+    return _present_scorer_text(note) or (
         "Not demonstrated in the submitted resume evidence."
         if status in ("not_demonstrated", "negated")
         else ""
@@ -419,13 +482,13 @@ def _build_confidence_view(
     reasons: List[str] = []
     if isinstance(assessment, Mapping) and isinstance(assessment.get("confidence_reasons"), list):
         for r in assessment["confidence_reasons"]:
-            text = _clean_text(r, 280)
+            text = _present_scorer_text(_clean_text(r, 280))
             if text:
                 reasons.append(text)
 
     summary_text = ""
     if isinstance(assessment, Mapping):
-        summary_text = _clean_text(assessment.get("confidence_summary"), 320)
+        summary_text = _present_scorer_text(_clean_text(assessment.get("confidence_summary"), 320))
 
     authenticity_raw = (
         assessment.get("authenticity_status") if isinstance(assessment, Mapping) else None
@@ -476,7 +539,7 @@ def _build_categories_view(
         if applicable and max_points > 0 and awarded is not None:
             pct = max(0, min(100, round((awarded / max_points) * 100)))
 
-        explanation = _clean_text(cat.get("explanation"), 420)
+        explanation = _present_scorer_text(_clean_text(cat.get("explanation"), 420))
         subcriteria_rows = _build_subcriteria_rows(cat.get("subcriteria")) if applicable else []
 
         ev_refs: List[str] = []
@@ -507,11 +570,11 @@ def _build_categories_view(
         if applicable and key == "projects_experience":
             sc = cat.get("subcriteria") if isinstance(cat.get("subcriteria"), Mapping) else {}
             if str(sc.get("eligible_entries") or "") == "0":
-                missing_items.append("No verified project, internship, or work evidence matched this category.")
+                missing_items.append("No source-matched project, internship, or work excerpts matched this category.")
         elif applicable and key == "impact_achievements":
             sc = cat.get("subcriteria") if isinstance(cat.get("subcriteria"), Mapping) else {}
             if str(sc.get("verified_quantified_metrics") or "") == "0":
-                missing_items.append("No verified quantified outcome metrics were detected in the submitted excerpts.")
+                missing_items.append("No source-matched quantified outcome metrics were detected in the submitted excerpts.")
 
         out.append({
             "key": key,
@@ -528,8 +591,8 @@ def _build_categories_view(
             "refs_without_excerpt": refs_without_excerpt,
             "missing_items": missing_items,
             "bar_class": (
-                "bg-success" if pct >= 80
-                else ("bg-ibm-blue" if pct >= 55 else ("bg-warning" if pct >= 30 else "bg-danger"))
+                "bg-score-strong" if pct >= 80
+                else ("bg-score-good" if pct >= 55 else ("bg-score-moderate" if pct >= 30 else "bg-score-needs-work"))
             ),
         })
     return out
@@ -649,11 +712,11 @@ def _build_verification_view(
     rejected_message = ""
     if rej_count == 1:
         rejected_message = (
-            "1 resume claim could not be verified against the extracted source text and was excluded from scoring."
+            "1 resume claim could not be matched to the extracted source text and was excluded from scoring."
         )
     elif rej_count > 1:
         rejected_message = (
-            f"{rej_count} resume claims could not be verified against the extracted source text and were excluded from scoring."
+            f"{rej_count} resume claims could not be matched to the extracted source text and were excluded from scoring."
         )
 
     duplicate_message = ""

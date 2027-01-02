@@ -1,151 +1,310 @@
 {% extends 'base.html' %}
+{% import 'components/ui_macros.html' as ui %}
 {% block title %}Mock Interview | AceInterview AI{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/interview.css') }}">
 {% endblock %}
 
 {% block content %}
-<div class="container py-4 pb-5">
-    
-    <div id="setup-section" class="row justify-content-center min-vh-75 align-items-center">
-        <div class="col-lg-6 col-md-8">
-            <div class="card shadow-lg border-secondary rounded-4 p-4 p-md-5">
-                <h1 class="h2 text-center font-poppins fw-bold mb-2">Configure Interview</h1>
+{% set ns = namespace(default_count=7, default_duration='Approximately 20 minutes') %}
+{% for p in interview_presets %}
+    {% if p.key == default_preset %}
+        {% set ns.default_count = p.num_questions %}
+        {% set ns.default_duration = p.duration_label %}
+    {% endif %}
+{% endfor %}
+
+<div class="container py-4 pb-5 interview-page">
+    <div id="interview-live-status" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- Setup View -->
+    <section id="setup-section" aria-labelledby="setup-heading">
+        <header class="ui-page-header">
+            <div>
+                <p class="ui-page-eyebrow">Practice Workstation</p>
+                <h1 id="setup-heading" class="ui-page-title" tabindex="-1">Configure Mock Interview</h1>
+                <p class="ui-page-subtitle">Text-based Q&amp;A practice with deterministic weighted scoring over AI rubric ratings. No audio recording or hard countdown timer.</p>
+            </div>
+            <div>
                 {% if has_resume_analysis %}
-                <p class="text-center text-secondary mb-3">
-                    Personalizing this interview for: <span class="text-ibm-blue fw-bold">{{ target_role }}</span>
-                </p>
-                <div class="text-center mb-3">
-                    <span class="badge bg-success-subtle text-success border border-success-subtle" id="interview-mode-badge">Resume-Grounded Mode</span>
-                </div>
+                    {{ ui.evidence_badge('candidate', label='Resume-grounded context') }}
                 {% else %}
-                <div class="text-center mb-3">
-                    <span class="badge bg-info-subtle text-info border border-info-subtle" id="interview-mode-badge">Role-Only Mode</span>
-                </div>
-                <div class="alert alert-secondary border-secondary py-2 px-3 small mb-3" role="status" id="role-only-notice">
-                    <i class="bi bi-info-circle text-info me-1" aria-hidden="true"></i>
-                    No resume uploaded yet. Continue with role-only interview preparation or <a href="/upload" class="alert-link">upload a resume</a> for personalized questions.
-                </div>
+                    {{ ui.evidence_badge('candidate', label='Role-only setup') }}
                 {% endif %}
-                {% if not ai_configured %}
-                <div class="alert alert-secondary border-info py-2 px-3 small mb-3" role="status" id="interview-ai-unconfigured-notice">
-                    <i class="bi bi-plug me-1 text-info" aria-hidden="true"></i>
-                    {{ ai_status.message if ai_status else 'AI service is not configured (ai_not_configured). Provider credentials are missing.' }}
-                    You can still practice DSA problems offline in <a href="/coding" class="alert-link">Coding Practice</a>.
-                </div>
-                {% else %}
-                <div class="alert alert-secondary border-secondary py-2 px-3 small mb-3" role="note" id="interview-ai-notice">
-                    <i class="bi bi-info-circle me-1 text-info" aria-hidden="true"></i>
-                    {{ ai_status.message }}
-                </div>
-                {% endif %}
-                <form id="setup-form" data-role-only="{{ '0' if has_resume_analysis else '1' }}">
-                    {% if not has_resume_analysis %}
-                    <div class="mb-3">
-                        <label for="int-role" class="form-label text-secondary">Target Role</label>
-                        <select class="form-select border-secondary form-dark" id="int-role" name="role" required>
-                            <option value="" selected>Select a target role...</option>
-                            {% for role_id, display_name in role_choices %}
-                            <option value="{{ display_name }}" data-role-id="{{ role_id }}">{{ display_name }}</option>
-                            {% endfor %}
-                        </select>
+            </div>
+        </header>
+
+        <div class="row g-4 align-items-start">
+            <div class="col-lg-7">
+                <div class="ui-card ui-card-pad-lg">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                        <span class="ui-evidence ui-evidence-candidate" id="interview-mode-badge" data-evidence-state="candidate">
+                            <i class="bi {% if has_resume_analysis %}bi-person-check{% else %}bi-briefcase{% endif %}" aria-hidden="true"></i>
+                            <span>{% if has_resume_analysis %}Resume-Grounded Mode{% else %}Role-Only Mode{% endif %}</span>
+                        </span>
+                        {% if has_resume_analysis %}
+                        <span class="small text-secondary">Target role: <strong class="interview-role-value">{{ target_role }}</strong></span>
+                        {% endif %}
                     </div>
-                    <div class="mb-3 d-none" id="int-custom-role-group">
-                        <label for="int-custom-role" class="form-label text-secondary">Custom Target Role</label>
-                        <input type="text" class="form-control border-secondary form-dark" id="int-custom-role" maxlength="100" placeholder="e.g., Robotics Software Engineer">
+
+                    {% if has_resume_analysis %}
+                    <div class="ui-alert ui-alert-neutral mb-3" role="note" id="resume-role-lock-notice">
+                        <i class="bi bi-lock ui-alert-icon" aria-hidden="true"></i>
+                        <div>
+                            <p class="ui-alert-body">Resume-grounded interviews stay locked to your analyzed target role (<strong>{{ target_role }}</strong>) and use resume-extracted context plus any candidate-reviewed edits (not independently verified). To practice for a different target role, start a new resume opportunity on <a href="/upload" class="interview-inline-link">Upload</a>.</p>
+                        </div>
                     </div>
-                    <div class="mb-3">
-                        <label for="int-seniority" class="form-label text-secondary">Target Seniority <span class="text-muted small">(Optional)</span></label>
-                        <select class="form-select border-secondary form-dark" id="int-seniority" name="seniority">
-                            <option value="unspecified" selected>Not specified</option>
-                            <option value="intern">Intern / Co-op</option>
-                            <option value="entry_level">Entry Level / Graduate</option>
-                            <option value="junior">Junior</option>
-                            <option value="mid_level">Mid-Level</option>
-                            <option value="senior">Senior</option>
-                        </select>
+                    {% else %}
+                    <div class="ui-alert ui-alert-neutral mb-3" role="status" id="role-only-notice">
+                        <i class="bi bi-info-circle ui-alert-icon" aria-hidden="true"></i>
+                        <div>
+                            <p class="ui-alert-body">No resume uploaded yet. Continue with role-only interview preparation or <a href="/upload" class="interview-inline-link">upload a resume</a> for personalized questions.</p>
+                        </div>
                     </div>
                     {% endif %}
-                    <div class="mb-3">
-                        <label for="int-type" class="form-label text-secondary">Interview Type</label>
-                        <select class="form-select border-secondary form-dark" id="int-type">
-                            <option value="HR">HR &amp; Behavioral</option>
-                            <option value="Technical" selected>Technical</option>
-                            <option value="Mixed">Mixed</option>
-                        </select>
-                    </div>
-                    <div class="mb-3">
-                        <label for="int-diff" class="form-label text-secondary">Difficulty</label>
-                        <select class="form-select border-secondary form-dark" id="int-diff">
-                            <option value="Easy">Easy</option>
-                            <option value="Medium" selected>Medium</option>
-                            <option value="Hard">Hard</option>
-                        </select>
-                    </div>
-                    <fieldset class="mb-3">
-                        <legend class="form-label text-secondary small mb-2">Interview Length <span class="text-muted">(Estimated durations)</span></legend>
-                        <div class="d-flex flex-column gap-2" id="interview-preset-group">
-                            {% for p in interview_presets %}
-                            <label class="preset-option-card d-flex align-items-start gap-2 p-3 rounded border border-secondary bg-dark-slate" for="preset-{{ p.key }}">
-                                <input class="form-check-input mt-1 flex-shrink-0" type="radio" name="interview-preset" id="preset-{{ p.key }}" value="{{ p.key }}" data-num-questions="{{ p.num_questions }}" data-estimated-minutes="{{ p.estimated_minutes }}" data-label="{{ p.label }}"{% if p.key == default_preset %} checked{% endif %}>
-                                <span class="flex-grow-1">
-                                    <span class="d-flex flex-wrap justify-content-between align-items-baseline gap-1">
-                                        <span class="fw-semibold text-light">{{ p.label }}</span>
-                                        <span class="small text-ibm-blue">{{ p.num_questions }} questions &middot; {{ p.duration_label }} (estimate)</span>
-                                    </span>
-                                    <span class="d-block small text-secondary">{{ p.description }}</span>
-                                </span>
-                            </label>
-                            {% endfor %}
+
+                    <div id="existing-session-banner" class="ui-alert ui-alert-warning mb-3 d-none" role="status">
+                        <i class="bi bi-exclamation-triangle ui-alert-icon" aria-hidden="true"></i>
+                        <div class="flex-grow-1">
+                            <p class="ui-alert-title">Existing interview session available</p>
+                            <p class="ui-alert-body mb-2" id="existing-session-text">Starting a new interview replaces your current attempt and clears its recorded score (marking any existing AI roadmap outdated). You keep access to the Preparation Workspace; AI roadmap generation requires at least one scored assessment and a configured AI provider (and is not guaranteed). If generating replacement questions fails, your previous attempt is preserved.</p>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="button" id="return-to-session-btn" class="ui-btn ui-btn-secondary ui-btn-sm">
+                                    <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                                    <span>Return to current session</span>
+                                </button>
+                            </div>
                         </div>
-                    </fieldset>
-                    <details class="mb-4 small" id="advanced-count-details">
-                        <summary class="text-secondary preset-advanced-summary">Advanced: custom question count (1&ndash;10)</summary>
-                        <div class="mt-2 p-3 rounded border border-secondary bg-dark-slate">
-                            <label for="int-count" class="form-label text-secondary">Number of Questions</label>
-                            <input type="number" class="form-control border-secondary form-dark" id="int-count" value="7" min="1" max="10" aria-describedby="int-count-help">
-                            <div id="int-count-help" class="form-text text-muted">Changing this overrides the preset with a custom count.</div>
+                    </div>
+
+                    <div id="setup-error-alert" class="ui-alert ui-alert-error mb-3 d-none" role="alert" tabindex="-1">
+                        <i class="bi bi-exclamation-octagon ui-alert-icon" aria-hidden="true"></i>
+                        <div class="flex-grow-1">
+                            <p class="ui-alert-title" id="setup-error-title">Unable to start interview</p>
+                            <p class="ui-alert-body" id="setup-error-body"></p>
+                        </div>
+                    </div>
+
+                    <form id="setup-form" data-role-only="{{ '0' if has_resume_analysis else '1' }}">
+                        {% if not has_resume_analysis %}
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-7">
+                                <label for="int-role" class="form-label interview-field-label">Target Role <span class="text-danger" aria-hidden="true">*</span></label>
+                                <select class="form-select interview-form-control" id="int-role" name="role" required>
+                                    <option value="" selected>Select a target role...</option>
+                                    {% for role_id, display_name in role_choices %}
+                                    <option value="{{ display_name }}" data-role-id="{{ role_id }}">{{ display_name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-5">
+                                <label for="int-seniority" class="form-label interview-field-label">Target Seniority <span class="interview-optional-tag">(Optional)</span></label>
+                                <select class="form-select interview-form-control" id="int-seniority" name="seniority">
+                                    <option value="unspecified" selected>Not specified</option>
+                                    <option value="intern">Intern / Co-op</option>
+                                    <option value="entry_level">Entry Level / Graduate</option>
+                                    <option value="junior">Junior</option>
+                                    <option value="mid_level">Mid-Level</option>
+                                    <option value="senior">Senior</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="mb-3 d-none" id="int-custom-role-group">
+                            <label for="int-custom-role" class="form-label interview-field-label">Custom Target Role <span class="text-danger" aria-hidden="true">*</span></label>
+                            <input type="text" class="form-control interview-form-control" id="int-custom-role" maxlength="100" placeholder="e.g., Robotics Software Engineer">
+                        </div>
+                        {% endif %}
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-sm-6">
+                                <label for="int-type" class="form-label interview-field-label">Interview Type</label>
+                                <select class="form-select interview-form-control" id="int-type">
+                                    <option value="HR">HR &amp; Behavioral</option>
+                                    <option value="Technical" selected>Technical</option>
+                                    <option value="Mixed">Mixed</option>
+                                </select>
+                            </div>
+                            <div class="col-sm-6">
+                                <label for="int-diff" class="form-label interview-field-label">Difficulty</label>
+                                <select class="form-select interview-form-control" id="int-diff">
+                                    <option value="Easy">Easy</option>
+                                    <option value="Medium" selected>Medium</option>
+                                    <option value="Hard">Hard</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <fieldset class="mb-3">
+                            <legend class="form-label interview-field-label mb-2">Interview Length <span class="interview-optional-tag">(Advisory estimates — untimed)</span></legend>
+                            <div class="interview-preset-grid" id="interview-preset-group">
+                                {% for p in interview_presets %}
+                                <label class="preset-option-card" for="preset-{{ p.key }}">
+                                    <span class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                                        <span class="d-flex align-items-center gap-2">
+                                            <input class="form-check-input mt-0 flex-shrink-0" type="radio" name="interview-preset" id="preset-{{ p.key }}" value="{{ p.key }}" data-num-questions="{{ p.num_questions }}" data-estimated-minutes="{{ p.estimated_minutes }}" data-label="{{ p.label }}"{% if p.key == default_preset %} checked{% endif %}>
+                                            <span class="preset-title">{{ p.label }}</span>
+                                        </span>
+                                    </span>
+                                    <span class="preset-meta d-block">{{ p.num_questions }} questions</span>
+                                    <span class="preset-duration d-block">{{ p.duration_label }} (estimate)</span>
+                                    <span class="preset-desc d-block">{{ p.description }}</span>
+                                </label>
+                                {% endfor %}
+                            </div>
+                        </fieldset>
+
+                        <details class="ui-disclosure interview-disclosure mb-4" id="advanced-count-details">
+                            <summary class="ui-disclosure-summary">Advanced: custom question count (1&ndash;10)</summary>
+                            <div class="ui-disclosure-body">
+                                <label for="int-count" class="form-label interview-field-label">Number of Questions</label>
+                                <input type="number" class="form-control interview-form-control" id="int-count" value="{{ ns.default_count }}" min="1" max="10" aria-describedby="int-count-help">
+                                <div id="int-count-help" class="form-text text-secondary mt-1">Changing this overrides the selected preset with a custom count.</div>
+                            </div>
+                        </details>
+
+                        <button type="submit" id="start-btn" class="ui-btn ui-btn-primary ui-btn-lg w-100">
+                            <i class="bi bi-play-fill" aria-hidden="true"></i>
+                            <span>Start Interview</span>
+                        </button>
+                        <p id="setup-progress-note" class="small text-secondary text-center mt-2 mb-0 d-none"></p>
+                    </form>
+                </div>
+            </div>
+
+            <aside class="col-lg-5 d-flex flex-column gap-3" aria-label="Interview context, privacy, and scoring information">
+                <div class="ui-card ui-card-secondary ui-card-pad-md">
+                    <div class="ui-section-heading">
+                        <h2 class="ui-section-title"><i class="bi bi-plug" aria-hidden="true"></i><span>AI Availability</span></h2>
+                        {% if ai_configured %}
+                            {{ ui.evidence_badge('ai', label='External AI', compact=True) }}
+                        {% else %}
+                            {{ ui.evidence_badge('unassessed', label='Unavailable', compact=True) }}
+                        {% endif %}
+                    </div>
+                    {% if not ai_configured %}
+                    <div class="ui-alert ui-alert-neutral" role="status" id="interview-ai-unconfigured-notice">
+                        <i class="bi bi-plug ui-alert-icon" aria-hidden="true"></i>
+                        <div>
+                            <p class="ui-alert-body">{{ ai_status.message if ai_status else 'AI features are currently unavailable because provider credentials are not configured.' }} You can still practice DSA problems offline in <a href="/coding" class="interview-inline-link">Coding Practice</a> or use deterministic planning in <a href="/roadmap" class="interview-inline-link">Preparation Workspace</a>.</p>
+                        </div>
+                    </div>
+                    {% else %}
+                    <div class="ui-alert ui-alert-neutral" role="note" id="interview-ai-notice">
+                        <i class="bi bi-info-circle ui-alert-icon" aria-hidden="true"></i>
+                        <div>
+                            <p class="ui-alert-body">{{ ai_status.message }}</p>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+
+                <div class="ui-card ui-card-secondary ui-card-pad-md">
+                    <div class="ui-section-heading">
+                        <h2 class="ui-section-title"><i class="bi bi-shield-check" aria-hidden="true"></i><span>Privacy &amp; Data Handling</span></h2>
+                    </div>
+                    <ul class="interview-rail-list mb-0">
+                        <li>Interview context and submitted answers are sent to the configured external AI provider for question generation and rubric evaluation.</li>
+                        <li>Heuristic contact-information redaction runs first, but it is <strong>not guaranteed complete anonymization</strong>; personal names and unstructured addresses may not all be removed.</li>
+                        <li>Original unredacted candidate answers remain in the server-side session (24-hour absolute lifetime, cleared on Start Fresh). Candidate answers are not stored in <code>localStorage</code> or <code>sessionStorage</code>.</li>
+                        <li>We do not claim provider-side deletion or zero retention by the external AI provider. Avoid pasting sensitive personal details.</li>
+                    </ul>
+                </div>
+
+                <div class="ui-card ui-card-secondary ui-card-pad-md">
+                    <div class="ui-section-heading">
+                        <h2 class="ui-section-title"><i class="bi bi-calculator" aria-hidden="true"></i><span>How Scoring Works</span></h2>
+                    </div>
+                    <p class="small text-secondary mb-2">AI assigns integer rubric dimension ratings (0&ndash;4, or N/A where genuinely inapplicable). <strong>Python computes weighted per-answer scores (0&ndash;10) and the session average (0&ndash;100%) deterministically.</strong></p>
+                    <details class="ui-disclosure interview-disclosure">
+                        <summary class="ui-disclosure-summary">View Technical &amp; HR rubric weights</summary>
+                        <div class="ui-disclosure-body small">
+                            <p class="fw-semibold mb-1">Technical Rubric</p>
+                            <ul class="interview-weight-list mb-2">
+                                <li>Technical Correctness: <span>40%</span></li>
+                                <li>Reasoning &amp; Problem Solving: <span>25%</span></li>
+                                <li>Completeness &amp; Relevance: <span>20%</span></li>
+                                <li>Practical Application: <span>10%</span></li>
+                                <li>Clarity &amp; Precision: <span>5%</span></li>
+                            </ul>
+                            <p class="fw-semibold mb-1">HR &amp; Behavioral Rubric</p>
+                            <ul class="interview-weight-list mb-2">
+                                <li>Relevance: <span>25%</span></li>
+                                <li>Specificity &amp; Examples: <span>25%</span></li>
+                                <li>Ownership &amp; Actions: <span>20%</span></li>
+                                <li>Outcome &amp; Reflection: <span>20%</span></li>
+                                <li>Communication Clarity: <span>10%</span></li>
+                            </ul>
+                            <p class="text-secondary mb-0">Fallback, provisional, and incomplete sessions never record an official score. Supplementary follow-ups never affect base question scores or completion status.</p>
                         </div>
                     </details>
-                    <button type="submit" id="start-btn" class="btn btn-ibm-blue w-100 rounded-pill py-2">Start Interview</button>
-                </form>
-            </div>
+                </div>
+            </aside>
         </div>
-    </div>
+    </section>
 
-    <div id="chat-section" class="d-none">
-        <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
-            <h2 class="h3 font-poppins fw-bold mb-0">Live Interview Session <span id="session-preset-badge" class="badge bg-dark-slate border border-secondary text-secondary fs-6 fw-normal align-middle ms-1 d-none"></span></h2>
-            <div class="text-start text-sm-end">
-                <p class="text-secondary small mb-1">Question <span id="current-q-num">1</span> of <span id="total-q-num">5</span></p>
-                <div class="progress interview-progress-track">
-                    <div id="interview-progress" class="progress-bar bg-ibm-blue" role="progressbar" aria-label="Interview progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+    <!-- Active / Finalized Interview Workstation -->
+    <section id="chat-section" class="d-none" aria-labelledby="session-heading">
+        <header class="ui-page-header interview-session-header">
+            <div>
+                <p class="ui-page-eyebrow">
+                    <span>Live Session</span>
+                    <span id="session-role-label" class="interview-meta-sep d-none"></span>
+                    <span id="session-preset-badge" class="interview-meta-pill d-none"></span>
+                </p>
+                <h1 id="session-heading" class="ui-page-title" tabindex="-1">Mock Interview Session</h1>
+                <p class="ui-page-subtitle">Untimed text-based practice. AI feedback and ratings are advisory; Python computes weighted scores.</p>
+            </div>
+            <div class="interview-header-controls">
+                <div class="interview-progress-meta">
+                    <p class="small text-secondary mb-1">Question <span id="current-q-num">1</span> of <span id="total-q-num">{{ ns.default_count }}</span></p>
+                    <div class="progress interview-progress-track">
+                        <div id="interview-progress" class="progress-bar interview-progress-fill" role="progressbar" aria-label="Interview progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+                    </div>
+                </div>
+                <button type="button" id="header-restart-btn" class="ui-btn ui-btn-secondary ui-btn-sm">
+                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                    <span>Restart / New Interview</span>
+                </button>
+            </div>
+        </header>
+
+        <div id="generation-status-banner" class="d-none ui-alert ui-alert-neutral mb-3" role="status"></div>
+
+        <div id="chat-history" class="interview-stream"></div>
+
+        <div id="chat-composer" class="ui-card ui-card-pad-md interview-composer mt-4">
+            <div id="composer-error-alert" class="ui-alert ui-alert-error mb-3 d-none" role="alert" tabindex="-1">
+                <i class="bi bi-exclamation-octagon ui-alert-icon" aria-hidden="true"></i>
+                <div class="flex-grow-1">
+                    <p class="ui-alert-title" id="composer-error-title">Submission error</p>
+                    <p class="ui-alert-body" id="composer-error-body"></p>
                 </div>
             </div>
-        </div>
 
-        <div id="generation-status-banner" class="d-none alert mb-3" role="status" aria-live="polite"></div>
-
-        <div class="card border-secondary shadow-lg rounded-4 overflow-hidden d-flex flex-column interview-chat-card">
-            <div id="chat-history" class="p-3 p-md-4 flex-grow-1 overflow-auto bg-dark-slate" aria-live="polite" aria-relevant="additions">
+            <form id="chat-form">
+                <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-1">
+                    <label for="user-answer" class="form-label interview-field-label mb-0">Your interview answer</label>
+                    <span class="small text-secondary d-none d-md-inline">Press Ctrl+Enter or Cmd+Enter to submit</span>
                 </div>
-            
-            <div id="chat-composer" class="p-3 bg-surface border-top border-secondary">
-                <form id="chat-form" class="d-flex gap-2 align-items-end">
-                    <label for="user-answer" class="visually-hidden">Your interview answer</label>
-                    <textarea id="user-answer" class="form-control border-secondary form-dark" rows="2" maxlength="10000" aria-describedby="answer-char-counter" placeholder="Type your answer here... Use the STAR method if applicable." required></textarea>
-                    <button type="submit" id="send-btn" class="btn btn-ibm-blue rounded-3 px-3 px-sm-4" aria-label="Submit Answer"><i class="bi bi-send-fill" aria-hidden="true"></i></button>
-                </form>
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-1">
-                    <span class="small text-muted" id="composer-ai-notice">
-                        {% if ai_configured %}Answers are sent to the {{ ai_status.provider_label }} for evaluation. Review AI feedback carefully.{% else %}AI evaluation is not configured (<code>ai_not_configured</code>).{% endif %}
-                    </span>
-                    <span id="answer-char-counter" class="char-counter small text-secondary" aria-live="polite">0 / 10,000 characters</span>
+                <textarea id="user-answer" class="form-control interview-form-control interview-answer-input" rows="3" maxlength="10000" aria-describedby="answer-help answer-char-counter" placeholder="Write your answer..." required></textarea>
+                <div class="interview-composer-footer mt-2">
+                    <div class="interview-composer-notes">
+                        <span id="answer-help" class="small text-secondary d-block">For behavioral prompts, include context, your actions, and the outcome if relevant.</span>
+                        <span class="small text-secondary d-block" id="composer-ai-notice">
+                            {% if ai_configured %}Answers are sent to the {{ ai_status.provider_label }} for evaluation after heuristic contact redaction (not guaranteed anonymization). Review AI feedback carefully.{% else %}AI evaluation is currently unavailable because provider credentials are not configured.{% endif %}
+                        </span>
+                    </div>
+                    <div class="interview-composer-actions">
+                        <span id="answer-char-counter" class="char-counter small text-secondary" aria-live="off">0 / 10,000 characters</span>
+                        <button type="submit" id="send-btn" class="ui-btn ui-btn-primary interview-submit-btn">
+                            <i class="bi bi-send-fill" aria-hidden="true"></i>
+                            <span>Submit Answer</span>
+                        </button>
+                    </div>
                 </div>
-            </div>
+            </form>
         </div>
-    </div>
-
+    </section>
 </div>
 {% endblock %}
 

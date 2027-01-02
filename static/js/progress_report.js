@@ -35,7 +35,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const overlay = readUntrustedPracticeSummaryByProblem(storage);
   if (overlay.corrupted) {
-    host.appendChild(el('span', 'text-warning-emphasis', 'Browser-local practice storage appeared corrupted and was ignored safely.'));
+    host.appendChild(el('span', 'text-warning', 'Browser-local practice storage appeared corrupted and was ignored safely.'));
     return;
   }
   const entries = Object.entries(overlay.byProblem || {});

@@ -745,7 +745,7 @@ def test_7_synthetic_jds_alternatives_xss_injection_conflicts_and_non_leakage():
 def test_upload_ui_15_roles_jd_validation_and_transient_cleanup(client, mock_granite_ai, synthetic_pdf_bytes):
     upload_html = client.get("/upload").get_data(as_text=True)
     assert len(UPLOAD_ROLE_CHOICES) == 15
-    assert "Paste a job description for a more specific resume match." in upload_html
+    assert "Add a job description for a job-specific match instead of a general role match." in upload_html
     assert 'value="junior"' in upload_html
     assert "Other / Custom" in upload_html
 

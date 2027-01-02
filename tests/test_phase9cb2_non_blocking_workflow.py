@@ -68,8 +68,9 @@ def test_navbar_exposes_free_navigation_and_start_fresh_button(client):
     html = client.get("/upload").get_data(as_text=True)
     nav_html = html.split("</nav>")[0]
     assert 'aria-disabled="true"' not in html
-    for href in ('href="/upload"', 'href="/dashboard"', 'href="/interview"', 'href="/coding"', 'href="/roadmap"', 'href="/report"'):
+    for href in ('href="/upload"', 'href="/interview"', 'href="/coding"', 'href="/roadmap"', 'href="/report"'):
         assert href in nav_html
+    assert 'href="/dashboard"' not in nav_html  # smart-link points to /upload on fresh session
     assert 'href="/planner"' not in nav_html
     assert 'href="/progress-report"' not in nav_html
     assert 'data-action="start-fresh-opportunity"' in html
@@ -84,7 +85,8 @@ def test_coding_bank_accessible_without_resume_or_watsonx(app, client):
     assert 'id="coding-no-resume-notice"' in html
     assert 'id="coding-runner-unavailable-notice"' in html
     assert 'id="coding-ai-unconfigured-notice"' in html
-    assert "ai_not_configured" in html
+    assert "ai_not_configured" not in html
+    assert "provider credentials are not configured" in html
 
     listing = client.get("/api/coding/problems")
     assert listing.status_code == 200

@@ -6,11 +6,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (initialStateInput && roleInput) {
         const initialState = initialStateInput.value || 'loading';
         const existingJobId = document.getElementById('existing-job-data')?.value || '';
+        const stateHeading = document.getElementById('analysis-state-heading');
         const statusText = document.getElementById('polling-status');
         const loadingActive = document.getElementById('loading-active');
         const errorState = document.getElementById('analysis-error-state');
-        const errorTitle = document.getElementById('analysis-error-title');
-        const errorMessage = document.getElementById('analysis-error-message');
+        const errorMessageBox = document.getElementById('analysis-error-message');
+        const errorMessageText = document.getElementById('analysis-error-text');
         const expiredNote = document.getElementById('analysis-expired-note');
         const retryBtn = document.getElementById('retry-analysis-btn');
         const uploadDifferentBtn = document.getElementById('upload-different-btn');
@@ -25,13 +26,21 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         }
 
-        function showLoadingView(message) {
+        function setHeading(text) {
+            if (stateHeading) {
+                stateHeading.textContent = text;
+            }
+        }
+
+        function showLoadingView(message, shouldAnnounceRetry = false) {
             if (errorState) errorState.classList.add('d-none');
             if (loadingActive) loadingActive.classList.remove('d-none');
+            setHeading('Analyzing your resume...');
             if (statusText) {
                 statusText.textContent = message || 'Starting analysis job...';
-                statusText.classList.remove('text-danger');
-                statusText.classList.add('text-secondary');
+                if (shouldAnnounceRetry) {
+                    statusText.setAttribute('aria-live', 'polite');
+                }
             }
         }
 
@@ -43,12 +52,15 @@ document.addEventListener("DOMContentLoaded", async () => {
 
             if (loadingActive) loadingActive.classList.add('d-none');
             if (errorState) errorState.classList.remove('d-none');
-            if (errorTitle) {
-                errorTitle.textContent = allowRetry ? 'Resume Analysis Paused' : 'Resume Analysis Unavailable';
+            setHeading(allowRetry ? 'Resume Analysis Paused' : 'Resume Analysis Unavailable');
+
+            const text = message || 'Analysis could not be completed. Please try again.';
+            if (errorMessageText) {
+                errorMessageText.textContent = text;
+            } else if (errorMessageBox) {
+                errorMessageBox.textContent = text;
             }
-            if (errorMessage) {
-                errorMessage.textContent = message || 'Analysis could not be completed. Please try again.';
-            }
+
             if (expiredNote) {
                 if (allowRetry) {
                     expiredNote.classList.add('d-none');
@@ -65,8 +77,11 @@ document.addEventListener("DOMContentLoaded", async () => {
                 retryBtn.classList.toggle('d-none', !allowRetry);
             }
             if (uploadDifferentBtn) {
-                uploadDifferentBtn.classList.toggle('btn-outline-light', allowRetry);
-                uploadDifferentBtn.classList.toggle('btn-ibm-blue', !allowRetry);
+                uploadDifferentBtn.classList.toggle('ui-btn-secondary', allowRetry);
+                uploadDifferentBtn.classList.toggle('ui-btn-primary', !allowRetry);
+            }
+            if (errorMessageBox && typeof errorMessageBox.focus === 'function') {
+                errorMessageBox.focus();
             }
         }
 
@@ -88,6 +103,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     const statusRes = await fetch(`/api/dashboard/status/${jobId}`);
                     if (statusRes.status === 429) {
                         const backoffDelay = Math.min(2000 * Math.pow(1.25, attempt), 8000);
+                        if (statusText) statusText.textContent = `Rate limit reached; checking shortly... (${attempt}/${MAX_POLLS})`;
                         pollTimer = setTimeout(pollOnce, backoffDelay);
                         return;
                     }
@@ -136,14 +152,15 @@ document.addEventListener("DOMContentLoaded", async () => {
                 retryBtn.disabled = true;
                 retryBtn.textContent = 'Starting...';
             }
-            showLoadingView(isRetry ? 'Retrying analysis...' : 'Starting analysis job...');
+            showLoadingView(isRetry ? 'Retrying analysis...' : 'Starting analysis job...', Boolean(isRetry));
 
             try {
+                const csrfMeta = document.querySelector('meta[name="csrf-token"]');
                 const startRes = await fetch('/api/dashboard/start', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+                        'X-CSRFToken': csrfMeta ? (csrfMeta.getAttribute('content') || '') : ''
                     },
                     body: JSON.stringify({ retry: Boolean(isRetry) })
                 });
@@ -191,7 +208,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         window.addEventListener('beforeunload', stopPolling);
 
-        // Server-rendered failed state: do NOT silently restart on refresh or back navigation!
+        // Server-rendered failed state: do NOT silently restart on refresh or back navigation
         if (initialState === 'failed') {
             stopPolling();
         } else if (existingJobId) {
@@ -201,15 +218,25 @@ document.addEventListener("DOMContentLoaded", async () => {
             await startAnalysis(false);
         }
     } else {
-        // Completed dashboard view: initialize circular progress bars and rubric bars
+        // Completed dashboard view: initialize circular progress rings and rubric bars
+        const ALLOWED_SCORE_TONES = new Set(['strong', 'good', 'moderate', 'needs_work', 'unassessed']);
         document.querySelectorAll('.circular-progress').forEach(el => {
-            const score = parseInt(el.getAttribute('data-score') || 0, 10);
-            const color = el.getAttribute('data-color') || '#EF4444';
-            el.style.background = `conic-gradient(${color} ${score * 3.6}deg, #334155 0deg)`;
+            const rawScore = el.getAttribute('data-score');
+            const parsed = rawScore === null || rawScore.trim() === '' ? NaN : Number(rawScore);
+            const hasValidScore = Number.isFinite(parsed);
+            const clampedScore = hasValidScore ? Math.max(0, Math.min(100, parsed)) : 0;
+            const rawTone = (el.getAttribute('data-tone') || '').trim();
+            const tone = (hasValidScore && ALLOWED_SCORE_TONES.has(rawTone)) ? rawTone : 'unassessed';
+            ALLOWED_SCORE_TONES.forEach(t => el.classList.remove(`score-tone-${t}`));
+            el.classList.add(`score-tone-${tone}`);
+            const angle = hasValidScore ? clampedScore * 3.6 : 0;
+            el.style.background = `conic-gradient(var(--ring-color) 0deg ${angle}deg, var(--border-default) ${angle}deg 360deg)`;
         });
         document.querySelectorAll('.rubric-progress-bar').forEach(el => {
             const width = Math.max(0, Math.min(100, parseInt(el.getAttribute('data-width') || 0, 10)));
-            el.style.width = `${width}%`;
+            if (el.hasAttribute('data-width')) {
+                el.style.width = `${width}%`;
+            }
         });
 
         initResumeFactReview();
@@ -249,31 +276,51 @@ document.addEventListener("DOMContentLoaded", async () => {
         const SECTION_LABELS = snapshot.section_labels || {};
 
         let isEditingMode = !snapshot.confirmed;
-        let openFormKey = null; // e.g. "edit:<fact_id>" or "add:<section>"
+        let openFormKey = null; // "edit:<fact_id>" or "add:<section>"
         let isBusy = false;
+        let emptyDisclosureOpen = false;
+        let pendingFocus = null; // { kind: 'first-input' | 'trigger' | 'status' | 'edit-btn', key?: string }
+        const draftValues = new Map(); // Preserve unsaved input values on validation/network errors
 
         function getCsrf() {
             const meta = document.querySelector('meta[name="csrf-token"]');
-            return meta ? meta.getAttribute('content') : '';
+            return meta ? (meta.getAttribute('content') || '') : '';
         }
 
-        function setStatus(message, variant = 'info') {
+        function setStatus(message, variant = 'neutral') {
             if (!statusEl) return;
-            statusEl.className = `alert alert-${variant} py-2 px-3 small mb-3`;
-            statusEl.textContent = String(message || '');
-            statusEl.classList.remove('d-none');
+            const allowed = new Set(['neutral', 'success', 'warning', 'error']);
+            const safeVariant = allowed.has(variant) ? variant : 'neutral';
+            const iconMap = {
+                neutral: 'bi-info-circle',
+                success: 'bi-check-circle-fill',
+                warning: 'bi-exclamation-triangle',
+                error: 'bi-exclamation-octagon',
+            };
+            statusEl.className = `ui-alert ui-alert-${safeVariant} mb-3`;
+            statusEl.setAttribute('role', safeVariant === 'error' ? 'alert' : 'status');
+            statusEl.setAttribute('aria-live', safeVariant === 'error' ? 'assertive' : 'polite');
+            statusEl.replaceChildren();
+            const icon = document.createElement('i');
+            icon.className = `bi ${iconMap[safeVariant]} ui-alert-icon`;
+            icon.setAttribute('aria-hidden', 'true');
+            const body = document.createElement('p');
+            body.className = 'ui-alert-body';
+            body.textContent = String(message || '');
+            statusEl.appendChild(icon);
+            statusEl.appendChild(body);
         }
 
         function updateHeaderBadge() {
             if (!stateBadge) return;
             if (snapshot.confirmed) {
-                stateBadge.className = 'badge bg-success-subtle text-success border border-success px-3 py-2';
+                stateBadge.className = 'dash-tag dash-tag-demo';
                 stateBadge.textContent = 'Reviewed & Confirmed';
             } else if (snapshot.has_corrections) {
-                stateBadge.className = 'badge bg-warning-subtle text-warning border border-warning px-3 py-2';
+                stateBadge.className = 'dash-tag dash-tag-listed';
                 stateBadge.textContent = 'Edits Saved';
             } else {
-                stateBadge.className = 'badge bg-dark-slate border border-secondary text-light px-3 py-2';
+                stateBadge.className = 'dash-tag';
                 stateBadge.textContent = 'Pending Review';
             }
         }
@@ -306,10 +353,18 @@ document.addEventListener("DOMContentLoaded", async () => {
             return String(val.description || '');
         }
 
-        function makeBadge(text, cls) {
+        function makeBadge(text, cls, iconCls = '') {
             const span = document.createElement('span');
-            span.className = `badge ${cls}`;
-            span.textContent = text;
+            span.className = cls;
+            if (iconCls) {
+                const ic = document.createElement('i');
+                ic.className = `bi ${iconCls}`;
+                ic.setAttribute('aria-hidden', 'true');
+                span.appendChild(ic);
+            }
+            const lbl = document.createElement('span');
+            lbl.textContent = text;
+            span.appendChild(lbl);
             return span;
         }
 
@@ -345,7 +400,33 @@ document.addEventListener("DOMContentLoaded", async () => {
             return [{ name: 'description', label: 'Description', type: 'textarea', required: true, maxLen: 240 }];
         }
 
-        async function sendReviewRequest(payload, nextEditingMode) {
+        function applyPendingFocus() {
+            if (!pendingFocus) return;
+            const target = pendingFocus;
+            pendingFocus = null;
+            if (target.kind === 'first-input') {
+                const firstInput = container.querySelector('.fact-edit-form input, .fact-edit-form select, .fact-edit-form textarea');
+                if (firstInput) firstInput.focus();
+            } else if (target.kind === 'trigger' && target.key) {
+                let btn = null;
+                if (target.key.startsWith('add:')) {
+                    const sec = target.key.slice(4);
+                    btn = container.querySelector(`[data-add-section="${sec}"]`);
+                } else if (target.key.startsWith('edit:')) {
+                    const fid = target.key.slice(5);
+                    btn = container.querySelector(`[data-edit-fact="${fid}"]`);
+                }
+                if (btn) btn.focus();
+            } else if (target.kind === 'edit-btn') {
+                const editBtn = document.getElementById('fact-review-edit-btn');
+                if (editBtn) editBtn.focus();
+                else if (statusEl) statusEl.focus();
+            } else if (target.kind === 'status' && statusEl && !statusEl.classList.contains('d-none')) {
+                statusEl.focus();
+            }
+        }
+
+        async function sendReviewRequest(payload, nextEditingMode, focusOnSuccess = 'status') {
             if (isBusy) return;
             isBusy = true;
             try {
@@ -359,10 +440,13 @@ document.addEventListener("DOMContentLoaded", async () => {
                 });
                 const body = await window.parseJsonSafe(res);
                 if (!res.ok || body.status !== 'success') {
-                    setStatus(body.message || 'Could not save review update. Please check your inputs.', 'danger');
+                    // Retain open form and user input on validation/server error
+                    setStatus(body.message || 'Could not save review update. Please check your inputs.', 'error');
+                    if (statusEl) statusEl.focus();
                     return;
                 }
                 snapshot = body.fact_review;
+                if (openFormKey) draftValues.delete(openFormKey);
                 openFormKey = null;
                 if (typeof nextEditingMode === 'boolean') {
                     isEditingMode = nextEditingMode;
@@ -372,19 +456,23 @@ document.addEventListener("DOMContentLoaded", async () => {
                 }
                 updateHeaderBadge();
                 setStatus(body.message || 'Saved.', 'success');
+                pendingFocus = { kind: focusOnSuccess };
                 render();
             } catch (err) {
-                setStatus('Network error saving corrections. Please try again.', 'danger');
+                setStatus('Network error saving corrections. Please try again.', 'error');
+                if (statusEl) statusEl.focus();
             } finally {
                 isBusy = false;
             }
         }
 
         function buildInlineForm(section, op, factId, initialValue) {
+            const formKey = op === 'add' ? `add:${section}` : `edit:${factId}`;
             const form = document.createElement('form');
-            form.className = 'fact-edit-form mt-2 p-3 rounded border border-secondary bg-dark-slate';
+            form.className = 'fact-edit-form';
             const specs = getFieldSpecs(section);
             const inputs = {};
+            const savedDraft = draftValues.get(formKey) || null;
 
             const row = document.createElement('div');
             row.className = 'row g-2';
@@ -394,18 +482,22 @@ document.addEventListener("DOMContentLoaded", async () => {
                 col.className = spec.type === 'textarea' ? 'col-12' : 'col-sm-6';
                 const id = `fact-${section}-${factId || 'new'}-${spec.name}`.replace(/[^A-Za-z0-9_-]/g, '-');
                 const label = document.createElement('label');
-                label.className = 'form-label small text-secondary mb-1';
+                label.className = 'form-label';
                 label.setAttribute('for', id);
                 label.textContent = spec.label + (spec.required ? ' *' : '');
                 col.appendChild(label);
 
                 let input;
-                const rawVal = initialValue && initialValue[spec.name] !== undefined && initialValue[spec.name] !== null
+                const fallbackRaw = initialValue && initialValue[spec.name] !== undefined && initialValue[spec.name] !== null
                     ? initialValue[spec.name]
                     : '';
+                const rawVal = savedDraft && Object.prototype.hasOwnProperty.call(savedDraft, spec.name)
+                    ? savedDraft[spec.name]
+                    : fallbackRaw;
+
                 if (spec.type === 'select') {
                     input = document.createElement('select');
-                    input.className = 'form-select form-select-sm border-secondary form-dark';
+                    input.className = 'form-select form-select-sm';
                     spec.options.forEach(optVal => {
                         const opt = document.createElement('option');
                         opt.value = optVal;
@@ -415,14 +507,14 @@ document.addEventListener("DOMContentLoaded", async () => {
                     });
                 } else if (spec.type === 'textarea') {
                     input = document.createElement('textarea');
-                    input.className = 'form-control form-control-sm border-secondary form-dark';
+                    input.className = 'form-control form-control-sm';
                     input.rows = 2;
                     input.maxLength = spec.maxLen;
                     input.value = String(rawVal);
                 } else {
                     input = document.createElement('input');
                     input.type = spec.type === 'number' ? 'number' : 'text';
-                    input.className = 'form-control form-control-sm border-secondary form-dark';
+                    input.className = 'form-control form-control-sm';
                     if (spec.type === 'number') {
                         input.min = String(spec.min);
                         input.max = String(spec.max);
@@ -437,6 +529,16 @@ document.addEventListener("DOMContentLoaded", async () => {
                 }
                 input.id = id;
                 if (spec.required) input.required = true;
+                input.addEventListener('input', () => {
+                    const snap = draftValues.get(formKey) || {};
+                    snap[spec.name] = input.value;
+                    draftValues.set(formKey, snap);
+                });
+                input.addEventListener('change', () => {
+                    const snap = draftValues.get(formKey) || {};
+                    snap[spec.name] = input.value;
+                    draftValues.set(formKey, snap);
+                });
                 col.appendChild(input);
                 row.appendChild(col);
                 inputs[spec.name] = { input, spec };
@@ -444,19 +546,21 @@ document.addEventListener("DOMContentLoaded", async () => {
 
             form.appendChild(row);
             const actions = document.createElement('div');
-            actions.className = 'd-flex flex-wrap gap-2 mt-2';
+            actions.className = 'd-flex flex-wrap gap-2 mt-3';
 
             const saveBtn = document.createElement('button');
             saveBtn.type = 'submit';
-            saveBtn.className = 'btn btn-ibm-blue btn-sm rounded-pill px-3';
+            saveBtn.className = 'ui-btn ui-btn-primary ui-btn-sm';
             saveBtn.textContent = op === 'add' ? 'Add entry' : 'Save correction';
 
             const cancelBtn = document.createElement('button');
             cancelBtn.type = 'button';
-            cancelBtn.className = 'btn btn-outline-light btn-sm rounded-pill px-3';
+            cancelBtn.className = 'ui-btn ui-btn-secondary ui-btn-sm';
             cancelBtn.textContent = 'Cancel';
             cancelBtn.addEventListener('click', () => {
+                draftValues.delete(formKey);
                 openFormKey = null;
+                pendingFocus = { kind: 'trigger', key: formKey };
                 render();
             });
 
@@ -467,8 +571,10 @@ document.addEventListener("DOMContentLoaded", async () => {
             form.addEventListener('submit', async (e) => {
                 e.preventDefault();
                 const value = {};
+                const rawDraft = {};
                 Object.keys(inputs).forEach(k => {
                     const { input, spec } = inputs[k];
+                    rawDraft[k] = input.value;
                     const raw = input.value.trim();
                     if (spec.type === 'number') {
                         value[k] = raw === '' ? null : parseInt(raw, 10);
@@ -480,21 +586,158 @@ document.addEventListener("DOMContentLoaded", async () => {
                         value[k] = raw;
                     }
                 });
+                draftValues.set(formKey, rawDraft);
                 const editObj = { section, op, value };
                 if (op === 'edit') editObj.fact_id = factId;
-                await sendReviewRequest({ action: 'save', edits: [editObj] }, true);
+                await sendReviewRequest({ action: 'save', edits: [editObj] }, true, 'status');
             });
 
             return form;
         }
 
+        function buildSectionCard(sec, items) {
+            const secCard = document.createElement('div');
+            secCard.className = 'fact-section-card';
+            secCard.setAttribute('data-review-section', sec);
+
+            const secHeader = document.createElement('div');
+            secHeader.className = 'fact-section-header';
+            const heading = document.createElement('h3');
+            heading.className = 'fact-section-title';
+            heading.textContent = SECTION_LABELS[sec] || sec;
+
+            const addBtn = document.createElement('button');
+            addBtn.type = 'button';
+            addBtn.className = 'ui-btn ui-btn-secondary ui-btn-sm';
+            addBtn.textContent = '+ Add';
+            addBtn.setAttribute('data-add-section', sec);
+            addBtn.addEventListener('click', () => {
+                if (items.length === 0) emptyDisclosureOpen = true;
+                openFormKey = `add:${sec}`;
+                pendingFocus = { kind: 'first-input' };
+                render();
+            });
+            secHeader.appendChild(heading);
+            secHeader.appendChild(addBtn);
+            secCard.appendChild(secHeader);
+
+            if (items.length === 0) {
+                const empty = document.createElement('p');
+                empty.className = 'dash-score-note mb-0';
+                empty.textContent = 'No entries recorded for this section.';
+                secCard.appendChild(empty);
+            } else {
+                const list = document.createElement('div');
+                list.className = 'd-flex flex-column gap-2';
+                items.forEach(item => {
+                    const row = document.createElement('div');
+                    row.className = 'fact-review-row';
+                    row.setAttribute('data-fact-id', item.fact_id);
+
+                    const top = document.createElement('div');
+                    top.className = 'fact-review-row-main';
+
+                    const textWrap = document.createElement('div');
+                    textWrap.className = 'fact-review-text';
+                    const mainText = document.createElement('div');
+                    mainText.className = item.is_removed ? 'fact-item-removed' : 'fact-item-value';
+                    mainText.textContent = item.is_removed
+                        ? formatValue(sec, item.original)
+                        : formatValue(sec, item.current);
+                    textWrap.appendChild(mainText);
+
+                    const badges = document.createElement('div');
+                    badges.className = 'fact-badges';
+                    if (item.provenance === 'user_corrected') {
+                        badges.appendChild(makeBadge(
+                            item.is_added ? 'Edited by you (added)' : (item.is_removed ? 'Edited by you (excluded)' : 'Edited by you'),
+                            'dash-tag dash-tag-listed',
+                            'bi-pencil'
+                        ));
+                    } else {
+                        badges.appendChild(makeBadge(
+                            'Extracted from resume',
+                            'ui-evidence ui-evidence-candidate ui-evidence-compact',
+                            'bi-person-check'
+                        ));
+                    }
+                    badges.appendChild(makeBadge(
+                        'Not independently verified',
+                        'ui-evidence ui-evidence-unassessed ui-evidence-compact',
+                        'bi-dash-circle'
+                    ));
+                    if (item.source_ref && item.provenance === 'resume_extracted') {
+                        badges.appendChild(makeBadge(item.source_ref, 'evidence-ref-pill'));
+                    }
+                    textWrap.appendChild(badges);
+
+                    if (item.is_edited && !item.is_added && item.original) {
+                        const orig = document.createElement('p');
+                        orig.className = 'dash-score-note mt-1';
+                        orig.textContent = `Original extracted value: ${formatValue(sec, item.original)}`;
+                        textWrap.appendChild(orig);
+                    }
+
+                    const btns = document.createElement('div');
+                    btns.className = 'fact-row-actions';
+                    if (!item.is_removed) {
+                        const editBtn = document.createElement('button');
+                        editBtn.type = 'button';
+                        editBtn.className = 'ui-btn ui-btn-secondary ui-btn-sm';
+                        editBtn.textContent = 'Edit';
+                        editBtn.setAttribute('data-edit-fact', item.fact_id);
+                        editBtn.addEventListener('click', () => {
+                            openFormKey = `edit:${item.fact_id}`;
+                            pendingFocus = { kind: 'first-input' };
+                            render();
+                        });
+                        btns.appendChild(editBtn);
+
+                        const remBtn = document.createElement('button');
+                        remBtn.type = 'button';
+                        remBtn.className = 'ui-btn ui-btn-danger-outline ui-btn-sm';
+                        remBtn.textContent = 'Remove';
+                        remBtn.addEventListener('click', () => {
+                            sendReviewRequest({ action: 'save', edits: [{ section: sec, op: 'remove', fact_id: item.fact_id }] }, true, 'status');
+                        });
+                        btns.appendChild(remBtn);
+                    }
+                    if (item.is_edited && !item.is_added) {
+                        const revertBtn = document.createElement('button');
+                        revertBtn.type = 'button';
+                        revertBtn.className = 'ui-btn ui-btn-secondary ui-btn-sm';
+                        revertBtn.textContent = item.is_removed ? 'Restore' : 'Revert';
+                        revertBtn.addEventListener('click', () => {
+                            sendReviewRequest({ action: 'clear_item', fact_id: item.fact_id }, true, 'status');
+                        });
+                        btns.appendChild(revertBtn);
+                    }
+
+                    top.appendChild(textWrap);
+                    top.appendChild(btns);
+                    row.appendChild(top);
+
+                    if (openFormKey === `edit:${item.fact_id}`) {
+                        row.appendChild(buildInlineForm(sec, 'edit', item.fact_id, item.current || item.original));
+                    }
+                    list.appendChild(row);
+                });
+                secCard.appendChild(list);
+            }
+
+            if (openFormKey === `add:${sec}`) {
+                secCard.appendChild(buildInlineForm(sec, 'add', null, {}));
+            }
+            return secCard;
+        }
+
         function renderConfirmedSummary() {
             const counts = snapshot.counts || {};
             const box = document.createElement('div');
-            box.className = 'p-3 rounded border border-secondary bg-dark-slate';
+            box.className = 'fact-section-card';
 
             const summary = document.createElement('p');
-            summary.className = 'small text-light mb-2';
+            summary.className = 'dash-summary-text mb-3';
             summary.textContent = `Reviewed facts active for downstream preparation: ${counts.total_active || 0} active (${counts.extracted || 0} extracted from resume, ${counts.edited || 0} edited, ${counts.added || 0} added, ${counts.removed || 0} excluded).`;
             box.appendChild(summary);
 
@@ -504,28 +747,31 @@ document.addEventListener("DOMContentLoaded", async () => {
             const editBtn = document.createElement('button');
             editBtn.type = 'button';
             editBtn.id = 'fact-review-edit-btn';
-            editBtn.className = 'btn btn-outline-light btn-sm rounded-pill px-3';
+            editBtn.className = 'ui-btn ui-btn-secondary ui-btn-sm';
             editBtn.textContent = 'Return to review & edit';
             editBtn.addEventListener('click', () => {
                 isEditingMode = true;
                 render();
+                const firstCtrl = container.querySelector('button[data-edit-fact], button[data-add-section], summary');
+                if (firstCtrl) firstCtrl.focus();
             });
             actions.appendChild(editBtn);
 
             const intLink = document.createElement('a');
             intLink.href = '/interview';
-            intLink.className = 'btn btn-ibm-blue btn-sm rounded-pill px-3';
+            intLink.className = 'ui-btn ui-btn-primary ui-btn-sm';
             intLink.textContent = 'Continue to Mock Interview';
             actions.appendChild(intLink);
 
             const codeLink = document.createElement('a');
             codeLink.href = '/coding';
-            codeLink.className = 'btn btn-outline-info btn-sm rounded-pill px-3';
+            codeLink.className = 'ui-btn ui-btn-secondary ui-btn-sm';
             codeLink.textContent = 'Open Coding Practice';
             actions.appendChild(codeLink);
 
             box.appendChild(actions);
             container.appendChild(box);
+            applyPendingFocus();
         }
 
         function render() {
@@ -539,163 +785,84 @@ document.addEventListener("DOMContentLoaded", async () => {
 
             const counts = snapshot.counts || {};
             const metaLine = document.createElement('p');
-            metaLine.className = 'small text-secondary mb-3';
+            metaLine.className = 'dash-score-note mb-3';
+            metaLine.style.maxWidth = 'none';
             metaLine.textContent = `Active facts: ${counts.total_active || 0} (${counts.extracted || 0} extracted, ${counts.edited || 0} edited, ${counts.added || 0} added, ${counts.removed || 0} excluded).`;
             container.appendChild(metaLine);
 
-            const grid = document.createElement('div');
-            grid.className = 'd-flex flex-column gap-3';
-
+            const nonEmptySections = [];
+            const emptySections = [];
             SECTION_ORDER.forEach(sec => {
                 const items = Array.isArray(snapshot.sections[sec]) ? snapshot.sections[sec] : [];
-                const secCard = document.createElement('div');
-                secCard.className = 'p-3 rounded border border-secondary bg-dark-slate';
-                secCard.setAttribute('data-review-section', sec);
-
-                const secHeader = document.createElement('div');
-                secHeader.className = 'd-flex flex-wrap justify-content-between align-items-center gap-2 mb-2';
-                const heading = document.createElement('h3');
-                heading.className = 'h6 font-poppins text-light mb-0';
-                heading.textContent = SECTION_LABELS[sec] || sec;
-                const addBtn = document.createElement('button');
-                addBtn.type = 'button';
-                addBtn.className = 'btn btn-outline-info btn-sm rounded-pill px-3';
-                addBtn.textContent = '+ Add';
-                addBtn.setAttribute('data-add-section', sec);
-                addBtn.addEventListener('click', () => {
-                    openFormKey = `add:${sec}`;
-                    render();
-                });
-                secHeader.appendChild(heading);
-                secHeader.appendChild(addBtn);
-                secCard.appendChild(secHeader);
-
-                if (items.length === 0) {
-                    const empty = document.createElement('p');
-                    empty.className = 'small text-muted mb-0';
-                    empty.textContent = 'No entries recorded for this section.';
-                    secCard.appendChild(empty);
+                const isActiveForm = openFormKey === `add:${sec}` || (openFormKey && openFormKey.startsWith('edit:') && items.some(it => `edit:${it.fact_id}` === openFormKey));
+                if (items.length > 0 || isActiveForm) {
+                    nonEmptySections.push({ sec, items });
                 } else {
-                    const list = document.createElement('div');
-                    list.className = 'd-flex flex-column gap-2';
-                    items.forEach(item => {
-                        const row = document.createElement('div');
-                        row.className = 'fact-review-row p-2 rounded border border-secondary';
-                        row.setAttribute('data-fact-id', item.fact_id);
-
-                        const top = document.createElement('div');
-                        top.className = 'd-flex flex-wrap justify-content-between align-items-start gap-2';
-
-                        const textWrap = document.createElement('div');
-                        textWrap.className = 'flex-grow-1';
-                        const mainText = document.createElement('div');
-                        mainText.className = item.is_removed ? 'small text-muted text-decoration-line-through' : 'small text-light fw-medium';
-                        mainText.textContent = item.is_removed
-                            ? formatValue(sec, item.original)
-                            : formatValue(sec, item.current);
-                        textWrap.appendChild(mainText);
-
-                        const badges = document.createElement('div');
-                        badges.className = 'd-flex flex-wrap gap-1 mt-1';
-                        if (item.provenance === 'user_corrected') {
-                            badges.appendChild(makeBadge(item.is_added ? 'Edited by you (added)' : (item.is_removed ? 'Edited by you (excluded)' : 'Edited by you'), 'bg-warning-subtle text-warning border border-warning'));
-                        } else {
-                            badges.appendChild(makeBadge('Extracted from resume', 'bg-dark-slate border border-info text-info'));
-                        }
-                        badges.appendChild(makeBadge('Not independently verified', 'bg-dark-slate border border-secondary text-secondary'));
-                        if (item.source_ref && item.provenance === 'resume_extracted') {
-                            badges.appendChild(makeBadge(item.source_ref, 'evidence-ref-pill'));
-                        }
-                        textWrap.appendChild(badges);
-
-                        if (item.is_edited && !item.is_added && item.original) {
-                            const orig = document.createElement('p');
-                            orig.className = 'small text-muted mb-0 mt-1';
-                            orig.textContent = `Original extracted value: ${formatValue(sec, item.original)}`;
-                            textWrap.appendChild(orig);
-                        }
-
-                        const btns = document.createElement('div');
-                        btns.className = 'd-flex flex-wrap gap-1';
-                        if (!item.is_removed) {
-                            const editBtn = document.createElement('button');
-                            editBtn.type = 'button';
-                            editBtn.className = 'btn btn-outline-light btn-sm px-2 py-0';
-                            editBtn.textContent = 'Edit';
-                            editBtn.addEventListener('click', () => {
-                                openFormKey = `edit:${item.fact_id}`;
-                                render();
-                            });
-                            btns.appendChild(editBtn);
-
-                            const remBtn = document.createElement('button');
-                            remBtn.type = 'button';
-                            remBtn.className = 'btn btn-outline-danger btn-sm px-2 py-0';
-                            remBtn.textContent = 'Remove';
-                            remBtn.addEventListener('click', () => {
-                                sendReviewRequest({ action: 'save', edits: [{ section: sec, op: 'remove', fact_id: item.fact_id }] }, true);
-                            });
-                            btns.appendChild(remBtn);
-                        }
-                        if (item.is_edited && !item.is_added) {
-                            const revertBtn = document.createElement('button');
-                            revertBtn.type = 'button';
-                            revertBtn.className = 'btn btn-outline-secondary btn-sm px-2 py-0';
-                            revertBtn.textContent = item.is_removed ? 'Restore' : 'Revert';
-                            revertBtn.addEventListener('click', () => {
-                                sendReviewRequest({ action: 'clear_item', fact_id: item.fact_id }, true);
-                            });
-                            btns.appendChild(revertBtn);
-                        }
-
-                        top.appendChild(textWrap);
-                        top.appendChild(btns);
-                        row.appendChild(top);
-
-                        if (openFormKey === `edit:${item.fact_id}`) {
-                            row.appendChild(buildInlineForm(sec, 'edit', item.fact_id, item.current || item.original));
-                        }
-                        list.appendChild(row);
-                    });
-                    secCard.appendChild(list);
+                    emptySections.push({ sec, items });
                 }
-
-                if (openFormKey === `add:${sec}`) {
-                    secCard.appendChild(buildInlineForm(sec, 'add', null, {}));
-                }
-
-                grid.appendChild(secCard);
             });
+
+            if (nonEmptySections.length > 0) {
+                const list = document.createElement('div');
+                list.className = 'fact-section-list';
+                nonEmptySections.forEach(({ sec, items }) => {
+                    list.appendChild(buildSectionCard(sec, items));
+                });
+                container.appendChild(list);
+            }
+
+            if (emptySections.length > 0) {
+                const details = document.createElement('details');
+                details.className = 'ui-disclosure fact-empty-sections';
+                details.id = 'fact-empty-sections-disclosure';
+                if (emptyDisclosureOpen || nonEmptySections.length === 0) {
+                    details.open = true;
+                }
+                details.addEventListener('toggle', () => {
+                    emptyDisclosureOpen = details.open;
+                });
+
+                const summary = document.createElement('summary');
+                summary.className = 'ui-disclosure-summary';
+                summary.textContent = `Add entries to other sections (${emptySections.length} empty)`;
+                details.appendChild(summary);
+
+                const body = document.createElement('div');
+                body.className = 'ui-disclosure-body fact-section-list';
+                emptySections.forEach(({ sec, items }) => {
+                    body.appendChild(buildSectionCard(sec, items));
+                });
+                details.appendChild(body);
+                container.appendChild(details);
+            }
 
             if (Array.isArray(snapshot.ai_inferred) && snapshot.ai_inferred.length > 0) {
                 const aiBox = document.createElement('div');
-                aiBox.className = 'p-3 rounded border border-secondary bg-dark-slate';
+                aiBox.className = 'fact-section-card mt-3';
                 const aiHeading = document.createElement('h3');
-                aiHeading.className = 'h6 font-poppins text-light mb-2';
-                aiHeading.appendChild(document.createTextNode('System-Generated Observations '));
-                aiHeading.appendChild(makeBadge('AI assessment', 'bg-secondary-subtle text-light border border-secondary'));
+                aiHeading.className = 'fact-section-title d-flex flex-wrap align-items-center gap-2 mb-2';
+                aiHeading.appendChild(document.createTextNode('System-Generated Observations'));
+                aiHeading.appendChild(makeBadge('AI assessment', 'ui-evidence ui-evidence-ai ui-evidence-compact', 'bi-stars'));
                 aiBox.appendChild(aiHeading);
                 const aiNote = document.createElement('p');
-                aiNote.className = 'small text-secondary mb-2';
+                aiNote.className = 'dash-score-note mb-2';
+                aiNote.style.maxWidth = 'none';
                 aiNote.textContent = 'These items are system assessments derived from analysis — not source resume facts.';
                 aiBox.appendChild(aiNote);
                 snapshot.ai_inferred.forEach(group => {
                     const p = document.createElement('p');
-                    p.className = 'small text-secondary mb-1';
+                    p.className = 'dash-cat-explanation mb-1';
                     const strong = document.createElement('strong');
-                    strong.className = 'text-light';
                     strong.textContent = `${group.label}: `;
                     p.appendChild(strong);
                     p.appendChild(document.createTextNode((group.values || []).join(', ')));
                     aiBox.appendChild(p);
                 });
-                grid.appendChild(aiBox);
+                container.appendChild(aiBox);
             }
 
-            container.appendChild(grid);
-
             const footer = document.createElement('div');
-            footer.className = 'd-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-3 border-top border-secondary';
+            footer.className = 'fact-footer';
 
             const leftBtns = document.createElement('div');
             leftBtns.className = 'd-flex flex-wrap gap-2';
@@ -703,10 +870,10 @@ document.addEventListener("DOMContentLoaded", async () => {
             const confirmBtn = document.createElement('button');
             confirmBtn.type = 'button';
             confirmBtn.id = 'fact-review-confirm-btn';
-            confirmBtn.className = 'btn btn-ibm-blue rounded-pill px-4';
+            confirmBtn.className = 'ui-btn ui-btn-primary';
             confirmBtn.textContent = 'Confirm & continue with reviewed facts';
             confirmBtn.addEventListener('click', () => {
-                sendReviewRequest({ action: 'confirm', edits: [] }, false);
+                sendReviewRequest({ action: 'confirm', edits: [] }, false, 'edit-btn');
             });
             leftBtns.appendChild(confirmBtn);
 
@@ -714,21 +881,25 @@ document.addEventListener("DOMContentLoaded", async () => {
                 const resetBtn = document.createElement('button');
                 resetBtn.type = 'button';
                 resetBtn.id = 'fact-review-reset-btn';
-                resetBtn.className = 'btn btn-outline-danger rounded-pill px-3';
+                resetBtn.className = 'ui-btn ui-btn-danger-outline';
                 resetBtn.textContent = 'Reset all edits';
                 resetBtn.addEventListener('click', () => {
-                    sendReviewRequest({ action: 'clear_all' }, true);
+                    draftValues.clear();
+                    openFormKey = null;
+                    sendReviewRequest({ action: 'clear_all' }, true, 'status');
                 });
                 leftBtns.appendChild(resetBtn);
             }
 
             const rightNote = document.createElement('span');
-            rightNote.className = 'small text-muted';
+            rightNote.className = 'dash-subtle small';
             rightNote.textContent = 'Stored in this temporary session only.';
 
             footer.appendChild(leftBtns);
             footer.appendChild(rightNote);
             container.appendChild(footer);
+
+            applyPendingFocus();
         }
 
         render();

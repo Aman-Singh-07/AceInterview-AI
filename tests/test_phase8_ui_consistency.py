@@ -23,17 +23,22 @@ def test_unified_design_tokens_and_reduced_motion():
     coding_css = _read_text("static/css/coding.css")
 
     for tok in (
-        "--app-bg: #F7F8FA;",
+        "--app-bg: #F6F7F7;",
         "--surface-primary: #FFFFFF;",
-        "--surface-secondary: #F1F5F9;",
-        "--app-bg: #0D1321;",
-        "--surface-primary: #151E2E;",
-        "--surface-console: #0B1120;",
-        "--border-strong: #5E6F89;",
-        "--status-success: #7EE2A8;",
-        "--status-warning: #FCD34D;",
-        "--status-error: #FCA5A5;",
-        "--status-info: #7DD3FC;",
+        "--surface-secondary: #EEF0F1;",
+        "--surface-elevated: #E4E7E9;",
+        "--surface-console: #F1F3F4;",
+        "--app-bg: #0F1113;",
+        "--surface-primary: #171A1D;",
+        "--surface-secondary: #1F2327;",
+        "--surface-elevated: #282D32;",
+        "--surface-console: #0B0D0E;",
+        "--border-strong: #747E87;",
+        "--border-strong: #6B7580;",
+        "--status-success: #6FD39A;",
+        "--status-warning: #E6BA5C;",
+        "--status-error: #F48C85;",
+        "--status-info: #B8C0C8;",
         "color-scheme: light;",
         "color-scheme: dark;",
         ".nav-pills-compact .nav-link",
@@ -57,7 +62,7 @@ def test_landing_page_and_error_pages_consistency(client):
     assert 'href="/report"' in nav_home
     assert 'href="/planner"' not in nav_home
     assert 'href="/progress-report"' not in nav_home
-    assert "12 verified DSA problems" in home
+    assert "12 DSA problems with Spec Verified specifications" in home
     assert "progress-bar-striped" not in home  # removed misleading decorative 75% bar
 
     not_found = client.get("/nonexistent-phase8-route-xyz")

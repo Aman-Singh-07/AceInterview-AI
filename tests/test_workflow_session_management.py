@@ -235,11 +235,13 @@ def test_state2_uploaded_pending_failed_and_fallback_keep_downstream_locked(app,
     assert "Role-Only Mode" in client.get("/interview").get_data(as_text=True)
     assert 'id="coding-no-resume-notice"' in client.get("/coding").get_data(as_text=True)
 
-    # Full fallback resume -> State 2 stays incomplete & dashboard hides assessment CTAs
+    # Full fallback resume -> State 2 stays incomplete; D1 replaces locked CTA wording with non-blocking links
     fn, _, fb_st = _complete_resume_via_job(client, mock_granite_ai, synthetic_pdf_bytes, quality_override="fallback")
     assert fb_st["is_fallback"] is True
     dash_html = client.get("/dashboard").get_data(as_text=True)
-    assert "Re-upload Resume to Unlock Assessments" in dash_html
+    assert "Re-upload Resume" in dash_html
+    assert "Unlock Assessments" not in dash_html
+    assert 'aria-disabled="true"' not in dash_html
     assert client.post("/api/interview/start", json={"type": "HR", "difficulty": "Easy", "num_questions": 1}).status_code == 400
 
     # Partial resume missing ats_score -> score_is_fallback keeps resume_status fallback
@@ -272,7 +274,7 @@ def test_interview_first_full_six_state_progression(app, client, mock_granite_ai
     # State 5: Coding completed -> Roadmap ready; partial /report hides official readiness
     _complete_coding(client, mock_granite_ai)
     coding_res_html = client.get("/coding/result").get_data(as_text=True)
-    assert "Generate Personalized Roadmap" in coding_res_html
+    assert "Open Preparation Workspace" in coding_res_html
     assert client.get("/roadmap").status_code == 200
     assert 'id="partial-report-notice"' in client.get("/report").get_data(as_text=True)
 
@@ -342,7 +344,13 @@ def test_genuine_zero_scores_count_as_completed_while_unscored_fallback_does_not
     assert rm_zero["report_unlocked"] is True
     rep = client.get("/report")
     assert rep.status_code == 200
-    assert rep.get_data(as_text=True).count('<div class="pr-metric-val">0%</div>') == 4
+    rep_html = rep.get_data(as_text=True)
+    # Phase 1 replaced the 4th AI-Estimated Readiness card with Assessment Coverage (X/3 stages).
+    assert rep_html.count('<div class="pr-metric-val">0%</div>') == 3
+    assert "Assessment Coverage" in rep_html
+    assert '<div class="pr-metric-val">3/3 stages</div>' in rep_html
+    assert "Assessment Average: 0%" in rep_html
+    assert "AI-Estimated Readiness" not in rep_html
 
     # Fallback roadmap result keeps report_unlocked False and omits fake readiness on /report
     with client.session_transaction() as sess:

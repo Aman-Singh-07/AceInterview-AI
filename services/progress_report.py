@@ -543,14 +543,14 @@ def _build_skill_gap_analysis(
 def _build_provenance_matrix() -> List[Dict[str, str]]:
     """Explicit code-grounded provenance reference table (Workstream 1 & 2)."""
     return [
-        {"field": "Target track, language, level, hours, strengths/weaknesses", "source": "session['planner_state'].profile", "generation": "Direct user input", "trust": "User-provided", "limitation": "Session-scoped (expires after 24 h inactivity)."},
+        {"field": "Target track, language, level, hours, strengths/weaknesses", "source": "session['planner_state'].profile", "generation": "Direct user input", "trust": "User-provided", "limitation": "Session-scoped (24 h absolute lifetime from creation/reset; activity does not extend this deadline)."},
         {"field": "Parsed skills, project/education/experience counts", "source": "session['candidate_profile'] / technical_skills", "generation": "AI extraction + source-line checks", "trust": "Resume-derived (unauthenticated)", "limitation": "Not independently verified credentials."},
         {"field": "Resume Match (0–100)", "source": "session['ats_score'] / resume_assessment", "generation": "Deterministic Python rubric over verified claims", "trust": "Server-validated formula", "limitation": "Depends on resume text and extraction completeness."},
         {"field": "Mock Interview (0–100) & feedback", "source": "session['interview_score'] / interview_results", "generation": "AI dimension ratings + Python rubric math", "trust": "AI-generated evaluation", "limitation": "Advisory only; not employer-verified."},
         {"field": "Coding Static Review (0–100) & axes", "source": "session['coding_score'] / last_review", "generation": "LLM static code review", "trust": "AI static review", "limitation": "Code is NOT executed against hidden tests."},
         {"field": "Browser-local practice runs (e.g., 7/7)", "source": "localStorage['ace_practice_history_v1']", "generation": "Browser Web Worker execution", "trust": "Browser-local practice — untrusted", "limitation": "Client-side; never modifies official scores."},
         {"field": "Server-verified DSA assessment", "source": "None", "generation": "Not implemented", "trust": "Not available", "limitation": "No server-side sandboxed execution."},
-        {"field": "DSA roadmap & career-track completion", "source": "session['planner_state'].progress", "generation": "Manual user status update", "trust": "Self-reported", "limitation": "Not demonstrated proficiency; expires after 24 h."},
+        {"field": "DSA roadmap & career-track completion", "source": "session['planner_state'].progress", "generation": "Manual user status update", "trust": "Self-reported", "limitation": "Not demonstrated proficiency; expires after 24 h absolute session lifetime."},
     ]
 
 
@@ -738,10 +738,10 @@ def _build_unassessed_and_skipped(
                   else ("Not Generated" if rm_st == "not_attempted" else rm_st.replace("_", " ").title()))
         )
         items.append({
-            "stage": "AI 90-Day Roadmap Readiness",
+            "stage": "AI 90-Day Roadmap",
             "status": "stale" if official_stages["roadmap_stale"] else rm_st,
             "status_label": rm_label,
-            "note": "AI-estimated readiness is withheld until a current, valid roadmap exists.",
+            "note": "An up-to-date AI 90-day roadmap has not been generated yet.",
         })
 
     if not hr_interview["available"]:
@@ -964,7 +964,7 @@ def build_progress_report(
         "ai_priority_skills": official_stages["roadmap_priority_skills"],
         "provenance": "self_reported",
         "expiration_disclosure": (
-            "Planner state is stored in your server session (expires after 24 hours of inactivity) "
+            "Planner state is stored in your server session (absolute 24-hour lifetime from creation or reset; activity does not extend this deadline) "
             "and does not synchronize across devices or retain permanent historical snapshots."
         ),
         "last_updated": stored_planner.get("updated_at"),

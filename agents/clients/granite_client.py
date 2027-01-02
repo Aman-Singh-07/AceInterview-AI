@@ -153,8 +153,8 @@ def get_ai_provider_status():
             "provider_label": "Not configured",
             "is_custom_endpoint": is_custom_endpoint,
             "message": (
-                "AI service is not configured (ai_not_configured). "
-                "Required provider credentials are missing."
+                "AI features are currently unavailable because provider credentials are not configured. "
+                "Local practice and deterministic planning remain available."
             ),
         }
 

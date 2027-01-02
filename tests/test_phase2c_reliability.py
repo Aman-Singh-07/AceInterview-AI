@@ -339,8 +339,9 @@ def test_deterministic_aggregate_distinct_from_ai_readiness(client, mock_granite
     assert payload["data"]["overall_readiness"] == 84
 
     rep_html = client.get("/report").get_data(as_text=True)
-    assert "AI-Estimated Readiness" in rep_html
-    assert "84%" in rep_html
+    assert "Assessment Coverage" in rep_html
+    assert "3/3 stages" in rep_html
+    assert "AI-Estimated Readiness" not in rep_html
     assert "Assessment Average: 70%" in rep_html
 
 

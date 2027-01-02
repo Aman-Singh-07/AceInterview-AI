@@ -1,5 +1,6 @@
 import os
 from flask import Blueprint, render_template, request, jsonify, current_app, session
+from agents.clients.granite_client import get_ai_provider_status
 from utils.file_validator import (
     validate_file,
     generate_secure_filename,
@@ -86,11 +87,14 @@ def _normalize_seniority(raw_seniority, default='unspecified'):
 @upload_bp.route('/upload', methods=['GET'])
 def render_upload_page():
     """Renders the frontend upload interface without clearing active session state."""
+    ai_status = get_ai_provider_status()
     return render_template(
         'upload.html',
         role_choices=UPLOAD_ROLE_CHOICES,
         max_jd_chars=MAX_JD_CHARS,
         has_active_session=has_active_opportunity_session(),
+        ai_configured=ai_status['configured'],
+        ai_status=ai_status,
     )
 
 
@@ -216,6 +220,11 @@ def render_dashboard():
     force_refresh = request.args.get('refresh') == '1'
 
     check_session_expiration()
+    ai_status = get_ai_provider_status()
+    ai_ctx = {
+        'ai_configured': ai_status['configured'],
+        'ai_status': ai_status,
+    }
 
     # Validate legacy query parameters defensively, never trusting them to select
     # another session's resume or override the server-side target role.
@@ -268,6 +277,7 @@ def render_dashboard():
             data=cached_data,
             evidence_view=evidence_view,
             fact_review=fact_review,
+            **ai_ctx,
         )
 
     # Check existing job state so refresh/back never silently restarts a failed job
@@ -285,6 +295,7 @@ def render_dashboard():
                     can_retry=False,
                     error_message='',
                     resume_expired=False,
+                    **ai_ctx,
                 )
             if existing_job.get('status') == 'failed':
                 session['resume_status'] = STATUS_FAILED
@@ -300,6 +311,7 @@ def render_dashboard():
                     can_retry=can_retry,
                     error_message=existing_job.get('error') or 'We could not analyze your resume. Please try again.',
                     resume_expired=(not file_available),
+                    **ai_ctx,
                 )
 
     if not os.path.isfile(safe_filepath):
@@ -323,6 +335,7 @@ def render_dashboard():
         can_retry=False,
         error_message='',
         resume_expired=False,
+        **ai_ctx,
     )
 
 

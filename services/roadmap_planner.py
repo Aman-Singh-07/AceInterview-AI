@@ -793,11 +793,11 @@ def _build_dsa_roadmap(
                 "Current verified problem bank (12 problems) has 0 exercises for this topic. "
                 "Use external practice or custom local test cases until additional verified problems are added."
             )
-            suggested_practice = "Review core theory and write your own custom practice tests in /coding (user_defined, not curated_verified)."
+            suggested_practice = "Review core theory and write your own custom practice tests in Coding Practice."
         elif len(matched_probs) == 1:
             coverage_status = "limited_coverage"
             coverage_note = "1 curated verified problem is currently available for this topic in the bank; supplement with additional practice for mastery."
-            suggested_practice = f"Start with \"{matched_probs[0]['title']}\" ({matched_probs[0]['problem_id']})" + (f" in {lang}" if lang != "unspecified" else "") + "."
+            suggested_practice = f"Start with \"{matched_probs[0]['title']}\"" + (f" in {lang}" if lang != "unspecified" else "") + "."
         else:
             coverage_status = "supported"
             coverage_note = f"{len(matched_probs)} curated verified problems in the current bank exercise this topic."
@@ -806,7 +806,7 @@ def _build_dsa_roadmap(
         if status == "self_reported_complete":
             next_action = "Completed (self-reported). Revisit only if you mark it Needs Revision."
         elif matched_probs:
-            next_action = f"Open Coding Practice and solve \"{matched_probs[0]['title']}\" ({matched_probs[0]['problem_id']}), then manually update status here."
+            next_action = f"Open Coding Practice and solve \"{matched_probs[0]['title']}\", then manually update status here."
         else:
             next_action = "Study this topic externally and track your progress manually here."
 
@@ -1147,7 +1147,8 @@ def _build_weekly_plan(
             continue
 
         scheduled.append({
-            "day": days[day_idx],
+            "session_index": day_idx,
+            "day": f"Session {day_idx + 1}",
             "is_today": day_idx == 0,
             "id": it["id"],
             "title": it["title"],
@@ -1316,7 +1317,7 @@ def build_planner_state(
         "zero_cost": True,
         "storage_disclosure": (
             "Preferences and self-reported progress are stored in your isolated server session "
-            "(expires after inactivity) and never modify official assessment scores. "
+            "(absolute 24-hour lifetime from session creation or reset; activity does not extend this deadline) and never modify official assessment scores. "
             "No resume/career data is uploaded externally by this planner."
         ),
         "available_tracks": [

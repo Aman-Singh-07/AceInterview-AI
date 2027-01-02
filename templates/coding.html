@@ -1,215 +1,238 @@
 {% extends 'base.html' %}
+{% import 'components/ui_macros.html' as ui %}
 {% block title %}Coding Challenge | AceInterview AI{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/coding.css') }}">
 {% endblock %}
 
 {% block content %}
-<div class="container-fluid py-4 px-3 px-md-4">
+<div class="container-fluid py-4 px-3 px-md-4 coding-page">
+    <div id="coding-live-status" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
 
-    <div id="coding-setup" class="row justify-content-center">
-        <div class="col-xl-11 col-12">
-            <div class="card shadow-lg border-secondary rounded-4 p-3 p-md-4 p-lg-5">
-                <div class="text-center mb-3">
-                    <h1 class="h2 font-poppins fw-bold mb-2">Coding Practice &amp; Challenge Studio</h1>
-                    <p class="text-secondary small mb-3">Practise curated, verified original DSA problems locally in JavaScript, Python, C++, or Java — or generate a separate AI-assisted static-review challenge.</p>
-                    {% if not has_resume_analysis %}
-                    <div class="alert alert-secondary border-secondary py-2 px-3 small mb-3 mx-auto text-start" style="max-width: 760px;" role="status" id="coding-no-resume-notice">
-                        <i class="bi bi-info-circle text-info me-1" aria-hidden="true"></i>
-                        No resume uploaded yet. You can still use the full curated DSA problem bank right away, or <a href="/upload" class="alert-link">upload a resume</a> for role-matched analysis.
-                    </div>
-                    {% endif %}
-                    {% if not code_runner_origin %}
-                    <div class="alert alert-secondary border-warning py-2 px-3 small mb-3 mx-auto text-start" style="max-width: 760px;" role="status" id="coding-runner-unavailable-notice">
-                        <i class="bi bi-exclamation-circle text-warning me-1" aria-hidden="true"></i>
-                        Browser execution runtime is not configured (<code>CODE_RUNNER_ORIGIN</code> unset). You can still browse all curated problems, read hints, and manage test cases; code execution requires a configured runner origin.
-                    </div>
-                    {% endif %}
-                    <div class="d-flex flex-wrap justify-content-center gap-2 mb-3" aria-label="Available execution modes">
-                        <span class="badge mode-badge {{ 'mode-badge-local' if code_runner_origin else 'mode-badge-unavailable' }}">
-                            <i class="bi bi-laptop me-1" aria-hidden="true"></i>Browser Local Execution{% if not code_runner_origin %} (Not Configured){% endif %}
+    <!-- Setup View -->
+    <section id="coding-setup" data-has-resume="{{ '1' if has_resume_analysis else '0' }}" aria-labelledby="coding-setup-heading">
+        <div class="ui-card ui-card-pad-lg coding-setup-shell">
+            <header class="ui-page-header">
+                <div>
+                    <p class="ui-page-eyebrow">Practice Workstation</p>
+                    <h1 id="coding-setup-heading" class="ui-page-title">Coding Practice &amp; Challenge Studio</h1>
+                    <p class="ui-page-subtitle">Practice curated original DSA problems locally in JavaScript, Python, C++, or Java — or generate a separate unexecuted AI static-review challenge.</p>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <a href="/roadmap#study-planner" class="ui-btn ui-btn-secondary ui-btn-sm">
+                        <i class="bi bi-calendar2-check" aria-hidden="true"></i>
+                        <span>Preparation Workspace</span>
+                    </a>
+                </div>
+            </header>
+
+            {% if not has_resume_analysis %}
+            <div class="ui-alert ui-alert-neutral mb-3" role="status" id="coding-no-resume-notice">
+                <i class="bi bi-info-circle ui-alert-icon" aria-hidden="true"></i>
+                <p class="ui-alert-body">No resume uploaded yet. You can still use the full curated DSA problem bank right away, or <a href="/upload" class="coding-inline-link">upload a resume</a> for role-matched analysis.</p>
+            </div>
+            {% endif %}
+
+            {% if not code_runner_origin %}
+            <div class="ui-alert ui-alert-warning mb-3" role="status" id="coding-runner-unavailable-notice">
+                <i class="bi bi-exclamation-triangle ui-alert-icon" aria-hidden="true"></i>
+                <p class="ui-alert-body">Browser code execution is currently unavailable. You can still explore problems, hints, drafts, custom tests, and AI static review (when configured).</p>
+            </div>
+            {% endif %}
+
+            <div class="coding-mode-strip mb-4" aria-label="Available execution modes">
+                <span class="ui-evidence {{ 'ui-evidence-candidate' if code_runner_origin else 'ui-evidence-unassessed' }}" data-evidence-state="{{ 'candidate' if code_runner_origin else 'unassessed' }}">
+                    <i class="bi bi-laptop" aria-hidden="true"></i>
+                    <span>Browser Local Execution{% if not code_runner_origin %} (Not Configured){% endif %}</span>
+                </span>
+                <span class="ui-evidence ui-evidence-ai" data-evidence-state="ai">
+                    <i class="bi bi-stars" aria-hidden="true"></i>
+                    <span>AI Static Code Review (No Execution)</span>
+                </span>
+                <span class="ui-evidence ui-evidence-unassessed" data-evidence-state="unassessed" title="Server-side sandboxed grading is not available in this version.">
+                    <i class="bi bi-lock" aria-hidden="true"></i>
+                    <span>Server-Verified Assessment (Unavailable)</span>
+                </span>
+            </div>
+
+            <div id="coding-setup-error" class="ui-alert ui-alert-error mb-3 d-none" role="alert" tabindex="-1">
+                <i class="bi bi-exclamation-octagon ui-alert-icon" aria-hidden="true"></i>
+                <p class="ui-alert-body" id="coding-setup-error-body"></p>
+            </div>
+
+            <ul class="nav coding-mode-tabs gap-2 mb-4" role="tablist" aria-label="Coding mode selector">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active coding-tab-btn" id="mode-bank-tab" data-bs-toggle="pill" data-bs-target="#mode-bank-pane" type="button" role="tab" aria-controls="mode-bank-pane" aria-selected="true">
+                        <i class="bi bi-collection" aria-hidden="true"></i>
+                        <span>Curated Problem Bank</span>
+                        <span class="ui-evidence ui-evidence-verified ui-evidence-compact">Spec Verified</span>
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link coding-tab-btn" id="mode-ai-tab" data-bs-toggle="pill" data-bs-target="#mode-ai-pane" type="button" role="tab" aria-controls="mode-ai-pane" aria-selected="false">
+                        <i class="bi bi-stars" aria-hidden="true"></i>
+                        <span>AI-Generated Challenge</span>
+                        <span class="ui-evidence ui-evidence-ai ui-evidence-compact">Unverified</span>
+                    </button>
+                </li>
+            </ul>
+
+            <div class="tab-content">
+                <div class="tab-pane fade show active" id="mode-bank-pane" role="tabpanel" aria-labelledby="mode-bank-tab">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 small text-secondary" role="note">
+                        <span>
+                            <i class="bi bi-patch-check me-1" aria-hidden="true"></i>
+                            <strong>Spec Verified</strong> certifies the 12 original problem specifications and 7 public test cases per problem — <strong>not</strong> server-verified hiring scores.
                         </span>
-                        <span class="badge mode-badge mode-badge-ai">
-                            <i class="bi bi-shield-check me-1" aria-hidden="true"></i>AI Static Code Review
-                        </span>
-                        <span class="badge mode-badge mode-badge-unavailable" title="Server-side sandboxed grading is not yet implemented.">
-                            <i class="bi bi-lock me-1" aria-hidden="true"></i>Server-Verified Assessment (Unavailable)
-                        </span>
-                        <a href="/roadmap#study-planner" class="badge mode-badge text-decoration-none bg-dark-slate border border-info text-info">
-                            <i class="bi bi-calendar2-check me-1" aria-hidden="true"></i>Preparation Workspace
-                        </a>
+                        <span id="pb-catalogue-meta" class="font-monospace"></span>
                     </div>
+
+                    <div id="pb-draft-recovery-banner" class="ui-alert ui-alert-neutral mb-3 d-none" role="status">
+                        <i class="bi bi-arrow-counterclockwise ui-alert-icon" aria-hidden="true"></i>
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 w-100">
+                            <div>
+                                <strong id="pb-draft-recovery-title">Saved local draft found</strong>
+                                <span id="pb-draft-recovery-text" class="ms-1"></span>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button type="button" id="pb-draft-resume-btn" class="ui-btn ui-btn-primary ui-btn-sm">Resume Draft</button>
+                                <button type="button" id="pb-draft-discard-btn" class="ui-btn ui-btn-secondary ui-btn-sm">Discard</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="pb-status-banner" class="ui-alert ui-alert-neutral mb-3 d-none" role="status"></div>
+
+                    <div class="row g-2 mb-3 align-items-end">
+                        <div class="col-md-4 col-sm-6">
+                            <label for="pb-search-input" class="form-label coding-field-label mb-1">Search Title or Topic</label>
+                            <input type="search" id="pb-search-input" class="form-control form-control-sm coding-form-control" placeholder="e.g., palindrome, prefix sum, BFS...">
+                        </div>
+                        <div class="col-md-2 col-sm-6">
+                            <label for="pb-filter-diff" class="form-label coding-field-label mb-1">Difficulty</label>
+                            <select id="pb-filter-diff" class="form-select form-select-sm coding-form-control">
+                                <option value="">All Levels</option>
+                                <option value="Easy">Easy</option>
+                                <option value="Medium">Medium</option>
+                                <option value="Hard">Hard</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3 col-sm-6">
+                            <label for="pb-filter-topic" class="form-label coding-field-label mb-1">Algorithm Topic</label>
+                            <select id="pb-filter-topic" class="form-select form-select-sm coding-form-control">
+                                <option value="">All Topics</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2 col-sm-6">
+                            <label for="pb-filter-role" class="form-label coding-field-label mb-1">Role Focus</label>
+                            <select id="pb-filter-role" class="form-select form-select-sm coding-form-control">
+                                <option value="">All Roles</option>
+                            </select>
+                        </div>
+                        <div class="col-md-1 col-12 d-grid">
+                            <button type="button" id="pb-clear-filters-btn" class="ui-btn ui-btn-secondary ui-btn-sm">Reset</button>
+                        </div>
+                    </div>
+
+                    <section id="pb-preview-panel" class="ui-card ui-card-secondary ui-card-pad-md mb-3 d-none" aria-label="Problem preview">
+                        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                            <div>
+                                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                    <h2 class="h5 fw-bold mb-0" id="pb-prev-title">Problem Preview</h2>
+                                    <span class="ui-evidence ui-evidence-verified ui-evidence-compact">Spec Verified</span>
+                                    <span class="coding-meta-chip" id="pb-prev-diff">Easy</span>
+                                    <span class="coding-meta-chip" id="pb-prev-time">15 mins</span>
+                                </div>
+                                <div id="pb-prev-topics" class="d-flex flex-wrap gap-1 mb-1"></div>
+                                <div id="pb-prev-complexity" class="small text-secondary font-monospace"></div>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button type="button" id="pb-prev-start-btn" class="ui-btn ui-btn-primary ui-btn-sm">Start Problem</button>
+                                <button type="button" id="pb-prev-close-btn" class="ui-btn ui-btn-secondary ui-btn-sm">Close</button>
+                            </div>
+                        </div>
+                        <p class="small mb-2" id="pb-prev-statement"></p>
+                        <div class="row g-2 small">
+                            <div class="col-md-6">
+                                <div class="coding-field-label mb-1">Input Format</div>
+                                <div class="coding-info-block" id="pb-prev-input"></div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="coding-field-label mb-1">Output Format</div>
+                                <div class="coding-info-block" id="pb-prev-output"></div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="coding-field-label mb-1">Constraints</div>
+                                <ul class="mb-0 ps-3" id="pb-prev-constraints"></ul>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="coding-field-label mb-1">Examples</div>
+                                <div class="coding-info-block font-monospace pb-pre" id="pb-prev-examples"></div>
+                            </div>
+                        </div>
+                        <div class="small text-secondary mt-2" id="pb-prev-meta"></div>
+                    </section>
+
+                    <div id="pb-loading" class="text-center text-secondary py-4 small">
+                        <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Loading Spec Verified problem catalogue...
+                    </div>
+
+                    <div id="pb-empty-state" class="ui-empty d-none">
+                        <div class="ui-empty-icon" aria-hidden="true"><i class="bi bi-search"></i></div>
+                        <p class="ui-empty-title">No curated problems match your filters</p>
+                        <p class="ui-empty-body">Filters never silently downgrade difficulty or fabricate substitute problems.</p>
+                        <button type="button" id="pb-show-all-btn" class="ui-btn ui-btn-secondary ui-btn-sm">Show All Available Problems</button>
+                    </div>
+
+                    <div id="pb-grid" class="row g-3" role="list" aria-label="Curated DSA problems"></div>
                 </div>
 
-                <ul class="nav nav-pills nav-pills-compact justify-content-center gap-2 mb-4" role="tablist" aria-label="Coding mode selector">
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link active px-3 py-2 small fw-semibold" id="mode-bank-tab" data-bs-toggle="pill" data-bs-target="#mode-bank-pane" type="button" role="tab" aria-controls="mode-bank-pane" aria-selected="true">
-                            <i class="bi bi-collection me-1" aria-hidden="true"></i>Curated Problem Bank <span class="badge bg-success text-light ms-1">Verified</span>
-                        </button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link px-3 py-2 small fw-semibold" id="mode-ai-tab" data-bs-toggle="pill" data-bs-target="#mode-ai-pane" type="button" role="tab" aria-controls="mode-ai-pane" aria-selected="false">
-                            <i class="bi bi-stars me-1" aria-hidden="true"></i>AI-Generated Challenge <span class="badge bg-warning text-dark ms-1">Unverified</span>
-                        </button>
-                    </li>
-                </ul>
-
-                <div class="tab-content">
-                    <div class="tab-pane fade show active" id="mode-bank-pane" role="tabpanel" aria-labelledby="mode-bank-tab">
-                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 small text-secondary" role="note">
-                            <span>
-                                <i class="bi bi-patch-check-fill text-success me-1" aria-hidden="true"></i>
-                                Problems labelled <code>curated_verified</code> certify original problem specifications and public test cases — <strong>not</strong> tamper-proof official hiring scores.
-                            </span>
-                            <span id="pb-catalogue-meta" class="font-monospace text-muted"></span>
-                        </div>
-
-                        <div id="pb-draft-recovery-banner" class="alert alert-secondary border-info py-2 px-3 small mb-3 d-none" role="status" aria-live="polite">
-                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                                <div>
-                                    <i class="bi bi-arrow-counterclockwise text-info me-1" aria-hidden="true"></i>
-                                    <strong id="pb-draft-recovery-title">Saved local draft found</strong>
-                                    <span id="pb-draft-recovery-text" class="text-secondary ms-1"></span>
-                                </div>
-                                <div class="d-flex gap-2">
-                                    <button type="button" id="pb-draft-resume-btn" class="btn btn-sm btn-info fw-semibold py-0 px-2">Resume Draft</button>
-                                    <button type="button" id="pb-draft-discard-btn" class="btn btn-sm btn-outline-secondary py-0 px-2">Discard</button>
-                                </div>
+                <div class="tab-pane fade" id="mode-ai-pane" role="tabpanel" aria-labelledby="mode-ai-tab">
+                    <div class="row justify-content-center">
+                        <div class="col-lg-6 col-md-8">
+                            <div class="ui-alert ui-alert-warning mb-3" role="note">
+                                <i class="bi bi-exclamation-triangle ui-alert-icon" aria-hidden="true"></i>
+                                <p class="ui-alert-body"><strong>AI-Generated — Unverified:</strong> Challenges generated here are tailored dynamically and do <strong>not</strong> include verified problem-bank test suites. You can still write custom tests locally.</p>
                             </div>
-                        </div>
-
-                        <div id="pb-status-banner" class="alert alert-info py-2 px-3 small mb-3 d-none" role="status" aria-live="polite"></div>
-
-                        <div class="row g-2 mb-3 pb-filter-bar align-items-end">
-                            <div class="col-md-4 col-sm-6">
-                                <label for="pb-search-input" class="form-label small text-secondary mb-1">Search Title or Topic</label>
-                                <input type="search" id="pb-search-input" class="form-control form-control-sm border-secondary form-dark" placeholder="e.g., palindrome, prefix sum, BFS...">
+                            {% if not ai_configured %}
+                            <div class="ui-alert ui-alert-neutral mb-3" role="status" id="coding-ai-unconfigured-notice">
+                                <i class="bi bi-plug ui-alert-icon" aria-hidden="true"></i>
+                                <p class="ui-alert-body">AI features are currently unavailable because provider credentials are not configured. Curated problem bank practice works without AI, while AI challenge generation and static review require configured provider credentials.</p>
                             </div>
-                            <div class="col-md-2 col-sm-6">
-                                <label for="pb-filter-diff" class="form-label small text-secondary mb-1">Difficulty</label>
-                                <select id="pb-filter-diff" class="form-select form-select-sm border-secondary form-dark">
-                                    <option value="">All Levels</option>
-                                    <option value="Easy">Easy</option>
-                                    <option value="Medium">Medium</option>
-                                    <option value="Hard">Hard</option>
-                                </select>
-                            </div>
-                            <div class="col-md-3 col-sm-6">
-                                <label for="pb-filter-topic" class="form-label small text-secondary mb-1">Algorithm Topic</label>
-                                <select id="pb-filter-topic" class="form-select form-select-sm border-secondary form-dark">
-                                    <option value="">All Topics</option>
-                                </select>
-                            </div>
-                            <div class="col-md-2 col-sm-6">
-                                <label for="pb-filter-role" class="form-label small text-secondary mb-1">Role Focus</label>
-                                <select id="pb-filter-role" class="form-select form-select-sm border-secondary form-dark">
-                                    <option value="">All Roles</option>
-                                </select>
-                            </div>
-                            <div class="col-md-1 col-12 d-grid">
-                                <button type="button" id="pb-clear-filters-btn" class="btn btn-sm btn-outline-secondary" title="Clear filters">Reset</button>
-                            </div>
-                        </div>
-
-                        <div id="pb-preview-panel" class="card bg-surface border-info p-3 p-md-4 mb-3 d-none" aria-live="polite" aria-label="Problem preview">
-                            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
-                                <div>
-                                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                                        <h2 class="h5 fw-bold text-light mb-0" id="pb-prev-title">Problem Preview</h2>
-                                        <span class="badge bg-success text-light">Curated — Verified</span>
-                                        <span class="badge bg-dark border border-secondary text-info" id="pb-prev-diff">Easy</span>
-                                        <span class="badge bg-dark border border-secondary text-warning" id="pb-prev-time">15 mins</span>
-                                    </div>
-                                    <div id="pb-prev-topics" class="d-flex flex-wrap gap-1 mb-1"></div>
-                                    <div id="pb-prev-complexity" class="small text-secondary font-monospace"></div>
+                            {% endif %}
+                            <form id="coding-form">
+                                <div class="mb-3">
+                                    <label for="code-role" class="form-label coding-field-label">Target Role</label>
+                                    {% if has_resume_analysis %}
+                                    <input type="text" class="form-control coding-form-control" id="code-role" value="{{ target_role }}" readonly aria-describedby="code-role-help">
+                                    <div id="code-role-help" class="form-text text-secondary small">Matched to your analyzed resume target role.</div>
+                                    {% else %}
+                                    <input type="text" class="form-control coding-form-control" id="code-role" value="{{ target_role }}" maxlength="100" aria-describedby="code-role-help">
+                                    <div id="code-role-help" class="form-text text-secondary small">Choose any target role for AI-generated practice (no resume required).</div>
+                                    {% endif %}
                                 </div>
-                                <div class="d-flex gap-2">
-                                    <button type="button" id="pb-prev-start-btn" class="btn btn-sm btn-success fw-semibold px-3">Start Problem</button>
-                                    <button type="button" id="pb-prev-close-btn" class="btn btn-sm btn-outline-secondary">Close</button>
+                                <div class="mb-4">
+                                    <label for="code-diff" class="form-label coding-field-label">Difficulty</label>
+                                    <select class="form-select coding-form-control" id="code-diff">
+                                        <option value="Easy">Easy</option>
+                                        <option value="Medium" selected>Medium</option>
+                                        <option value="Hard">Hard</option>
+                                    </select>
                                 </div>
-                            </div>
-                            <p class="small text-light mb-2" id="pb-prev-statement"></p>
-                            <div class="row g-2 small">
-                                <div class="col-md-6">
-                                    <div class="text-secondary fw-semibold mb-1">Input Format</div>
-                                    <div class="text-light bg-dark-slate p-2 rounded border border-secondary" id="pb-prev-input"></div>
-                                </div>
-                                <div class="col-md-6">
-                                    <div class="text-secondary fw-semibold mb-1">Output Format</div>
-                                    <div class="text-light bg-dark-slate p-2 rounded border border-secondary" id="pb-prev-output"></div>
-                                </div>
-                                <div class="col-md-6">
-                                    <div class="text-secondary fw-semibold mb-1">Constraints</div>
-                                    <ul class="text-light mb-0 ps-3" id="pb-prev-constraints"></ul>
-                                </div>
-                                <div class="col-md-6">
-                                    <div class="text-secondary fw-semibold mb-1">Examples</div>
-                                    <div class="bg-dark-slate p-2 rounded border border-secondary font-monospace text-light pb-pre" id="pb-prev-examples"></div>
-                                </div>
-                            </div>
-                            <div class="small text-secondary mt-2" id="pb-prev-meta"></div>
-                        </div>
-
-                        <div id="pb-loading" class="text-center text-secondary py-4 small">
-                            <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Loading verified problem catalogue...
-                        </div>
-
-                        <div id="pb-empty-state" class="card bg-surface border-secondary p-4 text-center d-none">
-                            <p class="text-light mb-2">No verified curated problems match your current filters.</p>
-                            <p class="small text-secondary mb-3">Filters never silently downgrade difficulty or fabricate substitute problems.</p>
-                            <div>
-                                <button type="button" id="pb-show-all-btn" class="btn btn-sm btn-outline-info">Show All Available Problems</button>
-                            </div>
-                        </div>
-
-                        <div id="pb-grid" class="row g-3" role="list" aria-label="Curated DSA problems"></div>
-                    </div>
-
-                    <div class="tab-pane fade" id="mode-ai-pane" role="tabpanel" aria-labelledby="mode-ai-tab">
-                        <div class="row justify-content-center">
-                            <div class="col-lg-6 col-md-8">
-                                <div class="alert alert-warning py-2 px-3 small mb-3" role="note">
-                                    <i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>
-                                    <strong>AI-Generated — Unverified:</strong> Challenges generated here are tailored dynamically and do <strong>not</strong> include curated verified test suites. You can still write custom <code>user_defined</code> tests locally.
-                                </div>
-                                {% if not ai_configured %}
-                                <div class="alert alert-secondary border-info py-2 px-3 small mb-3" role="status" id="coding-ai-unconfigured-notice">
-                                    <i class="bi bi-plug me-1 text-info" aria-hidden="true"></i>
-                                    AI service is not configured (<code>ai_not_configured</code>). Curated problem bank practice works without AI, while AI challenge generation and static review require configured provider credentials.
-                                </div>
-                                {% endif %}
-                                <form id="coding-form">
-                                    <div class="mb-3">
-                                        <label for="code-role" class="form-label text-secondary">Target Role</label>
-                                        {% if has_resume_analysis %}
-                                        <input type="text" class="form-control border-secondary form-dark" id="code-role" value="{{ target_role }}" readonly aria-describedby="code-role-help">
-                                        <div id="code-role-help" class="form-text text-secondary small">Matched to your analyzed resume target role.</div>
-                                        {% else %}
-                                        <input type="text" class="form-control border-secondary form-dark" id="code-role" value="{{ target_role }}" maxlength="100" aria-describedby="code-role-help">
-                                        <div id="code-role-help" class="form-text text-secondary small">Choose any target role for AI-generated practice (no resume required).</div>
-                                        {% endif %}
-                                    </div>
-                                    <div class="mb-4">
-                                        <label for="code-diff" class="form-label text-secondary">Difficulty</label>
-                                        <select class="form-select border-secondary form-dark" id="code-diff">
-                                            <option value="Easy">Easy</option>
-                                            <option value="Medium" selected>Medium</option>
-                                            <option value="Hard">Hard</option>
-                                        </select>
-                                    </div>
-                                    <button type="submit" id="generate-btn" class="btn btn-ibm-blue w-100 rounded-pill py-2">Generate Personal Challenge</button>
-                                </form>
-                            </div>
+                                <button type="submit" id="generate-btn" class="ui-btn ui-btn-primary ui-btn-lg w-100">Generate Personal Challenge</button>
+                            </form>
                         </div>
                     </div>
                 </div>
             </div>
         </div>
-    </div>
+    </section>
 
-    <div
+    <!-- Active Coding Workstation -->
+    <section
         id="coding-workspace"
         class="d-none flex-column"
+        data-mobile-pane="editor"
         data-runner-origin="{{ code_runner_origin }}"
         data-protocol-version="{{ code_runner_protocol_version }}"
         data-max-code-chars="{{ code_runner_limits.max_code_chars }}"
@@ -221,51 +244,66 @@
         data-timeout-python="{{ code_runner_limits.timeouts_ms.python }}"
         data-timeout-cpp="{{ code_runner_limits.timeouts_ms.cpp }}"
         data-timeout-java="{{ code_runner_limits.timeouts_ms.java }}"
+        aria-labelledby="problem-title"
     >
-        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-2">
-            <div>
+        <header class="coding-ws-header mb-2">
+            <div class="coding-ws-title-group">
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                    <button type="button" id="back-to-bank-btn" class="btn btn-sm btn-outline-secondary py-0 px-2">
-                        <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Problem Bank
+                    <button type="button" id="back-to-bank-btn" class="ui-btn ui-btn-secondary ui-btn-sm">
+                        <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                        <span>Problem Bank</span>
                     </button>
-                    <h2 class="h3 font-poppins fw-bold mb-0" id="problem-title">Problem Title</h2>
-                    <span class="badge bg-warning text-dark" id="problem-provenance-badge">AI-Generated — Unverified</span>
+                    <h1 class="coding-ws-title mb-0" id="problem-title" tabindex="-1">Problem Title</h1>
+                    <span class="ui-evidence ui-evidence-ai ui-evidence-compact" id="problem-provenance-badge" data-evidence-state="ai">AI-Generated — Unverified</span>
                 </div>
                 <div class="d-flex flex-wrap gap-2 align-items-center" aria-label="Execution modes">
-                    <span class="badge mode-badge {{ 'mode-badge-local' if code_runner_origin else 'mode-badge-unavailable' }}" id="mode-local-badge">
-                        <i class="bi bi-laptop me-1" aria-hidden="true"></i>Browser Local Execution
+                    <span class="ui-evidence ui-evidence-compact {{ 'ui-evidence-candidate' if code_runner_origin else 'ui-evidence-unassessed' }}" id="mode-local-badge" data-evidence-state="{{ 'candidate' if code_runner_origin else 'unassessed' }}">
+                        <i class="bi bi-laptop" aria-hidden="true"></i>
+                        <span>Browser Local Execution</span>
                     </span>
-                    <span class="badge mode-badge mode-badge-ai">
-                        <i class="bi bi-shield-check me-1" aria-hidden="true"></i>AI Static Code Review
+                    <span class="ui-evidence ui-evidence-ai ui-evidence-compact" data-evidence-state="ai">
+                        <i class="bi bi-stars" aria-hidden="true"></i>
+                        <span>AI Static Code Review</span>
                     </span>
-                    <span class="badge mode-badge mode-badge-unavailable" aria-disabled="true" title="Server-verified hidden-test grading is unavailable in this version.">
-                        <i class="bi bi-lock me-1" aria-hidden="true"></i>Server-Verified Assessment: Unavailable
+                    <span class="ui-evidence ui-evidence-unassessed ui-evidence-compact" data-evidence-state="unassessed" title="Server-verified hidden-test grading is unavailable in this version.">
+                        <i class="bi bi-lock" aria-hidden="true"></i>
+                        <span>Server-Verified Assessment: Unavailable</span>
                     </span>
                 </div>
             </div>
-            <div class="d-flex flex-wrap align-items-center gap-2">
-                <span class="badge bg-danger text-light px-3 py-2 fs-6" id="timer" aria-label="Remaining time">20:00</span>
-                <label for="language-select" class="visually-hidden">Programming language</label>
-                <select id="language-select" class="form-select border-secondary w-auto form-dark">
-                    <option value="javascript" selected>JavaScript</option>
-                    <option value="python">Python</option>
-                    <option value="cpp">C++</option>
-                    <option value="java">Java</option>
-                </select>
-                <button type="button" id="run-code-btn" class="btn btn-outline-info fw-semibold px-3" {% if not code_runner_origin %}disabled aria-disabled="true"{% endif %}>
-                    <i class="bi bi-play-fill me-1" aria-hidden="true"></i>Run Code
-                </button>
-                <button type="button" id="stop-code-btn" class="btn btn-outline-danger fw-semibold px-3 d-none">
-                    <i class="bi bi-stop-fill me-1" aria-hidden="true"></i>Stop
-                </button>
-                <button type="button" id="reset-runner-btn" class="btn btn-outline-secondary btn-sm" title="Restart isolated runner iframe" {% if not code_runner_origin %}disabled aria-disabled="true"{% endif %}>
-                    <i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span class="visually-hidden">Restart runner</span>
-                </button>
-                <button type="button" id="submit-code-btn" class="btn btn-success fw-bold px-3">
-                    Submit Solution for AI Review
-                </button>
+
+            <div class="coding-ws-toolbar">
+                <div class="coding-exec-group" role="group" aria-label="Browser execution controls">
+                    <span class="coding-timer" id="timer" aria-label="Advisory remaining time">20:00</span>
+                    <label for="language-select" class="visually-hidden">Programming language</label>
+                    <select id="language-select" class="form-select coding-form-control coding-lang-select">
+                        <option value="javascript" selected>JavaScript</option>
+                        <option value="python">Python</option>
+                        <option value="cpp">C++</option>
+                        <option value="java">Java</option>
+                    </select>
+                    <button type="button" id="run-code-btn" class="ui-btn ui-btn-secondary coding-action-btn" {% if not code_runner_origin %}disabled aria-disabled="true"{% endif %}>
+                        <i class="bi bi-play-fill" aria-hidden="true"></i>
+                        <span>Run Code</span>
+                    </button>
+                    <button type="button" id="stop-code-btn" class="ui-btn ui-btn-danger-outline coding-action-btn d-none">
+                        <i class="bi bi-stop-fill" aria-hidden="true"></i>
+                        <span>Stop</span>
+                    </button>
+                    <button type="button" id="reset-runner-btn" class="ui-btn ui-btn-secondary coding-action-btn" title="Restart isolated runner iframe" {% if not code_runner_origin %}disabled aria-disabled="true"{% endif %}>
+                        <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+                        <span class="visually-hidden">Restart runner</span>
+                    </button>
+                </div>
+
+                <div class="coding-review-action-box">
+                    <button type="button" id="submit-code-btn" class="ui-btn ui-btn-primary coding-action-btn">
+                        <span>Submit Solution for AI Review</span>
+                    </button>
+                    <span class="coding-review-microcopy">Sends code to external AI &mdash; does not run tests.</span>
+                </div>
             </div>
-        </div>
+        </header>
 
         <nav class="guided-steps mb-2" aria-label="Recommended practice workflow">
             <span class="guided-step guided-step-active" data-step="understand">1. Understand</span>
@@ -279,115 +317,139 @@
             <span class="guided-step" data-step="review">5. Review</span>
         </nav>
 
-        <div class="alert alert-info py-2 px-3 small mb-2 d-flex align-items-center gap-2 compat-banner" role="note" id="language-compat-notice">
-            <i class="bi bi-info-circle-fill flex-shrink-0" aria-hidden="true"></i>
-            <span id="language-compat-text">Runs in a browser JavaScript Worker. Node.js-specific modules such as fs, process, and require are not supported.</span>
+        <div id="timer-elapsed-notice" class="ui-alert ui-alert-neutral mb-2 d-none" role="status">
+            <i class="bi bi-clock ui-alert-icon" aria-hidden="true"></i>
+            <p class="ui-alert-body">Estimated time elapsed &mdash; keep practicing or submit for AI review when ready.</p>
         </div>
 
-        <div class="row g-3 flex-grow-1 coding-split-row">
-            <div class="col-lg-5 coding-pane">
-                <div class="card bg-dark-slate border-secondary h-100 overflow-auto p-3 p-md-4 custom-scrollbar">
+        <div id="coding-submit-error" class="ui-alert ui-alert-error mb-2 d-none" role="alert" tabindex="-1">
+            <i class="bi bi-exclamation-octagon ui-alert-icon" aria-hidden="true"></i>
+            <p class="ui-alert-body" id="coding-submit-error-body"></p>
+        </div>
+
+        <div class="ui-alert ui-alert-neutral py-2 px-3 small mb-2" role="note" id="language-compat-notice">
+            <i class="bi bi-info-circle ui-alert-icon" aria-hidden="true"></i>
+            <p class="ui-alert-body" id="language-compat-text">Runs in a browser JavaScript Worker. Node.js-specific modules such as fs, process, and require are not supported.</p>
+        </div>
+
+        <!-- Mobile Pane Switcher (hidden on lg+) -->
+        <div class="coding-mobile-switcher d-lg-none mb-2" role="tablist" aria-label="Workspace panels">
+            <button type="button" class="coding-mobile-pane-btn" role="tab" data-target-pane="problem" aria-selected="false">Problem</button>
+            <button type="button" class="coding-mobile-pane-btn active" role="tab" data-target-pane="editor" aria-selected="true">Editor</button>
+            <button type="button" class="coding-mobile-pane-btn" role="tab" data-target-pane="output" aria-selected="false">Output &amp; Tests</button>
+        </div>
+
+        <div class="row g-3 coding-split-row align-items-start">
+            <div class="col-lg-5 coding-pane coding-pane-problem">
+                <div class="ui-card ui-card-pad-md coding-problem-scroll custom-scrollbar">
                     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                        <span class="badge bg-surface border border-secondary text-info" id="prob-diff">Medium</span>
-                        <span class="badge bg-surface border border-secondary text-warning" id="prob-time">20 mins</span>
+                        <span class="coding-meta-chip" id="prob-diff">Medium</span>
+                        <span class="coding-meta-chip" id="prob-time">20 mins</span>
                         <span class="small text-secondary font-monospace" id="prob-complexity"></span>
                     </div>
                     <div id="prob-topics" class="d-flex flex-wrap gap-1 mb-3"></div>
-                    <p class="text-light fs-6" id="prob-desc">Problem description goes here...</p>
+                    <p class="coding-statement mb-3" id="prob-desc">Problem description goes here...</p>
 
                     <div id="prob-io-formats" class="d-none mb-3">
-                        <h3 class="h6 text-secondary mb-1">Input Format</h3>
-                        <p class="text-light small bg-surface p-2 rounded border border-secondary mb-2" id="prob-input-format"></p>
-                        <h3 class="h6 text-secondary mb-1">Output Format</h3>
-                        <p class="text-light small bg-surface p-2 rounded border border-secondary mb-0" id="prob-output-format"></p>
+                        <h2 class="coding-sub-heading">Input Format</h2>
+                        <p class="coding-info-block small mb-2" id="prob-input-format"></p>
+                        <h2 class="coding-sub-heading">Output Format</h2>
+                        <p class="coding-info-block small mb-0" id="prob-output-format"></p>
                     </div>
 
-                    <h3 class="h6 text-secondary mt-3 mb-2">Examples</h3>
-                    <div id="prob-examples" class="bg-surface p-3 rounded font-monospace small mb-3"></div>
+                    <h2 class="coding-sub-heading mt-3">Examples</h2>
+                    <div id="prob-examples" class="coding-info-block font-monospace small mb-3"></div>
 
-                    <h3 class="h6 text-secondary mb-2">Constraints</h3>
-                    <ul id="prob-constraints" class="text-light small"></ul>
+                    <h2 class="coding-sub-heading">Constraints</h2>
+                    <ul id="prob-constraints" class="small mb-3"></ul>
 
-                    <div id="prob-complexity-card" class="bg-surface border border-secondary rounded p-2 px-3 mb-3 small d-none" role="note">
-                        <div class="fw-semibold text-light mb-1">
-                            <i class="bi bi-speedometer2 text-info me-1" aria-hidden="true"></i>Complexity Guidance <span class="text-secondary fw-normal">(Learning Aid — separate from pass/fail)</span>
+                    <div id="prob-complexity-card" class="ui-card ui-card-secondary ui-card-pad-sm mb-3 small d-none" role="note">
+                        <div class="fw-semibold mb-1">
+                            <i class="bi bi-speedometer2 me-1" aria-hidden="true"></i>Complexity Guidance <span class="text-secondary fw-normal">(Learning Aid &mdash; separate from pass/fail)</span>
                         </div>
-                        <div class="font-monospace text-info mb-1" id="prob-complexity-targets"></div>
+                        <div class="font-monospace coding-complexity-targets mb-1" id="prob-complexity-targets"></div>
                         <p class="text-secondary mb-0" id="prob-complexity-explanation"></p>
                     </div>
 
-                    <section class="mt-3 p-3 rounded border border-secondary bg-surface" aria-labelledby="hints-heading">
+                    <section class="ui-card ui-card-secondary ui-card-pad-sm mb-3" aria-labelledby="hints-heading">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                            <h3 class="h6 text-light mb-0" id="hints-heading">
-                                <i class="bi bi-lightbulb text-warning me-1" aria-hidden="true"></i>Progressive Hints
-                                <span class="badge bg-dark border border-secondary text-secondary ms-1" id="hint-progress-badge">0/0</span>
-                            </h3>
+                            <h2 class="coding-sub-heading mb-0" id="hints-heading">
+                                <i class="bi bi-lightbulb me-1" aria-hidden="true"></i>Progressive Hints
+                                <span class="coding-meta-chip ms-1" id="hint-progress-badge">0/0</span>
+                            </h2>
                             <div class="d-flex gap-1">
-                                <button class="btn btn-sm btn-outline-info py-0 px-2" type="button" id="reveal-next-hint-btn" aria-controls="prob-hints">Reveal Next Hint</button>
-                                <button class="btn btn-sm btn-outline-secondary py-0 px-2 d-none" type="button" id="reset-hints-btn">Hide All</button>
+                                <button class="ui-btn ui-btn-secondary ui-btn-sm" type="button" id="reveal-next-hint-btn" aria-controls="prob-hints">Reveal Next Hint</button>
+                                <button class="ui-btn ui-btn-ghost ui-btn-sm d-none" type="button" id="reset-hints-btn">Hide All</button>
                             </div>
                         </div>
                         <p class="small text-secondary mb-2" id="hints-empty-note">Hints stay hidden until you ask for them. No reference solution is exposed here.</p>
-                        <ol id="prob-hints" class="mb-0 ps-3 small text-light" aria-live="polite"></ol>
+                        <ol id="prob-hints" class="mb-0 ps-3 small"></ol>
                     </section>
 
-                    <div class="privacy-disclosure mt-4 p-3 rounded border border-secondary bg-surface small" role="note">
-                        <div class="fw-semibold text-light mb-1">
-                            <i class="bi bi-shield-lock text-ibm-blue me-1" aria-hidden="true"></i>Execution Modes &amp; Privacy Disclosure
+                    <details class="ui-disclosure coding-disclosure" role="note">
+                        <summary class="ui-disclosure-summary">Execution Modes, Local Storage &amp; Privacy</summary>
+                        <div class="ui-disclosure-body small text-secondary">
+                            <ul class="mb-0 ps-3 d-flex flex-column gap-1">
+                                <li><strong>Run Code &amp; Run Tests (Browser-Local):</strong> Source code, custom stdin, test definitions, and stdout/stderr stay inside your browser and separate-origin runner iframe. They are never sent to Flask during local runs and never count as official scores.</li>
+                                <li><strong>Submit Solution for AI Review (AI-assisted static review):</strong> Sends your code to Flask and a heuristic contact-redacted copy to the configured external AI provider. Your code is reviewed for logic, syntax, readability and complexity without being executed. <em>Static AI review only &mdash; your code is not compiled, executed, or tested against hidden server tests.</em> Redaction is incomplete; names, comments, and unstructured personal data may remain. We do not promise provider-side deletion or zero retention.</li>
+                                <li><strong>Server-Verified Assessment:</strong> Unavailable in this version.</li>
+                                <li><strong>Browser Storage:</strong> Personal drafts (<code>ace_practice_drafts_v1</code>), custom tests (<code>ace_practice_tests_v1</code>), and practice history (<code>ace_practice_history_v1</code>) are stored in <code>localStorage</code> on this device. <strong>Start Fresh</strong> clears those personal keys plus <code>ace_local_practice_last_run_v1</code> while keeping reusable public problem-bank metadata caches.</li>
+                            </ul>
                         </div>
-                        <ul class="text-secondary mb-0 ps-3">
-                            <li class="mb-1"><strong>Run Code:</strong> One local execution inside a separate-origin sandboxed browser runner. Code never leaves your browser.</li>
-                            <li class="mb-1"><strong>Run Tests:</strong> Deterministic local comparison against your <code>user_defined</code> or <code>curated_verified</code> test cases. Practice results are not tamper-proof and never affect official scores.</li>
-                            <li class="mb-1"><strong>Submit Solution for AI Review (AI-assisted static review):</strong> Your code is reviewed for logic, syntax, readability and complexity without being executed. Submitting sends your code to the AceInterview Flask server and the configured external AI provider with server-side PII redaction; it is not checked against hidden server tests.</li>
-                            <li><strong>Server-Verified Assessment:</strong> Unavailable in this version.</li>
-                        </ul>
-                    </div>
+                    </details>
                 </div>
             </div>
 
-            <div class="col-lg-7 coding-pane d-flex flex-column gap-2">
-                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <label for="code-editor" class="small text-secondary mb-0">Code Editor (max {{ code_runner_limits.max_code_chars }} chars · <span class="text-muted">Ctrl+Enter runs tests</span>)</label>
-                    <div class="d-flex align-items-center gap-3">
-                        <span id="draft-save-indicator" class="small text-muted font-monospace" aria-live="polite"></span>
-                        <button type="button" id="load-starter-btn" class="btn btn-link btn-sm text-info p-0 text-decoration-none">Load starter template</button>
+            <div class="col-lg-7 coding-pane coding-pane-right d-flex flex-column gap-3">
+                <div class="coding-editor-block">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+                        <label for="code-editor" class="coding-field-label mb-0">Code Editor <span class="coding-optional-tag">(max {{ code_runner_limits.max_code_chars }} chars)</span></label>
+                        <div class="d-flex flex-wrap align-items-center gap-3">
+                            <div class="form-check form-check-inline mb-0 small">
+                                <input class="form-check-input" type="checkbox" id="editor-tab-indent-toggle">
+                                <label class="form-check-label text-secondary" for="editor-tab-indent-toggle">Tab inserts 4 spaces</label>
+                            </div>
+                            <span id="draft-save-indicator" class="small text-secondary font-monospace"></span>
+                            <button type="button" id="load-starter-btn" class="ui-btn ui-btn-ghost ui-btn-sm py-0 px-1">Load starter</button>
+                        </div>
                     </div>
+                    <textarea id="code-editor" class="form-control font-monospace coding-form-control coding-editor-input custom-scrollbar" spellcheck="false" aria-describedby="editor-shortcut-hint" placeholder="// Write your solution here..."></textarea>
+                    <p id="editor-shortcut-hint" class="small text-secondary mt-1 mb-0">Ctrl+Enter runs Console code &middot; Tab moves focus (enable &ldquo;Tab inserts 4 spaces&rdquo; to indent; press Esc to exit indentation mode).</p>
                 </div>
-                <textarea id="code-editor" class="form-control font-monospace p-3 border-secondary custom-scrollbar form-dark" spellcheck="false" placeholder="// Write your solution here..."></textarea>
 
-                <div class="card bg-dark-slate border-secondary p-3 runner-console-card" id="runner-panel">
+                <div class="ui-card ui-card-secondary ui-card-pad-md runner-console-card" id="runner-panel">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                        <ul class="nav nav-pills nav-pills-compact gap-1" role="tablist" aria-label="Coding output and practice tests">
+                        <ul class="nav coding-output-tabs gap-1" role="tablist" aria-label="Coding output and practice tests">
                             <li class="nav-item" role="presentation">
-                                <button class="nav-link active py-1 px-3 small" id="tab-console-btn" data-bs-toggle="pill" data-bs-target="#tab-console" type="button" role="tab" aria-controls="tab-console" aria-selected="true">
+                                <button class="nav-link active coding-subtab-btn" id="tab-console-btn" data-bs-toggle="pill" data-bs-target="#tab-console" type="button" role="tab" aria-controls="tab-console" aria-selected="true">
                                     Console (Run Code)
                                 </button>
                             </li>
                             <li class="nav-item" role="presentation">
-                                <button class="nav-link py-1 px-3 small" id="tab-tests-btn" data-bs-toggle="pill" data-bs-target="#tab-tests" type="button" role="tab" aria-controls="tab-tests" aria-selected="false">
-                                    Practice Tests <span class="badge bg-surface border border-secondary text-info ms-1" id="practice-tab-count">0/10</span>
+                                <button class="nav-link coding-subtab-btn" id="tab-tests-btn" data-bs-toggle="pill" data-bs-target="#tab-tests" type="button" role="tab" aria-controls="tab-tests" aria-selected="false">
+                                    Practice Tests <span class="coding-meta-chip ms-1" id="practice-tab-count">0/10</span>
                                 </button>
                             </li>
                         </ul>
                         <div class="d-flex align-items-center gap-2 small">
-                            <span id="runner-loading-spinner" class="spinner-border spinner-border-sm text-info d-none" role="status" aria-hidden="true"></span>
-                            <span id="runner-status-text" class="text-secondary font-monospace" aria-live="polite">
-                                {% if code_runner_origin %}Runner idle — select a language to prepare.{% else %}Browser runner not configured (CODE_RUNNER_ORIGIN unset).{% endif %}
+                            <span id="runner-loading-spinner" class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
+                            <span id="runner-status-text" class="text-secondary font-monospace">
+                                {% if code_runner_origin %}Runner idle &mdash; select a language to prepare.{% else %}Browser code execution is currently unavailable. You can still explore problems and hints.{% endif %}
                             </span>
                         </div>
                     </div>
 
-                    <div id="runner-alert-banner" class="alert alert-warning py-2 px-3 small mb-2 d-none" role="alert"></div>
+                    <div id="runner-alert-banner" class="ui-alert ui-alert-warning mb-2 d-none" role="alert"></div>
 
-                    <div id="runner-recovery-bar" class="card bg-surface border-warning p-2 px-3 mb-2 small d-none" role="region" aria-label="Execution recovery">
+                    <div id="runner-recovery-bar" class="ui-card ui-card-pad-sm mb-2 small coding-recovery-bar d-none" role="region" aria-label="Execution recovery">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                             <div>
-                                <strong class="text-warning" id="runner-recovery-title">Recovery Action Available</strong>
+                                <strong id="runner-recovery-title">Recovery Action Available</strong>
                                 <span class="text-secondary ms-1" id="runner-recovery-text"></span>
                             </div>
                             <div class="d-flex gap-2">
-                                <button type="button" id="recovery-restart-btn" class="btn btn-sm btn-outline-warning py-0 px-2 d-none">Restart Runner</button>
-                                <button type="button" id="recovery-dismiss-btn" class="btn btn-sm btn-outline-secondary py-0 px-2">Dismiss</button>
+                                <button type="button" id="recovery-restart-btn" class="ui-btn ui-btn-secondary ui-btn-sm d-none">Restart Runner</button>
+                                <button type="button" id="recovery-dismiss-btn" class="ui-btn ui-btn-ghost ui-btn-sm">Dismiss</button>
                             </div>
                         </div>
                     </div>
@@ -395,25 +457,25 @@
                     <div class="tab-content">
                         <div class="tab-pane fade show active" id="tab-console" role="tabpanel" aria-labelledby="tab-console-btn">
                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 small">
-                                <span id="runner-practice-badge" class="badge bg-surface border border-secondary text-secondary d-none">Local Practice Run</span>
-                                <span id="runner-duration" class="text-secondary font-monospace">Duration: —</span>
+                                <span id="runner-practice-badge" class="ui-evidence ui-evidence-candidate ui-evidence-compact d-none">Browser-local output &mdash; Not Server-Verified</span>
+                                <span id="runner-duration" class="text-secondary font-monospace">Duration: &mdash;</span>
                             </div>
                             <div class="row g-2">
                                 <div class="col-12">
-                                    <label for="runner-stdin" class="form-label small text-secondary mb-1">Custom Standard Input (stdin)</label>
-                                    <textarea id="runner-stdin" class="form-control font-monospace form-dark custom-scrollbar runner-io-box" rows="2" placeholder="Optional input lines for your program..."></textarea>
+                                    <label for="runner-stdin" class="form-label coding-field-label mb-1">Custom Standard Input (stdin)</label>
+                                    <textarea id="runner-stdin" class="form-control font-monospace coding-form-control custom-scrollbar runner-io-box" rows="2" placeholder="Optional input lines for your program..."></textarea>
                                 </div>
                                 <div class="col-md-6">
                                     <div class="d-flex justify-content-between align-items-center mb-1">
-                                        <span class="small text-secondary">Output (stdout)</span>
-                                        <span id="runner-stdout-meta" class="small text-muted font-monospace"></span>
+                                        <span class="small fw-semibold">Output (stdout)</span>
+                                        <span id="runner-stdout-meta" class="small text-secondary font-monospace"></span>
                                     </div>
                                     <pre id="runner-stdout" class="runner-output-box font-monospace small mb-0 custom-scrollbar" tabindex="0" aria-label="Program standard output"></pre>
                                 </div>
                                 <div class="col-md-6">
                                     <div class="d-flex justify-content-between align-items-center mb-1">
-                                        <span class="small text-secondary">Errors / Compile Diagnostics (stderr)</span>
-                                        <span id="runner-stderr-meta" class="small text-muted font-monospace"></span>
+                                        <span class="small fw-semibold">Errors / Compile Diagnostics (stderr)</span>
+                                        <span id="runner-stderr-meta" class="small text-secondary font-monospace"></span>
                                     </div>
                                     <pre id="runner-stderr" class="runner-output-box runner-stderr-box font-monospace small mb-0 custom-scrollbar" tabindex="0" aria-label="Program standard error and diagnostics"></pre>
                                 </div>
@@ -422,50 +484,49 @@
 
                         <div class="tab-pane fade" id="tab-tests" role="tabpanel" aria-labelledby="tab-tests-btn">
                             <div class="small text-secondary mb-2" role="note">
-                                <i class="bi bi-info-circle me-1 text-info" aria-hidden="true"></i>
-                                Curated tests are read-only <code>curated_verified</code> public cases (<strong>Curated Public Test</strong>); you can duplicate any curated case into editable <code>user_defined</code> tests (<strong>My Custom Test</strong>). AI-generated problem examples are never automatically treated as verified judge tests.
+                                <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+                                Curated tests are read-only verified public cases (<strong>Curated Public Test</strong>); you can duplicate any case into editable custom tests (<strong>My Custom Test</strong>) and run custom or verified public test cases locally. AI-generated problem examples are never treated as verified judge tests.
                             </div>
 
                             <div class="d-flex flex-wrap gap-2 mb-2 align-items-center">
-                                <button type="button" id="tc-add-btn" class="btn btn-sm btn-outline-info">
-                                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add Test Case
+                                <button type="button" id="tc-add-btn" class="ui-btn ui-btn-secondary ui-btn-sm">
+                                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                                    <span>Add Test Case</span>
                                 </button>
-                                <button type="button" id="tc-run-all-btn" class="btn btn-sm btn-info fw-semibold" {% if not code_runner_origin %}disabled aria-disabled="true"{% endif %}>
-                                    <i class="bi bi-play-circle-fill me-1" aria-hidden="true"></i>Run All Tests
+                                <button type="button" id="tc-run-all-btn" class="ui-btn ui-btn-primary ui-btn-sm" {% if not code_runner_origin %}disabled aria-disabled="true"{% endif %}>
+                                    <i class="bi bi-play-circle-fill" aria-hidden="true"></i>
+                                    <span>Run All Tests</span>
                                 </button>
-                                <button type="button" id="tc-stop-btn" class="btn btn-sm btn-outline-danger d-none">
-                                    <i class="bi bi-stop-fill me-1" aria-hidden="true"></i>Stop Tests
+                                <button type="button" id="tc-stop-btn" class="ui-btn ui-btn-danger-outline ui-btn-sm d-none">
+                                    <i class="bi bi-stop-fill" aria-hidden="true"></i>
+                                    <span>Stop Tests</span>
                                 </button>
-                                <button type="button" id="tc-clear-results-btn" class="btn btn-sm btn-outline-secondary">
-                                    Clear Results
-                                </button>
-                                <button type="button" id="tc-restore-btn" class="btn btn-sm btn-outline-secondary">
-                                    Restore Saved
-                                </button>
+                                <button type="button" id="tc-clear-results-btn" class="ui-btn ui-btn-secondary ui-btn-sm">Clear Results</button>
+                                <button type="button" id="tc-restore-btn" class="ui-btn ui-btn-ghost ui-btn-sm">Restore Saved</button>
                             </div>
 
-                            <div id="tc-storage-notice" class="alert alert-warning py-1 px-2 small mb-2 d-none" role="alert"></div>
+                            <div id="tc-storage-notice" class="ui-alert ui-alert-warning py-2 px-3 small mb-2 d-none" role="alert"></div>
 
-                            <div id="tc-progress-wrap" class="mb-2 d-none" aria-live="polite">
+                            <div id="tc-progress-wrap" class="mb-2 d-none">
                                 <div class="d-flex justify-content-between small text-secondary mb-1">
                                     <span id="tc-progress-text">Preparing test run...</span>
                                     <span id="tc-progress-count" class="font-monospace">0 / 0</span>
                                 </div>
-                                <div class="progress bg-surface tc-progress-bar">
-                                    <div id="tc-progress-bar" class="progress-bar bg-info" role="progressbar" aria-label="Local practice test progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+                                <div class="progress tc-progress-bar">
+                                    <div id="tc-progress-bar" class="progress-bar coding-progress-fill" role="progressbar" aria-label="Local practice test progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
                                 </div>
                             </div>
 
-                            <div id="tc-editor-card" class="card bg-surface border-secondary p-3 mb-2 d-none" aria-label="Test case editor">
-                                <h3 class="h6 text-light mb-2" id="tc-editor-title">Add Custom Test Case</h3>
+                            <div id="tc-editor-card" class="ui-card ui-card-pad-md mb-2 d-none" aria-label="Test case editor">
+                                <h2 class="coding-sub-heading mb-2" id="tc-editor-title">Add Custom Test Case</h2>
                                 <div class="row g-2">
                                     <div class="col-md-7">
-                                        <label for="tc-name-input" class="form-label small text-secondary mb-1">Test Case Name (max 100 chars)</label>
-                                        <input type="text" id="tc-name-input" class="form-control form-control-sm form-dark" maxlength="100" placeholder="e.g., Basic two-pair input">
+                                        <label for="tc-name-input" class="form-label coding-field-label mb-1">Test Case Name (max 100 chars)</label>
+                                        <input type="text" id="tc-name-input" class="form-control form-control-sm coding-form-control" maxlength="100" placeholder="e.g., Basic two-pair input">
                                     </div>
                                     <div class="col-md-5">
-                                        <label for="tc-mode-select" class="form-label small text-secondary mb-1">Comparison Mode</label>
-                                        <select id="tc-mode-select" class="form-select form-select-sm form-dark">
+                                        <label for="tc-mode-select" class="form-label coding-field-label mb-1">Comparison Mode</label>
+                                        <select id="tc-mode-select" class="form-select form-select-sm coding-form-control">
                                             <option value="exact">Exact (byte-for-byte)</option>
                                             <option value="normalized_lines" selected>Normalized lines</option>
                                             <option value="tokens">Ordered tokens</option>
@@ -473,53 +534,55 @@
                                         </select>
                                     </div>
                                     <div class="col-md-6 tc-float-opts d-none">
-                                        <label for="tc-abstol-input" class="form-label small text-secondary mb-1">Absolute Tolerance (0..0.1)</label>
-                                        <input type="number" id="tc-abstol-input" class="form-control form-control-sm form-dark" step="any" min="0" max="0.1" value="0.000001">
+                                        <label for="tc-abstol-input" class="form-label coding-field-label mb-1">Absolute Tolerance (0..0.1)</label>
+                                        <input type="number" id="tc-abstol-input" class="form-control form-control-sm coding-form-control" step="any" min="0" max="0.1" value="0.000001">
                                     </div>
                                     <div class="col-md-6 tc-float-opts d-none">
-                                        <label for="tc-reltol-input" class="form-label small text-secondary mb-1">Relative Tolerance (0..0.1)</label>
-                                        <input type="number" id="tc-reltol-input" class="form-control form-control-sm form-dark" step="any" min="0" max="0.1" value="0.000001">
+                                        <label for="tc-reltol-input" class="form-label coding-field-label mb-1">Relative Tolerance (0..0.1)</label>
+                                        <input type="number" id="tc-reltol-input" class="form-control form-control-sm coding-form-control" step="any" min="0" max="0.1" value="0.000001">
                                     </div>
                                     <div class="col-12">
-                                        <label for="tc-desc-input" class="form-label small text-secondary mb-1">Optional Description (max 400 chars)</label>
-                                        <input type="text" id="tc-desc-input" class="form-control form-control-sm form-dark" maxlength="400" placeholder="What edge case does this test check?">
+                                        <label for="tc-desc-input" class="form-label coding-field-label mb-1">Optional Description (max 400 chars)</label>
+                                        <input type="text" id="tc-desc-input" class="form-control form-control-sm coding-form-control" maxlength="400" placeholder="What edge case does this test check?">
                                     </div>
                                     <div class="col-md-6">
-                                        <label for="tc-stdin-input" class="form-label small text-secondary mb-1">Standard Input (stdin, max 65,536 B)</label>
-                                        <textarea id="tc-stdin-input" class="form-control form-control-sm font-monospace form-dark custom-scrollbar runner-io-box" rows="3" placeholder="Input lines (empty is valid)..."></textarea>
+                                        <label for="tc-stdin-input" class="form-label coding-field-label mb-1">Standard Input (stdin, max 65,536 B)</label>
+                                        <textarea id="tc-stdin-input" class="form-control form-control-sm font-monospace coding-form-control custom-scrollbar runner-io-box" rows="3" placeholder="Input lines (empty is valid)..."></textarea>
                                     </div>
                                     <div class="col-md-6">
-                                        <label for="tc-expected-input" class="form-label small text-secondary mb-1">Expected Output (stdout, max 65,536 B)</label>
-                                        <textarea id="tc-expected-input" class="form-control form-control-sm font-monospace form-dark custom-scrollbar runner-io-box" rows="3" placeholder="Expected stdout (empty is valid)..."></textarea>
+                                        <label for="tc-expected-input" class="form-label coding-field-label mb-1">Expected Output (stdout, max 65,536 B)</label>
+                                        <textarea id="tc-expected-input" class="form-control form-control-sm font-monospace coding-form-control custom-scrollbar runner-io-box" rows="3" placeholder="Expected stdout (empty is valid)..."></textarea>
                                     </div>
                                 </div>
-                                <div id="tc-editor-error" class="small text-danger mt-2 d-none" role="alert"></div>
+                                <div id="tc-editor-error" class="ui-alert ui-alert-error mt-2 py-2 px-3 small d-none" role="alert"></div>
                                 <div class="d-flex gap-2 mt-2">
-                                    <button type="button" id="tc-save-btn" class="btn btn-sm btn-success">Save Test Case</button>
-                                    <button type="button" id="tc-cancel-edit-btn" class="btn btn-sm btn-outline-secondary">Cancel</button>
+                                    <button type="button" id="tc-save-btn" class="ui-btn ui-btn-primary ui-btn-sm">Save Test Case</button>
+                                    <button type="button" id="tc-cancel-edit-btn" class="ui-btn ui-btn-secondary ui-btn-sm">Cancel</button>
                                 </div>
                             </div>
 
-                            <div id="tc-summary-card" class="card bg-surface border-info p-3 mb-2 d-none" aria-live="polite">
+                            <div id="tc-summary-card" class="ui-card ui-card-pad-md mb-2 d-none">
                                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
-                                    <h3 class="h6 text-light mb-0 fw-bold">Local Practice Results — Browser Evaluated</h3>
-                                    <span id="tc-summary-pct" class="badge bg-info text-dark fs-6 font-monospace">—</span>
+                                    <h2 class="coding-sub-heading mb-0">Local Practice Results — Browser Evaluated</h2>
+                                    <span id="tc-summary-pct" class="coding-summary-badge font-monospace">&mdash;</span>
                                 </div>
                                 <div class="d-flex flex-wrap gap-3 small text-secondary font-monospace mb-2" id="tc-summary-metrics"></div>
-                                <p class="small text-warning mb-0">
-                                    <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
+                                <p class="small text-secondary mb-0">
+                                    <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
                                     These results are generated in your browser and are intended for personal practice. They are not tamper-proof, server-verified hiring assessment results.
                                 </p>
                             </div>
 
-                            <div id="tc-list" class="d-flex flex-column gap-2" role="list" aria-label="Custom local test cases"></div>
-                            <p id="tc-empty-state" class="small text-muted mb-2 mt-1">
+                            <div id="tc-list" class="d-flex flex-column gap-2" role="list" aria-label="Local practice test cases"></div>
+                            <p id="tc-empty-state" class="small text-secondary mb-2 mt-1">
                                 No custom test cases yet. Click <strong>Add Test Case</strong> to create up to 10 local tests for this problem.
                             </p>
 
-                            <details id="tc-history-details" class="mt-2">
-                                <summary class="small text-secondary tc-history-summary">Local Practice History (browser-only, no source code saved)</summary>
-                                <div id="tc-history-list" class="small text-secondary mt-2"></div>
+                            <details id="tc-history-details" class="ui-disclosure coding-disclosure mt-2">
+                                <summary class="ui-disclosure-summary">Local Practice History (browser-only, no source code saved)</summary>
+                                <div class="ui-disclosure-body">
+                                    <div id="tc-history-list" class="small text-secondary"></div>
+                                </div>
                             </details>
                         </div>
                     </div>
@@ -528,7 +591,7 @@
         </div>
 
         <div id="runner-frame-host" class="runner-frame-host" aria-hidden="true"></div>
-    </div>
+    </section>
 </div>
 {% endblock %}
 

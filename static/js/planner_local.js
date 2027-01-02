@@ -81,6 +81,7 @@ export function formatProvenanceLabel(code) {
     case 'user_provided': return 'User-provided';
     case 'session_extracted': return 'From analyzed resume';
     case 'self_reported': return 'Self-reported';
+    case 'curriculum_graph': return 'Skill prerequisite order';
     case 'browser_local_untrusted': return 'Browser-local · Untrusted';
     case 'server_verified': return 'Deterministic server check';
     case 'ai_static_review': return 'AI static review';
@@ -91,4 +92,47 @@ export function formatProvenanceLabel(code) {
     case 'not_provided': return 'Not provided';
     default: return String(code || 'Unspecified');
   }
+}
+
+const LOCAL_INTENSITY_OFFSETS = Object.freeze({
+  light: Object.freeze([0, 2, 4, 5]),
+  balanced: Object.freeze([0, 1, 3, 4, 5]),
+  focused: Object.freeze([0, 1, 2, 3, 4, 5]),
+});
+
+/**
+ * Computes browser-local calendar dates for weekly session slots so slot 0 is
+ * always the user's real local "Today" (never hardcoded Monday or server UTC).
+ * Uses local year/month/day arithmetic to stay accurate across DST boundaries.
+ */
+export function buildLocalScheduleDates(sessionCount, now = new Date(), intensity = 'balanced', locale = undefined) {
+  const count = Number.isInteger(sessionCount) && sessionCount > 0 ? sessionCount : 0;
+  if (count === 0) return [];
+  const base = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+  const baseYear = base.getFullYear();
+  const baseMonth = base.getMonth();
+  const baseDay = base.getDate();
+  const offsets = LOCAL_INTENSITY_OFFSETS[intensity] || LOCAL_INTENSITY_OFFSETS.balanced;
+  const fmt = new Intl.DateTimeFormat(locale, { weekday: 'short', month: 'short', day: 'numeric' });
+  const dayFmt = new Intl.DateTimeFormat(locale, { weekday: 'short' });
+
+  const out = [];
+  let prevOffset = 0;
+  for (let i = 0; i < count; i += 1) {
+    const offset = i < offsets.length ? offsets[i] : prevOffset + 1;
+    prevOffset = offset;
+    const dt = new Date(baseYear, baseMonth, baseDay + offset);
+    const yyyy = String(dt.getFullYear());
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    const dd = String(dt.getDate()).padStart(2, '0');
+    out.push({
+      sessionIndex: i,
+      offsetDays: offset,
+      isToday: offset === 0,
+      weekday: dayFmt.format(dt),
+      label: fmt.format(dt),
+      localDateKey: `${yyyy}-${mm}-${dd}`,
+    });
+  }
+  return out;
 }

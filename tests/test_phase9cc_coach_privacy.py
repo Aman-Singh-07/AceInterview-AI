@@ -52,7 +52,8 @@ def test_provider_status_dynamic_and_never_exposes_secrets(monkeypatch):
     st_off = gc.get_ai_provider_status()
     assert st_off["configured"] is False
     assert st_off["availability_state"] == "ai_not_configured"
-    assert "ai_not_configured" in st_off["message"]
+    assert "ai_not_configured" not in st_off["message"]
+    assert "provider credentials are not configured" in st_off["message"]
 
     # Custom endpoint (never hardcodes IBM watsonx and never leaks secret key or URL)
     monkeypatch.setenv("WATSONX_API_KEY", "SUPER_SECRET_KEY_12345")
@@ -85,12 +86,14 @@ def test_notices_on_interview_roadmap_and_coding_works_without_ai(client, monkey
     # Unconfigured notices clearly explain ai_not_configured & point to zero-cost paths
     int_html = client.get("/interview").get_data(as_text=True)
     assert "interview-ai-unconfigured-notice" in int_html
-    assert "ai_not_configured" in int_html
+    assert "ai_not_configured" not in int_html
+    assert "provider credentials are not configured" in int_html
     assert "composer-ai-notice" in int_html
 
     rm_html = client.get("/roadmap").get_data(as_text=True)
     assert "roadmap-ai-unconfigured-notice" in rm_html
-    assert "ai_not_configured" in rm_html
+    assert "ai_not_configured" not in rm_html
+    assert "provider credentials are not configured" in rm_html
     assert "coach-ai-notice" in rm_html
 
     # Curated coding bank stays usable without AI credentials

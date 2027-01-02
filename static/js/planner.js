@@ -1,18 +1,20 @@
 /**
  * static/js/planner.js
  *
- * Frontend controller for AceInterview AI Phase 6:
- * Personalized DSA Roadmap & Career Guidance (/planner).
+ * Frontend controller for AceInterview AI unified Preparation Workspace (/roadmap).
+ * Phase 5J: Graphite + Deep Teal, Phase 4 components, D3 reset confirmations,
+ * D4 optional 200-char study notes, D5 single Today & compact ledger,
+ * human-readable prerequisites, and inline error retention.
  *
  * Guarantees:
- * - Zero `innerHTML` usage (textContent / DOM APIs only).
+ * - Zero `innerHTML` / `outerHTML` usage (textContent / DOM APIs only).
  * - Sends `X-CSRFToken` on every POST request.
  * - Zero AI/LLM calls, zero external requests.
- * - Displays browser-local practice history strictly as untrusted read-only reference;
- *   never sends local pass results to mutate server state or official scores.
+ * - Browser-local practice history is read-only untrusted overlay only.
  */
 
 import {
+  buildLocalScheduleDates,
   formatMinutes,
   formatProvenanceLabel,
   readUntrustedPracticeSummaryByProblem,
@@ -25,6 +27,14 @@ const STATUS_LABELS = Object.freeze({
   needs_revision: 'Needs revision',
 });
 
+const ACTION_PAST_LABELS = Object.freeze({
+  postpone: 'Postponed',
+  dismiss: 'Dismissed',
+  restore: 'Restored',
+});
+
+const MAX_NOTE_LEN = 200;
+
 function getCsrfToken() {
   return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 }
@@ -36,16 +46,42 @@ function el(tag, className = '', text = null) {
   return node;
 }
 
-function showAlert(msg, variant = 'info') {
-  const box = document.getElementById('planner-alert');
+function announce(msg) {
+  const box = document.getElementById('planner-live-status');
+  if (!box || !msg) return;
+  box.textContent = '';
+  setTimeout(() => { box.textContent = String(msg); }, 10);
+}
+
+function showBoxAlert(boxId, msg, tone = 'neutral', shouldFocus = false) {
+  const box = document.getElementById(boxId);
   if (!box) return;
   if (!msg) {
     box.classList.add('d-none');
-    box.textContent = '';
+    box.replaceChildren();
     return;
   }
-  box.className = `alert alert-${variant} py-2 px-3 small mb-3`;
-  box.textContent = msg;
+  const toneClass = tone === 'error'
+    ? 'ui-alert-error'
+    : (tone === 'warning' ? 'ui-alert-warning' : (tone === 'success' ? 'ui-alert-success' : 'ui-alert-neutral'));
+  const iconClass = tone === 'error'
+    ? 'bi-exclamation-octagon'
+    : (tone === 'warning' ? 'bi-exclamation-triangle' : (tone === 'success' ? 'bi-check-circle-fill' : 'bi-info-circle'));
+  box.className = `ui-alert ${toneClass} mb-3`;
+  box.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+  box.replaceChildren();
+  const icon = el('i', `bi ${iconClass} ui-alert-icon`);
+  icon.setAttribute('aria-hidden', 'true');
+  const body = el('p', 'ui-alert-body mb-0', msg);
+  box.append(icon, body);
+  box.classList.remove('d-none');
+  if (shouldFocus) box.focus();
+}
+
+function clearSectionAlerts() {
+  for (const id of ['planner-alert', 'pl-next-alert', 'pl-dsa-alert', 'pl-track-alert', 'pl-schedule-alert', 'pl-prefs-alert', 'pl-tasks-alert', 'pl-add-skill-error']) {
+    showBoxAlert(id, '');
+  }
 }
 
 async function apiPost(url, body) {
@@ -74,9 +110,50 @@ function loadLocalPracticeOverlay() {
   return readUntrustedPracticeSummaryByProblem(storage);
 }
 
+function buildTitleMap(state) {
+  const map = new Map();
+  (state.dsa_roadmap || []).forEach((it) => map.set(it.id, it.title || it.topic));
+  (state.career_track?.skills || []).forEach((sk) => map.set(sk.id, sk.title));
+  (state.career_track?.hidden_defaults || []).forEach((sk) => map.set(sk.id, sk.title));
+  return map;
+}
+
+function formatPrereqNames(ids, titleMap) {
+  return (ids || []).map((id) => titleMap.get(id) || id.replace(/^(dsa|track_[a-z]+)_/, '').replace(/_/g, ' '));
+}
+
+function buildEvidenceBadge(stateKey, text) {
+  const clsMap = {
+    verified: 'ui-evidence-verified',
+    candidate: 'ui-evidence-candidate',
+    ai: 'ui-evidence-ai',
+    unassessed: 'ui-evidence-unassessed',
+  };
+  const iconMap = {
+    verified: 'bi-check-circle-fill',
+    candidate: 'bi-person-check',
+    ai: 'bi-stars',
+    unassessed: 'bi-dash-circle',
+  };
+  const key = clsMap[stateKey] ? stateKey : 'unassessed';
+  const span = el('span', `ui-evidence ${clsMap[key]} ui-evidence-compact planner-wrap-badge`);
+  span.dataset.evidenceState = key;
+  const icon = el('i', `bi ${iconMap[key]}`);
+  icon.setAttribute('aria-hidden', 'true');
+  span.append(icon, el('span', '', text));
+  return span;
+}
+
+function formatProvenanceBadgeState(code) {
+  if (code === 'server_verified' || code === 'curated_verified') return 'verified';
+  if (code === 'ai_static_review' || code === 'ai_evaluated') return 'ai';
+  if (code === 'user_provided' || code === 'session_extracted' || code === 'self_reported' || code === 'browser_local_untrusted') return 'candidate';
+  return 'unassessed';
+}
+
 function buildStatusControls(item, onUpdate) {
   const wrap = el('div', 'd-flex flex-wrap align-items-center gap-2');
-  const sel = el('select', 'form-select form-select-sm form-dark w-auto');
+  const sel = el('select', 'form-select form-select-sm planner-form-control w-auto');
   sel.setAttribute('aria-label', `Self-reported status for ${item.title}`);
   for (const [val, label] of Object.entries(STATUS_LABELS)) {
     const opt = el('option', '', label);
@@ -87,84 +164,73 @@ function buildStatusControls(item, onUpdate) {
   sel.addEventListener('change', () => onUpdate(item.id, sel.value));
   wrap.appendChild(sel);
 
-  const chip = el(
-    'span',
-    `badge planner-provenance-chip ${item.status === 'self_reported_complete' ? 'bg-success text-light' : 'bg-surface border border-secondary text-secondary'}`,
-    item.status === 'not_started' ? 'Not started' : `Self-reported: ${STATUS_LABELS[item.status] || item.status}`
-  );
-  wrap.appendChild(chip);
+  // Single concise status label (no doubled "Self-reported: Self-reported complete").
+  if (item.status === 'self_reported_complete') {
+    wrap.appendChild(buildEvidenceBadge('candidate', STATUS_LABELS.self_reported_complete));
+  } else if (item.status === 'in_progress') {
+    wrap.appendChild(buildEvidenceBadge('candidate', 'In progress (self-reported)'));
+  } else if (item.status === 'needs_revision') {
+    wrap.appendChild(buildEvidenceBadge('unassessed', 'Needs revision (self-reported)'));
+  }
   return wrap;
 }
 
-function renderUnifiedTasks(state, onStatus, onAction) {
-  const host = document.getElementById('pl-unified-tasks');
-  if (!host) return;
-  host.replaceChildren();
-
-  const items = [];
-  const seen = new Set();
-  const pushItem = (rec, topicGroup) => {
-    if (!rec || !rec.id || seen.has(rec.id)) return;
-    seen.add(rec.id);
-    items.push({ ...rec, topicGroup });
+function buildInlineConfirm({ hostEl, triggerBtn, title, body, confirmLabel, onConfirm }) {
+  if (!hostEl) return;
+  const close = (returnFocus = false) => {
+    hostEl.classList.add('d-none');
+    hostEl.replaceChildren();
+    if (returnFocus && triggerBtn) triggerBtn.focus();
   };
 
-  (state.dsa_roadmap || []).forEach((it) => {
-    if (it.status !== 'not_started') pushItem(it, 'DSA Curriculum');
-  });
-  (state.career_track?.skills || []).forEach((it) => {
-    if (it.status !== 'not_started') pushItem(it, state.career_track?.label || 'Career Track');
-  });
-  (state.weekly_plan?.today_tasks || []).forEach((it) => {
-    pushItem(it, 'Scheduled Today');
-  });
-  (state.weekly_plan?.this_week_goals || []).forEach((it) => {
-    pushItem(it, 'This Week');
-  });
+  const box = el('div', 'planner-confirm-box');
+  box.setAttribute('role', 'region');
+  box.setAttribute('aria-label', title);
+  box.appendChild(el('p', 'small fw-semibold planner-val-text mb-1', title));
+  box.appendChild(el('p', 'small text-secondary mb-2', body));
 
-  if (!items.length) {
-    host.appendChild(el('p', 'small text-secondary mb-0', 'No tasks active yet. Pick a recommended next action above or update any DSA / Career Track topic.'));
-    return;
-  }
+  const errBox = el('div', 'ui-alert ui-alert-error mb-2 d-none');
+  errBox.setAttribute('role', 'alert');
+  box.appendChild(errBox);
 
-  items.slice(0, 14).forEach((t) => {
-    const row = el('div', 'd-flex flex-wrap justify-content-between align-items-center gap-2 bg-dark-slate border border-secondary rounded-3 px-3 py-2');
-    const info = el('div', 'small');
-    info.appendChild(el('strong', 'text-light me-2', t.title));
-    info.appendChild(el('span', 'badge bg-surface border border-secondary text-secondary me-1', t.topicGroup));
-    const stLabel = STATUS_LABELS[t.status] || t.status || 'Not started';
-    info.appendChild(el(
-      'span',
-      `badge ${t.status === 'self_reported_complete' ? 'bg-success text-light' : 'bg-surface border border-info text-info'}`,
-      stLabel
-    ));
-    row.appendChild(info);
+  const btnRow = el('div', 'd-flex flex-wrap gap-2');
+  const cancelBtn = el('button', 'ui-btn ui-btn-secondary ui-btn-sm planner-touch-btn', 'Cancel');
+  cancelBtn.type = 'button';
+  const confirmBtn = el('button', 'ui-btn ui-btn-danger-outline ui-btn-sm planner-touch-btn', confirmLabel);
+  confirmBtn.type = 'button';
 
-    const actions = el('div', 'd-flex flex-wrap gap-1');
-    if (t.status === 'self_reported_complete') {
-      const reopenBtn = el('button', 'btn btn-sm btn-outline-warning py-0 px-2', 'Reopen');
-      reopenBtn.type = 'button';
-      reopenBtn.addEventListener('click', () => onStatus(t.id, 'not_started'));
-      actions.appendChild(reopenBtn);
+  cancelBtn.addEventListener('click', () => {
+    announce('Reset cancelled.');
+    close(true);
+  });
+  confirmBtn.addEventListener('click', async () => {
+    confirmBtn.disabled = true;
+    cancelBtn.disabled = true;
+    const ok = await onConfirm();
+    if (ok) {
+      close(true);
     } else {
-      const doneBtn = el('button', 'btn btn-sm btn-outline-success py-0 px-2', 'Mark Complete');
-      doneBtn.type = 'button';
-      doneBtn.addEventListener('click', () => onStatus(t.id, 'self_reported_complete'));
-      actions.appendChild(doneBtn);
-      if (t.status !== 'in_progress') {
-        const progBtn = el('button', 'btn btn-sm btn-outline-info py-0 px-2', 'In Progress');
-        progBtn.type = 'button';
-        progBtn.addEventListener('click', () => onStatus(t.id, 'in_progress'));
-        actions.appendChild(progBtn);
-      }
-      const postBtn = el('button', 'btn btn-sm btn-outline-secondary py-0 px-2', 'Postpone');
-      postBtn.type = 'button';
-      postBtn.addEventListener('click', () => onAction(t.id, 'postpone'));
-      actions.appendChild(postBtn);
+      confirmBtn.disabled = false;
+      cancelBtn.disabled = false;
+      errBox.textContent = 'Could not complete reset — existing data was kept.';
+      errBox.classList.remove('d-none');
+      confirmBtn.focus();
     }
-    row.appendChild(actions);
-    host.appendChild(row);
   });
+
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      announce('Reset cancelled.');
+      close(true);
+    }
+  });
+
+  btnRow.append(confirmBtn, cancelBtn);
+  box.appendChild(btnRow);
+  hostEl.replaceChildren(box);
+  hostEl.classList.remove('d-none');
+  cancelBtn.focus();
 }
 
 function activateRequestedTab() {
@@ -180,6 +246,8 @@ function activateRequestedTab() {
     if (btn && window.bootstrap && typeof window.bootstrap.Tab === 'function') {
       window.bootstrap.Tab.getOrCreateInstance(btn).show();
     }
+  } else if (rawTab === 'overview') {
+    document.getElementById('workspace-overview')?.scrollIntoView({ behavior: 'auto', block: 'start' });
   } else if (rawTab === 'profile') {
     const det = document.getElementById('pl-preferences-details');
     if (det) det.open = true;
@@ -201,25 +269,145 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   let localOverlay = loadLocalPracticeOverlay();
+  // D4: retain unsaved note drafts, open state, and inline errors across re-renders.
+  const noteDrafts = new Map();
+  const noteOpenIds = new Set();
+  const noteErrors = new Map();
 
-  async function mutate(url, payload, okMsg = '') {
-    showAlert('');
+  async function mutate(url, payload, okMsg = '', alertBoxId = 'planner-alert') {
+    clearSectionAlerts();
     try {
       state = await apiPost(url, payload);
       localOverlay = loadLocalPracticeOverlay();
       renderAll();
-      if (okMsg) showAlert(okMsg, 'success');
+      if (okMsg) {
+        showBoxAlert(alertBoxId, okMsg, 'success', false);
+        announce(okMsg);
+      }
+      return true;
     } catch (err) {
-      showAlert(err.message || 'Unable to save planner update.', 'danger');
+      const msg = err.message || 'Unable to save planner update.';
+      showBoxAlert(alertBoxId, msg, 'error', true);
+      announce(msg);
+      return false;
     }
   }
 
-  function updateStatus(itemId, status) {
-    mutate('/api/planner/progress', { item_id: itemId, status }, 'Self-reported progress updated.');
+  function updateStatus(itemId, status, alertBoxId = 'planner-alert') {
+    const allItems = [...(state.dsa_roadmap || []), ...(state.career_track?.skills || [])];
+    const existing = allItems.find((x) => x.id === itemId);
+    const payload = { item_id: itemId, status };
+    if (existing && existing.note) payload.note = existing.note;
+    return mutate('/api/planner/progress', payload, `Updated status to "${STATUS_LABELS[status] || status}".`, alertBoxId);
   }
 
-  function recAction(itemId, action) {
-    mutate('/api/planner/recommendation/action', { item_id: itemId, action }, `Updated recommendation (${action}).`);
+  async function saveNote(item, draftText, alertBoxId) {
+    const trimmed = draftText.trim();
+    if (trimmed.length > MAX_NOTE_LEN) {
+      noteErrors.set(item.id, `Notes must be at most ${MAX_NOTE_LEN} characters.`);
+      noteOpenIds.add(item.id);
+      noteDrafts.set(item.id, draftText);
+      renderAll();
+      announce(`Note too long: maximum ${MAX_NOTE_LEN} characters.`);
+      return false;
+    }
+    try {
+      state = await apiPost('/api/planner/progress', {
+        item_id: item.id,
+        status: item.status,
+        note: trimmed || null,
+      });
+      noteDrafts.delete(item.id);
+      noteErrors.delete(item.id);
+      noteOpenIds.delete(item.id);
+      localOverlay = loadLocalPracticeOverlay();
+      renderAll();
+      const msg = trimmed ? 'Study note saved.' : 'Study note cleared.';
+      showBoxAlert(alertBoxId, msg, 'success', false);
+      announce(msg);
+      return true;
+    } catch (err) {
+      const msg = err.message || 'Could not save study note. Your text was kept.';
+      noteDrafts.set(item.id, draftText);
+      noteErrors.set(item.id, msg);
+      noteOpenIds.add(item.id);
+      renderAll();
+      announce(msg);
+      return false;
+    }
+  }
+
+  function recAction(itemId, action, alertBoxId = 'planner-alert') {
+    const label = ACTION_PAST_LABELS[action] || 'Updated';
+    return mutate('/api/planner/recommendation/action', { item_id: itemId, action }, `Item ${label.toLowerCase()}.`, alertBoxId);
+  }
+
+  function buildNoteControl(item, alertBoxId) {
+    const wrap = el('div', 'planner-note-wrap mt-2');
+    const savedNote = (item.note || '').trim();
+    if (savedNote) {
+      const savedBox = el('div', 'planner-saved-note');
+      const header = el('div', 'd-flex flex-wrap align-items-center gap-2 mb-1');
+      header.appendChild(buildEvidenceBadge('candidate', 'Candidate note'));
+      savedBox.appendChild(header);
+      savedBox.appendChild(el('p', 'mb-0 small', savedNote));
+      wrap.appendChild(savedBox);
+    }
+
+    const det = el('details', 'planner-note-disclosure');
+    if (noteOpenIds.has(item.id)) det.open = true;
+    det.addEventListener('toggle', () => {
+      if (det.open) noteOpenIds.add(item.id);
+      else noteOpenIds.delete(item.id);
+    });
+
+    const summary = el('summary', 'planner-note-summary');
+    const sIcon = el('i', 'bi bi-pencil-square');
+    sIcon.setAttribute('aria-hidden', 'true');
+    summary.append(sIcon, el('span', '', savedNote ? 'Edit study note' : 'Add study note (optional)'));
+    det.appendChild(summary);
+
+    const body = el('div', 'mt-2');
+    const taId = `note-ta-${item.id}`;
+    const lbl = el('label', 'form-label planner-field-label small mb-1', 'Your private session note (not sent to external AI)');
+    lbl.setAttribute('for', taId);
+    const ta = el('textarea', 'form-control planner-form-control planner-note-textarea small');
+    ta.id = taId;
+    ta.maxLength = MAX_NOTE_LEN;
+    ta.rows = 2;
+    ta.placeholder = 'Optional reminder, edge case, or link to revisit...';
+    const currentVal = noteDrafts.has(item.id) ? noteDrafts.get(item.id) : savedNote;
+    ta.value = currentVal;
+
+    const metaRow = el('div', 'd-flex flex-wrap justify-content-between align-items-center gap-2 mt-1');
+    const counter = el('span', 'small text-secondary font-monospace', `${currentVal.length} / ${MAX_NOTE_LEN}`);
+    ta.addEventListener('input', () => {
+      noteDrafts.set(item.id, ta.value);
+      counter.textContent = `${ta.value.length} / ${MAX_NOTE_LEN}`;
+    });
+
+    const errText = noteErrors.get(item.id);
+    const errDiv = el('div', `ui-alert ui-alert-error mt-2 ${errText ? '' : 'd-none'}`, errText || '');
+    if (errText) errDiv.setAttribute('role', 'alert');
+
+    const btns = el('div', 'd-flex flex-wrap gap-2');
+    const saveBtn = el('button', 'ui-btn ui-btn-primary ui-btn-sm planner-touch-btn', 'Save Note');
+    saveBtn.type = 'button';
+    saveBtn.addEventListener('click', () => saveNote(item, ta.value, alertBoxId));
+    btns.appendChild(saveBtn);
+
+    if (savedNote) {
+      const clearBtn = el('button', 'ui-btn ui-btn-ghost ui-btn-sm planner-touch-btn', 'Clear Note');
+      clearBtn.type = 'button';
+      clearBtn.addEventListener('click', () => saveNote(item, '', alertBoxId));
+      btns.appendChild(clearBtn);
+    }
+
+    metaRow.append(counter, btns);
+    body.append(lbl, ta, metaRow, errDiv);
+    det.appendChild(body);
+    wrap.appendChild(det);
+    return wrap;
   }
 
   function renderHeader() {
@@ -243,93 +431,78 @@ document.addEventListener('DOMContentLoaded', () => {
     missingBox.classList.toggle('d-none', missing.length === 0);
     missing.forEach((m) => missingList.appendChild(el('li', '', m)));
 
-    document.getElementById('pl-rec-count').textContent = `${state.recommendations.top_next_actions.length} of ${state.recommendations.all_ranked_count} incomplete items shown`;
+    document.getElementById('pl-rec-count').textContent = `${state.recommendations.top_next_actions.length} of ${state.recommendations.all_ranked_count} incomplete items`;
     document.getElementById('pl-rec-methodology').textContent = state.recommendations.methodology_note;
 
     const recGrid = document.getElementById('pl-top-recs');
     recGrid.replaceChildren();
     const topRecs = state.recommendations.top_next_actions || [];
     if (!topRecs.length) {
-      recGrid.appendChild(el('div', 'col-12 small text-secondary', 'All current active items are marked self-reported complete or postponed. Review completed milestones or add a custom career-track skill.'));
-    } else {
-      topRecs.forEach((rec) => {
-        const col = el('div', 'col-lg-4 col-md-6');
-        const card = el('div', `planner-rec-card rounded-3 p-3 h-100 d-flex flex-column ${rec.blocked_by_prerequisites ? 'is-blocked' : ''}`);
-        const top = el('div', 'd-flex justify-content-between align-items-start gap-2 mb-2');
-        top.appendChild(el('h3', 'h6 fw-bold text-light mb-0', rec.title));
-        top.appendChild(el('span', 'badge bg-surface border border-info text-info font-monospace', `+${rec.priority}`));
-        card.appendChild(top);
-        card.appendChild(el('p', 'small text-secondary mb-2', rec.reason));
-
-        const sigWrap = el('div', 'd-flex flex-wrap gap-1 mb-2');
-        (rec.signals || []).forEach((s) => {
-          const sign = s.weight >= 0 ? `+${s.weight}` : String(s.weight);
-          sigWrap.appendChild(el('span', 'badge bg-surface border border-secondary text-secondary planner-provenance-chip', `${formatProvenanceLabel(s.source)} (${sign})`));
-        });
-        card.appendChild(sigWrap);
-
-        card.appendChild(el('div', 'small text-info mt-auto mb-2', rec.recommended_next_action));
-
-        const btns = el('div', 'd-flex flex-wrap gap-1');
-        const inProgBtn = el('button', 'btn btn-sm btn-outline-info py-0 px-2', 'In Progress');
-        inProgBtn.type = 'button';
-        inProgBtn.addEventListener('click', () => updateStatus(rec.id, 'in_progress'));
-        const doneBtn = el('button', 'btn btn-sm btn-outline-success py-0 px-2', 'Mark Complete');
-        doneBtn.type = 'button';
-        doneBtn.addEventListener('click', () => updateStatus(rec.id, 'self_reported_complete'));
-        const postBtn = el('button', 'btn btn-sm btn-outline-secondary py-0 px-2', 'Postpone');
-        postBtn.type = 'button';
-        postBtn.addEventListener('click', () => recAction(rec.id, 'postpone'));
-        const disBtn = el('button', 'btn btn-sm btn-outline-secondary py-0 px-2', 'Dismiss');
-        disBtn.type = 'button';
-        disBtn.addEventListener('click', () => recAction(rec.id, 'dismiss'));
-        btns.append(inProgBtn, doneBtn, postBtn, disBtn);
-        card.appendChild(btns);
-
-        col.appendChild(card);
-        recGrid.appendChild(col);
-      });
+      recGrid.appendChild(el('p', 'small text-secondary mb-0', 'All current active items are marked self-reported complete or postponed. Review completed milestones or add a custom career-track skill.'));
+      return;
     }
 
-    const defCard = document.getElementById('pl-deferred-card');
-    const defList = document.getElementById('pl-deferred-list');
-    if (defList) {
-      defList.replaceChildren();
-      const deferred = state.recommendations.deferred || [];
-      if (defCard) defCard.classList.toggle('d-none', deferred.length === 0);
-      if (!deferred.length) {
-        defList.appendChild(el('span', 'text-muted', 'No postponed or dismissed items.'));
-      } else {
-        deferred.forEach((d) => {
-          const row = el('div', 'd-flex flex-wrap justify-content-between align-items-center gap-2 bg-surface border border-secondary rounded-2 px-2 py-1 small');
-          row.appendChild(el('span', 'text-light', `${d.title} (${d.action})`));
-          const restore = el('button', 'btn btn-sm btn-outline-info py-0 px-2', 'Restore');
-          restore.type = 'button';
-          restore.addEventListener('click', () => recAction(d.id, 'restore'));
-          row.appendChild(restore);
-          defList.appendChild(row);
-        });
+    topRecs.forEach((rec) => {
+      const card = el('article', `planner-rec-card ${rec.blocked_by_prerequisites ? 'is-blocked' : ''}`);
+      const top = el('div', 'd-flex flex-wrap justify-content-between align-items-start gap-2 mb-2');
+      top.appendChild(el('h3', 'planner-sub-heading mb-0', rec.title));
+      if (rec.blocked_by_prerequisites) {
+        top.appendChild(el('span', 'planner-meta-chip', 'Prerequisites first'));
       }
-    }
+      card.appendChild(top);
+      card.appendChild(el('p', 'small text-secondary mb-2', rec.reason));
 
+      const sigWrap = el('div', 'd-flex flex-wrap gap-1 mb-2');
+      const seenSources = new Set();
+      (rec.signals || []).forEach((s) => {
+        const label = formatProvenanceLabel(s.source);
+        if (seenSources.has(label)) return;
+        seenSources.add(label);
+        sigWrap.appendChild(buildEvidenceBadge(formatProvenanceBadgeState(s.source), label));
+      });
+      card.appendChild(sigWrap);
+
+      card.appendChild(el('p', 'small planner-val-text mt-auto mb-2', rec.recommended_next_action));
+
+      const btns = el('div', 'd-flex flex-wrap gap-2');
+      const inProgBtn = el('button', 'ui-btn ui-btn-secondary ui-btn-sm planner-touch-btn', 'In Progress');
+      inProgBtn.type = 'button';
+      inProgBtn.addEventListener('click', () => updateStatus(rec.id, 'in_progress', 'pl-next-alert'));
+      const doneBtn = el('button', 'ui-btn ui-btn-primary ui-btn-sm planner-touch-btn', 'Mark Complete');
+      doneBtn.type = 'button';
+      doneBtn.addEventListener('click', () => updateStatus(rec.id, 'self_reported_complete', 'pl-next-alert'));
+      const postBtn = el('button', 'ui-btn ui-btn-ghost ui-btn-sm planner-touch-btn', 'Postpone');
+      postBtn.type = 'button';
+      postBtn.addEventListener('click', () => recAction(rec.id, 'postpone', 'pl-next-alert'));
+      const disBtn = el('button', 'ui-btn ui-btn-ghost ui-btn-sm planner-touch-btn', 'Dismiss');
+      disBtn.type = 'button';
+      disBtn.addEventListener('click', () => recAction(rec.id, 'dismiss', 'pl-next-alert'));
+      btns.append(inProgBtn, doneBtn, postBtn, disBtn);
+      card.appendChild(btns);
+      recGrid.appendChild(card);
+    });
+  }
+
+  function renderEvidenceCards() {
     const evGrid = document.getElementById('pl-evidence-cards');
+    if (!evGrid) return;
     evGrid.replaceChildren();
     const ev = state.evidence_summary;
     const entries = [
-      { title: ev.self_reported_progress.label, badge: formatProvenanceLabel(ev.self_reported_progress.provenance), body: ev.self_reported_progress.description, tone: 'secondary' },
-      { title: ev.browser_local_practice.label, badge: formatProvenanceLabel(ev.browser_local_practice.provenance), body: ev.browser_local_practice.description, tone: 'warning' },
-      { title: ev.resume_assessment.label, badge: ev.resume_assessment.available ? `${ev.resume_assessment.score}% · Deterministic` : 'Not available', body: 'Official deterministic resume scoring stored in server session.', tone: ev.resume_assessment.available ? 'success' : 'secondary' },
-      { title: ev.mock_interview.label, badge: ev.mock_interview.available ? `${ev.mock_interview.score}% · AI Rubric` : 'Not available', body: 'Rubric-weighted mock interview evaluation (separate from planner).', tone: ev.mock_interview.available ? 'info' : 'secondary' },
-      { title: ev.coding_static_review.label, badge: ev.coding_static_review.available ? `${ev.coding_static_review.score}% · Static Review` : 'Not available', body: 'AI static analysis only — NOT hidden-test execution.', tone: ev.coding_static_review.available ? 'info' : 'secondary' },
-      { title: ev.server_verified_dsa_grading.label, badge: 'Unavailable', body: 'Server-side sandboxed grading is not implemented in this version.', tone: 'secondary' },
+      { title: ev.self_reported_progress.label, badge: 'Self-reported', state: 'candidate', body: ev.self_reported_progress.description },
+      { title: ev.browser_local_practice.label, badge: 'Browser-local · Untrusted', state: 'candidate', body: ev.browser_local_practice.description },
+      { title: ev.resume_assessment.label, badge: ev.resume_assessment.available ? `${ev.resume_assessment.score}% · Deterministic formula` : 'Not available', state: ev.resume_assessment.available ? 'verified' : 'unassessed', body: 'Deterministic Python rubric over extracted resume claims (credentials not independently authenticated).' },
+      { title: ev.mock_interview.label, badge: ev.mock_interview.available ? `${ev.mock_interview.score}% · AI rubric` : 'Not available', state: ev.mock_interview.available ? 'ai' : 'unassessed', body: 'Rubric-weighted mock interview evaluation (separate from planner).' },
+      { title: ev.coding_static_review.label, badge: ev.coding_static_review.available ? `${ev.coding_static_review.score}% · Static review` : 'Not available', state: ev.coding_static_review.available ? 'ai' : 'unassessed', body: 'AI static analysis only — NOT hidden-test execution.' },
+      { title: ev.server_verified_dsa_grading.label, badge: 'Unavailable', state: 'unassessed', body: 'Server-side sandboxed grading is not implemented in this version.' },
     ];
     entries.forEach((entry) => {
       const col = el('div', 'col-lg-4 col-md-6');
-      const card = el('div', `card border-${entry.tone} p-3 h-100`);
-      const h = el('div', 'd-flex justify-content-between align-items-start gap-2 mb-1');
-      h.appendChild(el('strong', 'small text-light', entry.title));
-      card.appendChild(h);
-      card.appendChild(el('span', `badge bg-surface border border-${entry.tone} text-${entry.tone} planner-provenance-chip align-self-start mb-2`, entry.badge));
+      const card = el('div', 'planner-ev-card');
+      card.appendChild(el('strong', 'd-block small planner-val-text mb-1', entry.title));
+      const badgeWrap = el('div', 'mb-2');
+      badgeWrap.appendChild(buildEvidenceBadge(entry.state, entry.badge));
+      card.appendChild(badgeWrap);
       card.appendChild(el('p', 'small text-secondary mb-0', entry.body));
       col.appendChild(card);
       evGrid.appendChild(col);
@@ -337,7 +510,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('pl-local-storage-note').textContent = state.storage_disclosure;
   }
 
-  function renderDsaRoadmap() {
+  function renderDsaRoadmap(titleMap) {
     document.getElementById('pl-bank-disclaimer').textContent = state.problem_bank_summary.disclaimer;
     const corruptEl = document.getElementById('pl-local-corrupt-note');
     if (localOverlay.corrupted) {
@@ -356,40 +529,39 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     for (const [label, items] of groups.entries()) {
-      const card = el('section', 'card planner-stage-card rounded-4 p-3 p-md-4 shadow');
-      card.appendChild(el('h2', 'h5 font-poppins fw-bold text-light mb-3', label));
-      const list = el('div', 'd-flex flex-column gap-3');
+      const card = el('section', 'planner-stage-card');
+      card.appendChild(el('h3', 'planner-card-heading mb-2', label));
+      const list = el('div', 'planner-item-list');
 
       items.forEach((item) => {
         const row = el('div', `planner-item-row status-${item.status}`);
         const top = el('div', 'd-flex flex-wrap justify-content-between align-items-start gap-2 mb-2');
         const left = el('div', '');
-        left.appendChild(el('h3', 'h6 fw-bold text-light mb-1', `${item.topic} · ~${item.estimated_hours} h`));
+        left.appendChild(el('h4', 'planner-sub-heading mb-1', `${item.topic} · ~${item.estimated_hours} h`));
         left.appendChild(el('p', 'small text-secondary mb-1', item.why_it_matters));
-        left.appendChild(el('p', 'small text-light mb-0', `Objective: ${item.learning_objective}`));
+        left.appendChild(el('p', 'small planner-val-text mb-0', `Objective: ${item.learning_objective}`));
         top.appendChild(left);
-        top.appendChild(buildStatusControls(item, updateStatus));
+        top.appendChild(buildStatusControls(item, (id, st) => updateStatus(id, st, 'pl-dsa-alert')));
         row.appendChild(top);
 
         if (item.prerequisites && item.prerequisites.length) {
-          row.appendChild(el('div', 'small text-muted mb-2', `Prerequisites: ${item.prerequisites.join(', ')}`));
+          const readablePrereqs = formatPrereqNames(item.prerequisites, titleMap);
+          row.appendChild(el('div', 'small text-secondary mb-2', `Prerequisites: ${readablePrereqs.join(', ')}`));
         }
 
-        const covTone = item.coverage_status === 'supported' ? 'text-success' : (item.coverage_status === 'limited_coverage' ? 'text-info' : 'text-warning');
-        row.appendChild(el('div', `small ${covTone} mb-2`, item.coverage_note));
+        row.appendChild(el('div', 'small text-secondary mb-2', item.coverage_note));
 
         if (item.recommended_problems && item.recommended_problems.length) {
           const pWrap = el('div', 'd-flex flex-wrap gap-2 mb-2');
           item.recommended_problems.forEach((prob) => {
             const chip = el('div', 'planner-problem-chip');
-            const link = el('a', 'text-info text-decoration-none fw-semibold', `${prob.title} (${prob.difficulty})`);
+            const link = el('a', 'planner-inline-link', `${prob.title} (${prob.difficulty})`);
             link.href = '/coding';
             chip.appendChild(link);
-            chip.appendChild(el('span', 'badge bg-surface border border-success text-success planner-provenance-chip', 'curated_verified'));
-            chip.appendChild(el('span', 'text-muted font-monospace', prob.problem_id));
+            chip.appendChild(buildEvidenceBadge('verified', 'Spec Verified'));
             const localHit = localOverlay.byProblem[prob.problem_id];
             if (localHit) {
-              chip.appendChild(el('span', 'badge bg-surface border border-warning text-warning planner-provenance-chip', localHit.label));
+              chip.appendChild(buildEvidenceBadge('candidate', localHit.label));
             }
             chip.title = prob.fit_reason;
             pWrap.appendChild(chip);
@@ -398,6 +570,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         row.appendChild(el('div', 'small text-secondary', `Next action: ${item.recommended_next_action}`));
+        row.appendChild(buildNoteControl(item, 'pl-dsa-alert'));
         list.appendChild(row);
       });
       card.appendChild(list);
@@ -418,26 +591,28 @@ document.addEventListener('DOMContentLoaded', () => {
       const top = el('div', 'd-flex flex-wrap justify-content-between align-items-start gap-2 mb-2');
       const left = el('div', '');
       const titleLine = el('div', 'd-flex flex-wrap align-items-center gap-2 mb-1');
-      titleLine.appendChild(el('h3', 'h6 fw-bold text-light mb-0', `${sk.title} · ~${sk.estimated_hours} h`));
-      titleLine.appendChild(el('span', `badge bg-surface border ${sk.is_custom ? 'border-info text-info' : 'border-secondary text-secondary'} planner-provenance-chip`, sk.is_custom ? 'Custom' : 'Track default'));
+      titleLine.appendChild(el('h4', 'planner-sub-heading mb-0', `${sk.title} · ~${sk.estimated_hours} h`));
+      titleLine.appendChild(buildEvidenceBadge(sk.is_custom ? 'candidate' : 'unassessed', sk.is_custom ? 'Custom skill' : 'Track template'));
       left.appendChild(titleLine);
       left.appendChild(el('p', 'small text-secondary mb-1', sk.why_it_matters));
-      left.appendChild(el('p', 'small text-light mb-0', `Objective: ${sk.learning_objective}`));
+      left.appendChild(el('p', 'small planner-val-text mb-0', `Objective: ${sk.learning_objective}`));
       top.appendChild(left);
 
       const controls = el('div', 'd-flex flex-wrap align-items-center gap-2');
-      controls.appendChild(buildStatusControls(sk, updateStatus));
-      const editBtn = el('button', 'btn btn-sm btn-outline-danger py-0 px-2', sk.is_custom ? 'Remove' : 'Hide');
+      controls.appendChild(buildStatusControls(sk, (id, st) => updateStatus(id, st, 'pl-track-alert')));
+      const editBtn = el('button', 'ui-btn ui-btn-danger-outline ui-btn-sm planner-touch-btn', sk.is_custom ? 'Remove' : 'Hide');
       editBtn.type = 'button';
       editBtn.addEventListener('click', () => mutate(
         '/api/planner/track/skill',
         { track_id: tr.id, action: sk.is_custom ? 'remove' : 'hide_default', skill_id: sk.id },
-        sk.is_custom ? 'Custom skill removed.' : 'Default skill hidden (you can restore it below).'
+        sk.is_custom ? 'Custom skill removed.' : 'Default skill hidden (you can restore it below).',
+        'pl-track-alert'
       ));
       controls.appendChild(editBtn);
       top.appendChild(controls);
       row.appendChild(top);
       row.appendChild(el('div', 'small text-secondary', `Suggested practice: ${sk.suggested_practice}`));
+      row.appendChild(buildNoteControl(sk, 'pl-track-alert'));
       skillsWrap.appendChild(row);
     });
 
@@ -447,65 +622,151 @@ document.addEventListener('DOMContentLoaded', () => {
     const hidden = tr.hidden_defaults || [];
     hiddenWrap.classList.toggle('d-none', hidden.length === 0);
     hidden.forEach((h) => {
-      const btn = el('button', 'btn btn-sm btn-outline-info', `Restore: ${h.title}`);
+      const btn = el('button', 'ui-btn ui-btn-secondary ui-btn-sm planner-touch-btn', `Restore: ${h.title}`);
       btn.type = 'button';
       btn.addEventListener('click', () => mutate(
         '/api/planner/track/skill',
         { track_id: tr.id, action: 'restore_default', skill_id: h.id },
-        `Restored "${h.title}".`
+        `Restored "${h.title}".`,
+        'pl-track-alert'
       ));
       hiddenList.appendChild(btn);
     });
   }
 
+  // D5: Single coherent Weekly Schedule with Today highlighted ONCE (no duplicate Today block).
   function renderWeekly() {
     const wp = state.weekly_plan;
     document.getElementById('pl-weekly-meta').textContent = `${formatMinutes(wp.allocated_minutes)} scheduled within ${formatMinutes(wp.budget_minutes)} budget (${wp.intensity}, cap ${wp.weekly_hours_configured} h/week).`;
     document.getElementById('pl-calm-guidance').textContent = wp.calm_guidance;
 
-    const todayWrap = document.getElementById('pl-today-tasks');
-    todayWrap.replaceChildren();
-    if (!wp.today_tasks.length) {
-      todayWrap.appendChild(el('div', 'col-12 small text-secondary', 'No tasks currently scheduled for today. Adjust availability or add skills to begin.'));
-    } else {
-      wp.today_tasks.forEach((t) => {
-        const col = el('div', 'col-md-6');
-        const card = el('div', 'planner-day-card is-today');
-        card.appendChild(el('div', 'fw-bold text-light small mb-1', `${t.day} (Today) · ${t.title} (${formatMinutes(t.allocated_minutes)})`));
-        card.appendChild(el('div', 'small text-secondary mb-2', t.next_action));
-        const b = el('button', 'btn btn-sm btn-outline-success py-0 px-2 me-1', 'Mark Complete');
-        b.type = 'button';
-        b.addEventListener('click', () => updateStatus(t.id, 'self_reported_complete'));
-        const p = el('button', 'btn btn-sm btn-outline-secondary py-0 px-2', 'Postpone');
-        p.type = 'button';
-        p.addEventListener('click', () => recAction(t.id, 'postpone'));
-        card.append(b, p);
-        col.appendChild(card);
-        todayWrap.appendChild(col);
-      });
-    }
-
+    const goals = wp.this_week_goals || [];
+    const localSlots = buildLocalScheduleDates(goals.length, new Date(), wp.intensity);
     const weekWrap = document.getElementById('pl-week-schedule');
     weekWrap.replaceChildren();
-    wp.this_week_goals.forEach((t) => {
-      const col = el('div', 'col-lg-4 col-md-6');
-      const card = el('div', `planner-day-card h-100 ${t.is_today ? 'is-today' : ''}`);
-      card.appendChild(el('div', 'small text-info font-monospace mb-1', `${t.day} · ${formatMinutes(t.allocated_minutes)}`));
-      card.appendChild(el('div', 'fw-semibold text-light small mb-1', t.title));
-      card.appendChild(el('div', 'small text-secondary', `Status: ${STATUS_LABELS[t.status] || t.status}`));
+
+    if (!goals.length) {
+      weekWrap.appendChild(el('div', 'col-12 small text-secondary', 'No tasks currently scheduled. Adjust availability, restore postponed items, or add a custom skill.'));
+      return;
+    }
+
+    let todayAssigned = false;
+    goals.forEach((t, idx) => {
+      const slot = localSlots[idx] || null;
+      const isToday = !todayAssigned && (slot ? slot.isToday : Boolean(t.is_today));
+      if (isToday) todayAssigned = true;
+      const dayLabel = slot ? slot.label : t.day;
+
+      const col = el('div', isToday ? 'col-12 col-lg-6' : 'col-12 col-md-6 col-lg-3');
+      const card = el('article', `planner-day-card h-100 d-flex flex-column ${isToday ? 'is-today' : ''}`);
+      const head = el('div', 'd-flex flex-wrap align-items-center justify-content-between gap-2 mb-1');
+      head.appendChild(el('span', 'planner-day-label', `${dayLabel} · ${formatMinutes(t.allocated_minutes)}`));
+      if (isToday) {
+        head.appendChild(buildEvidenceBadge('verified', 'Today'));
+      }
+      card.appendChild(head);
+      card.appendChild(el('div', 'planner-sub-heading mb-1', t.title));
+      card.appendChild(el('div', 'small text-secondary mb-2', isToday ? t.next_action : `Status: ${STATUS_LABELS[t.status] || t.status}`));
+
+      if (isToday) {
+        const actions = el('div', 'd-flex flex-wrap gap-2 mt-auto');
+        const doneBtn = el('button', 'ui-btn ui-btn-primary ui-btn-sm planner-touch-btn', 'Mark Complete');
+        doneBtn.type = 'button';
+        doneBtn.addEventListener('click', () => updateStatus(t.id, 'self_reported_complete', 'pl-schedule-alert'));
+        const postBtn = el('button', 'ui-btn ui-btn-secondary ui-btn-sm planner-touch-btn', 'Postpone');
+        postBtn.type = 'button';
+        postBtn.addEventListener('click', () => recAction(t.id, 'postpone', 'pl-schedule-alert'));
+        actions.append(doneBtn, postBtn);
+        card.appendChild(actions);
+      }
+
       col.appendChild(card);
       weekWrap.appendChild(col);
     });
+  }
+
+  // D5: Compact task-status summary + only active in-progress/needs-revision quick controls (zero duplicate schedule cards).
+  function renderTaskLedger() {
+    const wp = state.weekly_plan;
+    const host = document.getElementById('pl-unified-tasks');
+    host.replaceChildren();
+
+    const allItems = [...(state.dsa_roadmap || []), ...(state.career_track?.skills || [])];
+    const inProg = allItems.filter((x) => x.status === 'in_progress');
+    const needsRev = allItems.filter((x) => x.status === 'needs_revision');
+    const completedCount = (wp.completed_tasks || []).length;
+    const deferredCount = (wp.missed_or_postponed_tasks || []).length;
+    const upcomingCount = (wp.upcoming_milestones || []).length;
+
+    const strip = el('div', 'planner-summary-strip mb-2');
+    [
+      ['In progress', inProg.length],
+      ['Needs revision', needsRev.length],
+      ['Completed (self-reported)', completedCount],
+      ['Postponed / dismissed', deferredCount],
+      ['Upcoming', upcomingCount],
+    ].forEach(([label, count]) => {
+      const m = el('span', 'planner-summary-metric');
+      m.appendChild(document.createTextNode(`${label}: `));
+      m.appendChild(el('strong', '', String(count)));
+      strip.appendChild(m);
+    });
+    host.appendChild(strip);
+
+    const activeItems = [...needsRev, ...inProg];
+    if (activeItems.length) {
+      const list = el('div', 'd-flex flex-column gap-2');
+      activeItems.forEach((t) => {
+        const row = el('div', 'planner-active-row');
+        const info = el('div', 'd-flex flex-wrap align-items-center gap-2 small');
+        info.appendChild(el('strong', 'planner-val-text', t.title));
+        info.appendChild(buildEvidenceBadge(t.status === 'needs_revision' ? 'unassessed' : 'candidate', STATUS_LABELS[t.status] || t.status));
+        row.appendChild(info);
+
+        const actions = el('div', 'd-flex flex-wrap gap-2');
+        const doneBtn = el('button', 'ui-btn ui-btn-primary ui-btn-sm planner-touch-btn', 'Mark Complete');
+        doneBtn.type = 'button';
+        doneBtn.addEventListener('click', () => updateStatus(t.id, 'self_reported_complete', 'pl-tasks-alert'));
+        const postBtn = el('button', 'ui-btn ui-btn-secondary ui-btn-sm planner-touch-btn', 'Postpone');
+        postBtn.type = 'button';
+        postBtn.addEventListener('click', () => recAction(t.id, 'postpone', 'pl-tasks-alert'));
+        actions.append(doneBtn, postBtn);
+        row.appendChild(actions);
+        list.appendChild(row);
+      });
+      host.appendChild(list);
+    } else {
+      host.appendChild(el('p', 'small text-secondary mb-0', 'No items currently marked In Progress or Needs Revision. Use Priority Next Actions, the Study Schedule, or curriculum tabs above to track progress.'));
+    }
 
     const fillList = (id, items, emptyText, fmt) => {
       const ul = document.getElementById(id);
       ul.replaceChildren();
-      if (!items.length) ul.appendChild(el('li', 'text-muted', emptyText));
+      if (!items.length) ul.appendChild(el('li', 'text-secondary', emptyText));
       else items.forEach((x) => ul.appendChild(el('li', 'mb-1', fmt(x))));
     };
     fillList('pl-completed-list', wp.completed_tasks, 'None marked complete yet.', (x) => `${x.title} (self-reported)`);
-    fillList('pl-postponed-list', wp.missed_or_postponed_tasks, 'No postponed or missed tasks.', (x) => `${x.title} (${x.action})`);
     fillList('pl-milestones-list', wp.upcoming_milestones, 'Everything fits in this week.', (x) => `${x.title} (~${x.estimated_hours} h)`);
+
+    const defList = document.getElementById('pl-deferred-list');
+    defList.replaceChildren();
+    const deferred = state.recommendations.deferred || [];
+    if (!deferred.length) {
+      defList.appendChild(el('span', 'text-secondary', 'No postponed or dismissed items.'));
+    } else {
+      deferred.forEach((d) => {
+        const row = el('div', 'planner-deferred-row');
+        const label = ACTION_PAST_LABELS[d.action] || d.action;
+        const left = el('div', 'd-flex flex-wrap align-items-center gap-2');
+        left.appendChild(el('span', 'planner-val-text', d.title));
+        left.appendChild(el('span', 'planner-meta-chip', label));
+        const restore = el('button', 'ui-btn ui-btn-secondary ui-btn-sm planner-touch-btn', 'Restore');
+        restore.type = 'button';
+        restore.addEventListener('click', () => recAction(d.id, 'restore', 'pl-tasks-alert'));
+        row.append(left, restore);
+        defList.appendChild(row);
+      });
+    }
   }
 
   function renderProfileForm() {
@@ -538,12 +799,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function renderAll() {
     if (!state) return;
+    const titleMap = buildTitleMap(state);
     renderHeader();
     renderOverview();
-    renderDsaRoadmap();
+    renderDsaRoadmap(titleMap);
     renderCareerTrack();
     renderWeekly();
-    renderUnifiedTasks(state, updateStatus, recAction);
+    renderTaskLedger();
+    renderEvidenceCards();
     renderProfileForm();
   }
 
@@ -561,44 +824,93 @@ document.addEventListener('DOMContentLoaded', () => {
       intensity: document.getElementById('pl-pref-intensity').value,
       target_date: document.getElementById('pl-pref-date').value || null,
     };
-    mutate('/api/planner/profile', payload, 'Preferences saved and roadmap recalculated.');
+    mutate('/api/planner/profile', payload, 'Preferences saved and roadmap recalculated.', 'pl-prefs-alert');
   });
 
-  document.getElementById('pl-add-skill-form')?.addEventListener('submit', (e) => {
+  // Preserve form input values whenever add-skill fails (e.g., 409 duplicate).
+  document.getElementById('pl-add-skill-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const title = document.getElementById('pl-custom-title').value.trim();
-    const why = document.getElementById('pl-custom-why').value.trim();
-    const hours = parseInt(document.getElementById('pl-custom-hours').value, 10) || 3;
-    mutate('/api/planner/track/skill', {
+    showBoxAlert('pl-add-skill-error', '');
+    const titleInput = document.getElementById('pl-custom-title');
+    const whyInput = document.getElementById('pl-custom-why');
+    const hoursInput = document.getElementById('pl-custom-hours');
+    const title = titleInput.value.trim();
+    const why = whyInput.value.trim();
+    const hours = parseInt(hoursInput.value, 10) || 3;
+    if (!title) {
+      showBoxAlert('pl-add-skill-error', 'Enter a skill title before adding.', 'error', true);
+      titleInput.focus();
+      return;
+    }
+    const ok = await mutate('/api/planner/track/skill', {
       track_id: state.career_track.id,
       action: 'add',
       title,
       why_it_matters: why || undefined,
       estimated_hours: hours,
-    }, 'Custom skill added.').then(() => {
+    }, 'Custom skill added.', 'pl-add-skill-error');
+    if (ok) {
       e.target.reset();
-      document.getElementById('pl-custom-hours').value = '3';
-    });
+      hoursInput.value = '3';
+      showBoxAlert('pl-track-alert', 'Custom skill added.', 'success', false);
+      showBoxAlert('pl-add-skill-error', '');
+    }
   });
 
-  document.getElementById('pl-track-reset-btn')?.addEventListener('click', () => {
-    mutate('/api/planner/track/skill', { track_id: state.career_track.id, action: 'reset_track' }, 'Track reset to defaults.');
+  // D3: Explicit accessible inline confirmations for all 4 destructive resets.
+  document.getElementById('pl-track-reset-btn')?.addEventListener('click', (e) => {
+    buildInlineConfirm({
+      hostEl: document.getElementById('pl-track-reset-confirm'),
+      triggerBtn: e.currentTarget,
+      title: `Reset "${state.career_track.label}" track to defaults?`,
+      body: 'Removes all custom skills added to this track and restores hidden default skills. Your study progress on other tracks and official assessment scores are untouched.',
+      confirmLabel: 'Confirm Reset Track',
+      onConfirm: () => mutate(
+        '/api/planner/track/skill',
+        { track_id: state.career_track.id, action: 'reset_track' },
+        'Track reset to defaults.',
+        'pl-track-alert'
+      ),
+    });
   });
 
   document.querySelectorAll('.pl-regen-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      mutate('/api/planner/plan/regenerate', { strategy: btn.dataset.strategy }, 'Weekly plan updated.');
+      mutate('/api/planner/plan/regenerate', { strategy: btn.dataset.strategy }, 'Weekly plan updated.', 'pl-schedule-alert');
     });
   });
 
-  document.getElementById('pl-reset-profile-btn')?.addEventListener('click', () => {
-    mutate('/api/planner/reset', { scope: 'profile' }, 'Preparation preferences reset.');
+  document.getElementById('pl-reset-profile-btn')?.addEventListener('click', (e) => {
+    buildInlineConfirm({
+      hostEl: document.getElementById('pl-prefs-confirm'),
+      triggerBtn: e.currentTarget,
+      title: 'Reset preparation preferences?',
+      body: 'Clears your chosen track, language, experience level, strengths, difficult topics, weekly hours, intensity, and target date. Your self-reported task progress and official assessment scores remain intact.',
+      confirmLabel: 'Confirm Reset Preferences',
+      onConfirm: () => mutate('/api/planner/reset', { scope: 'profile' }, 'Preparation preferences reset.', 'pl-prefs-alert'),
+    });
   });
-  document.getElementById('pl-reset-progress-btn')?.addEventListener('click', () => {
-    mutate('/api/planner/reset', { scope: 'progress' }, 'Self-reported progress cleared.');
+
+  document.getElementById('pl-reset-progress-btn')?.addEventListener('click', (e) => {
+    buildInlineConfirm({
+      hostEl: document.getElementById('pl-prefs-confirm'),
+      triggerBtn: e.currentTarget,
+      title: 'Reset self-reported progress only?',
+      body: 'Clears all self-reported DSA/track statuses, saved study notes, and postponed/dismissed items. Your preferences, custom track skills, and official assessment scores remain intact.',
+      confirmLabel: 'Confirm Reset Progress',
+      onConfirm: () => mutate('/api/planner/reset', { scope: 'progress' }, 'Self-reported progress cleared.', 'pl-prefs-alert'),
+    });
   });
-  document.getElementById('pl-reset-all-btn')?.addEventListener('click', () => {
-    mutate('/api/planner/reset', { scope: 'all' }, 'All planner data cleared (official assessments untouched).');
+
+  document.getElementById('pl-reset-all-btn')?.addEventListener('click', (e) => {
+    buildInlineConfirm({
+      hostEl: document.getElementById('pl-prefs-confirm'),
+      triggerBtn: e.currentTarget,
+      title: 'Reset all planner data?',
+      body: 'Removes all planner preferences, custom track skills, hidden defaults, self-reported statuses, study notes, and postponed/dismissed items. Official resume, interview, coding, and AI roadmap scores are untouched.',
+      confirmLabel: 'Confirm Reset All',
+      onConfirm: () => mutate('/api/planner/reset', { scope: 'all' }, 'All planner data cleared (official assessments untouched).', 'pl-prefs-alert'),
+    });
   });
 
   renderAll();

@@ -1,136 +1,223 @@
 {% extends 'base.html' %}
+{% from 'components/ui_macros.html' import action_button, alert_banner, disclosure_panel, evidence_badge, section_heading, surface_card %}
 {% block title %}Upload Resume | AceInterview AI{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/upload.css') }}">
 {% endblock %}
 
 {% block content %}
-<div class="container py-5">
-    <div class="row justify-content-center align-items-center">
-        <div class="col-lg-6 col-md-9">
-            
-            <div class="card shadow-lg border-secondary rounded-4 p-4 p-md-5" id="upload-card">
-                <h1 class="h2 text-center font-poppins fw-bold mb-2">Upload Your Resume</h1>
-                <p class="text-center text-secondary small mb-4">Upload your PDF resume for role-tailored analysis and interview preparation.</p>
+<div class="upload-page">
+    <div class="container" style="max-width: 1020px;">
+        <header class="ui-page-header">
+            <div>
+                <p class="ui-page-eyebrow">Resume intake</p>
+                <h1 class="ui-page-title">Upload your resume</h1>
+                <p class="ui-page-subtitle">Start a single temporary session matched to one target role or optional job description.</p>
+            </div>
+            <div>{{ evidence_badge('candidate') }}</div>
+        </header>
 
-                {% if has_active_session %}
-                <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3 small mb-4" role="status" id="active-session-notice">
-                    <span>
-                        <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
-                        You have an active preparation session. Visiting this page keeps your current work; uploading a new resume starts a fresh opportunity and clears previous session data.
-                    </span>
-                    <button type="button" class="btn btn-sm btn-outline-info rounded-pill text-nowrap" data-action="start-fresh-opportunity">
-                        Start Fresh Opportunity
-                    </button>
-                </div>
-                {% endif %}
+        {% if has_active_session %}
+        <div class="ui-alert ui-alert-neutral mb-4 justify-content-between align-items-center flex-wrap" role="status" id="active-session-notice">
+            <div class="d-flex align-items-start gap-2 flex-grow-1" style="min-width: 240px;">
+                <i class="bi bi-info-circle ui-alert-icon" aria-hidden="true"></i>
+                <p class="ui-alert-body">
+                    You have an active preparation session. Visiting this page keeps your current work; uploading a new resume starts a fresh opportunity after the new PDF passes validation.
+                </p>
+            </div>
+            <button type="button" class="ui-btn ui-btn-secondary ui-btn-sm text-nowrap" data-action="start-fresh-opportunity">
+                Start Fresh Opportunity
+            </button>
+        </div>
+        {% endif %}
 
-                <form id="upload-form" novalidate>
-                    <div class="mb-3">
-                        <label for="targetRole" class="form-label text-secondary font-inter">Target Job Role</label>
-                        <select class="form-select bg-dark-slate text-light border-secondary" id="targetRole" name="role" required>
-                            {% if role_choices %}
-                                {% for role_id, display_name in role_choices %}
-                                <option value="{{ display_name }}" data-role-id="{{ role_id }}" {% if role_id == 'software_engineer' %}selected{% endif %}>{{ display_name }}</option>
-                                {% endfor %}
-                            {% else %}
-                                <option value="Software Engineer" selected>Software Engineer</option>
-                                <option value="Backend Developer">Backend Developer</option>
-                                <option value="Frontend Developer">Frontend Developer</option>
-                                <option value="Full Stack Developer">Full Stack Developer</option>
-                                <option value="Data Scientist">Data Scientist</option>
-                                <option value="AI Engineer">AI Engineer</option>
-                                <option value="Cloud Engineer">Cloud Engineer</option>
-                                <option value="Other / Custom">Other / Custom</option>
-                            {% endif %}
-                        </select>
-                    </div>
+        {% if not ai_configured %}
+        <div class="mb-4">
+            {{ alert_banner(
+                tone='warning',
+                title='AI analysis unavailable',
+                message='AI-powered resume analysis is not configured in this deployment. You can upload your resume, but AI analysis will remain unavailable until a provider is configured.',
+                role='status',
+                alert_id='upload-ai-unconfigured-notice'
+            ) }}
+        </div>
+        {% endif %}
 
-                    <div class="mb-3 d-none" id="custom-role-group">
-                        <label for="customRole" class="form-label text-secondary font-inter">Custom Target Role</label>
-                        <input type="text" class="form-control bg-dark-slate text-light border-secondary" id="customRole" name="custom_role" maxlength="100" placeholder="e.g., Robotics Software Engineer">
-                        <div class="form-text text-secondary">Paste a job description below to score a custom role accurately.</div>
-                    </div>
-
-                    <div class="mb-3">
-                        <label for="targetSeniority" class="form-label text-secondary font-inter">Target Seniority <span class="text-muted small">(Optional)</span></label>
-                        <select class="form-select bg-dark-slate text-light border-secondary" id="targetSeniority" name="seniority">
-                            <option value="unspecified" selected>Not specified</option>
-                            <option value="intern">Intern / Co-op</option>
-                            <option value="entry_level">Entry Level / Graduate</option>
-                            <option value="junior">Junior</option>
-                            <option value="mid_level">Mid-Level</option>
-                            <option value="senior">Senior</option>
-                        </select>
-                    </div>
-
-                    <div class="mb-4">
-                        <div class="d-flex justify-content-between align-items-baseline">
-                            <label for="jobDescription" class="form-label text-secondary font-inter mb-1">Job Description <span class="text-muted small">(Optional)</span></label>
-                            <span id="jd-char-count" class="small text-secondary" aria-live="polite">0 / {{ max_jd_chars | default(6000) }}</span>
+        <div class="upload-grid">
+            <div class="upload-main">
+                {% call surface_card(variant='default', padding='lg', extra_class='upload-form-card') %}
+                <div id="upload-card">
+                    <form id="upload-form" data-max-jd-chars="{{ max_jd_chars | default(6000) }}" novalidate>
+                        <div class="upload-field-group">
+                            <label for="targetRole" class="upload-label">1. Target role</label>
+                            <select class="form-select" id="targetRole" name="role" aria-describedby="target-role-help" required>
+                                {% if role_choices %}
+                                    {% for role_id, display_name in role_choices %}
+                                    <option value="{{ display_name }}" data-role-id="{{ role_id }}" {% if role_id == 'software_engineer' %}selected{% endif %}>{{ display_name }}</option>
+                                    {% endfor %}
+                                {% else %}
+                                    <option value="Software Engineer" selected>Software Engineer</option>
+                                    <option value="Backend Developer">Backend Developer</option>
+                                    <option value="Frontend Developer">Frontend Developer</option>
+                                    <option value="Full Stack Developer">Full Stack Developer</option>
+                                    <option value="Data Scientist">Data Scientist</option>
+                                    <option value="AI Engineer">AI Engineer</option>
+                                    <option value="Cloud Engineer">Cloud Engineer</option>
+                                    <option value="Other / Custom">Other / Custom</option>
+                                {% endif %}
+                            </select>
+                            <p id="target-role-help" class="upload-help">Choose a target role or select Other / Custom to specify your own.</p>
                         </div>
-                        <textarea class="form-control bg-dark-slate text-light border-secondary" id="jobDescription" name="job_description" rows="4" maxlength="{{ max_jd_chars | default(6000) }}" placeholder="Paste the job posting requirements, responsibilities, and qualifications here..."></textarea>
-                        <div class="form-text text-secondary">Paste a job description for a more specific resume match.</div>
-                    </div>
 
-                    <div id="drop-zone" class="drop-zone border border-2 border-secondary rounded-4 p-4 p-md-5 text-center transition-all" role="region" aria-label="PDF resume upload area">
-                        <i class="bi bi-cloud-arrow-up display-3 text-ibm-blue mb-3 d-block" aria-hidden="true"></i>
-                        <h2 class="h5 font-poppins mb-2">Drag &amp; Drop PDF Here</h2>
-                        <p class="text-secondary small font-inter mb-3">or browse from your device</p>
-                        <label for="file-input" class="btn btn-outline-light rounded-pill px-4" tabindex="0" role="button" id="browse-label">Browse PDF File</label>
-                        <input type="file" id="file-input" name="resume" accept=".pdf,application/pdf" class="d-none">
+                        <div class="upload-field-group d-none" id="custom-role-group">
+                            <label for="customRole" class="upload-label">Custom target role</label>
+                            <input type="text" class="form-control" id="customRole" name="custom_role" maxlength="100" placeholder="e.g., Robotics Software Engineer">
+                            <p class="upload-help">Adding a job description below helps tailor a custom role evaluation.</p>
+                        </div>
 
-                        <div id="file-preview" class="d-none mt-4 p-3 bg-dark-slate rounded-3 border border-secondary text-start">
-                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                                <div class="text-break">
-                                    <i class="bi bi-file-pdf text-danger me-2" aria-hidden="true"></i>
-                                    <span id="file-name" class="fw-bold">filename.pdf</span>
-                                </div>
-                                <div class="d-flex align-items-center gap-2">
-                                    <span id="file-size" class="badge bg-surface border border-secondary text-light">0 KB</span>
-                                    <button type="button" id="clear-file-btn" class="btn btn-sm btn-outline-secondary" aria-label="Remove selected file">Change</button>
+                        <div class="upload-field-group">
+                            <label for="file-input" class="upload-label">2. PDF resume (required)</label>
+                            <div id="drop-zone" class="drop-zone" role="region" aria-label="PDF resume upload area" aria-describedby="file-constraints">
+                                <i class="bi bi-cloud-arrow-up drop-zone-icon" aria-hidden="true"></i>
+                                <p class="drop-zone-title">Drag and drop your PDF here</p>
+                                <p class="drop-zone-sub">or choose a file from your device</p>
+                                <button type="button" id="browse-btn" class="ui-btn ui-btn-secondary ui-btn-sm" aria-controls="file-input" aria-describedby="file-constraints">
+                                    <i class="bi bi-folder2-open" aria-hidden="true"></i>
+                                    <span>Browse PDF</span>
+                                </button>
+                                <input type="file" id="file-input" name="resume" accept=".pdf,application/pdf" class="visually-hidden" tabindex="-1" aria-describedby="file-constraints">
+                                <p id="file-constraints" class="drop-zone-meta">PDF only &middot; Max 5 MB &middot; Max 20 pages (first 10 parsed)</p>
+
+                                <div id="file-preview" class="upload-file-row d-none">
+                                    <div class="upload-file-info">
+                                        <i class="bi bi-file-earmark-pdf text-danger" aria-hidden="true"></i>
+                                        <span id="file-name" class="upload-file-name">filename.pdf</span>
+                                    </div>
+                                    <div class="upload-file-meta">
+                                        <span id="file-size" class="upload-size-badge">0 KB</span>
+                                        <button type="button" id="clear-file-btn" class="ui-btn ui-btn-secondary ui-btn-sm" aria-label="Remove selected PDF">Remove</button>
+                                    </div>
                                 </div>
                             </div>
                         </div>
-                    </div>
 
-                    <p class="text-center text-muted small mt-3 mb-2 font-inter">
-                        <i class="bi bi-info-circle me-1" aria-hidden="true"></i> Accepted format: text-readable PDF only (Maximum 5 MB)
-                    </p>
-                    <p class="text-secondary small text-center mb-0 font-inter">
-                        <i class="bi bi-shield-check me-1 text-ibm-blue" aria-hidden="true"></i> Text is extracted from your PDF on our server and relevant content is sent to an external AI service for analysis. Your PDF is stored temporarily for up to 15 minutes only to support retries after transient errors and is removed after analysis completes, expires, or is replaced. Results are advisory estimates.
-                    </p>
-
-                    <div id="progress-container" class="d-none mt-4" aria-live="polite">
-                        <p class="text-secondary small mb-1" id="progress-text">Uploading... 0%</p>
-                        <div class="progress" style="height: 10px;">
-                            <div id="progress-bar" class="progress-bar bg-ibm-blue progress-bar-striped progress-bar-animated" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Upload progress" style="width: 0%;"></div>
+                        <div class="upload-field-group">
+                            <details class="ui-disclosure" id="optional-details">
+                                <summary class="ui-disclosure-summary">Optional: Target seniority &amp; job description</summary>
+                                <div class="ui-disclosure-body">
+                                    <div class="upload-field-group">
+                                        <label for="targetSeniority" class="upload-label">Target seniority <span class="text-muted fw-normal">(Optional)</span></label>
+                                        <select class="form-select" id="targetSeniority" name="seniority">
+                                            <option value="unspecified" selected>Not specified</option>
+                                            <option value="intern">Intern / Co-op</option>
+                                            <option value="entry_level">Entry Level / Graduate</option>
+                                            <option value="junior">Junior</option>
+                                            <option value="mid_level">Mid-Level</option>
+                                            <option value="senior">Senior</option>
+                                        </select>
+                                    </div>
+                                    <div class="mb-0">
+                                        <div class="upload-field-header">
+                                            <label for="jobDescription" class="upload-label mb-0">Job description <span class="text-muted fw-normal">(Optional)</span></label>
+                                            <span id="jd-char-count" class="upload-counter" aria-live="polite">0 / {{ max_jd_chars | default(6000) }}</span>
+                                        </div>
+                                        <textarea class="form-control" id="jobDescription" name="job_description" rows="4" maxlength="{{ max_jd_chars | default(6000) }}" placeholder="Paste job posting requirements, responsibilities, and qualifications..."></textarea>
+                                        <p class="upload-help">Add a job description for a job-specific match instead of a general role match.</p>
+                                    </div>
+                                </div>
+                            </details>
                         </div>
+
+                        <div id="progress-container" class="upload-progress d-none" aria-live="polite">
+                            <p class="upload-progress-label" id="progress-text">Uploading... 0%</p>
+                            <div class="upload-progress-track">
+                                <div id="progress-bar" class="upload-progress-fill" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Upload progress" style="width: 0%;"></div>
+                            </div>
+                        </div>
+
+                        <div id="error-alert" class="alert alert-danger d-none mt-3 mb-0" role="alert" aria-live="assertive" tabindex="-1"></div>
+
+                        <div class="upload-submit-row">
+                            <button type="submit" id="analyze-btn" class="ui-btn ui-btn-primary w-100" disabled>
+                                <i class="bi bi-upload" aria-hidden="true"></i>
+                                <span>Upload Resume</span>
+                            </button>
+                            <p class="upload-submit-hint" id="submit-hint">Select a valid PDF above to enable upload. Analysis starts separately on the next page.</p>
+                        </div>
+                    </form>
+                </div>
+
+                <div id="success-card" class="d-none" aria-live="polite">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                        <h2 id="success-heading" class="ui-section-title mb-0" tabindex="-1">
+                            <i class="bi bi-check-circle-fill text-success" aria-hidden="true"></i>
+                            <span>Resume uploaded</span>
+                        </h2>
+                        {{ evidence_badge('candidate', compact=True) }}
                     </div>
-
-                    <div id="error-alert" class="alert alert-danger d-none mt-4 font-inter" role="alert" aria-live="assertive"></div>
-
-                    <button type="submit" id="analyze-btn" class="btn btn-ibm-blue w-100 rounded-pill py-2 mt-4 font-poppins d-none" disabled>
-                        Upload &amp; Prepare Analysis
-                    </button>
-                </form>
+                    <p class="upload-aside-para mb-0">
+                        Your PDF passed structural validation and is ready for analysis. Start analysis soon; files older than 15 minutes become eligible for periodic cleanup and may no longer be available later.
+                    </p>
+                    <dl class="upload-success-meta">
+                        <div>
+                            <dt>Reference ID</dt>
+                            <dd class="font-monospace" id="success-filename"></dd>
+                        </div>
+                        <div>
+                            <dt>Target role</dt>
+                            <dd id="success-role"></dd>
+                        </div>
+                        <div>
+                            <dt>Evaluation mode</dt>
+                            <dd id="success-mode-note">Estimated Role Match</dd>
+                        </div>
+                    </dl>
+                    <div class="upload-success-actions">
+                        <a href="/dashboard" id="analyze-resume-link" class="ui-btn ui-btn-primary">
+                            <i class="bi bi-arrow-right-circle" aria-hidden="true"></i>
+                            <span>Analyze Resume</span>
+                        </a>
+                        <button type="button" id="upload-another-btn" class="ui-btn ui-btn-secondary">Replace PDF</button>
+                    </div>
+                    <p class="upload-help mt-3 mb-0">
+                        Uploading a replacement PDF only replaces the current session after the new PDF passes validation and uploads successfully. Returning to the form keeps this PDF active until then.
+                    </p>
+                </div>
+                {% endcall %}
             </div>
 
-            <div id="success-card" class="card shadow-lg border-success rounded-4 p-4 p-md-5 text-center d-none" aria-live="polite">
-                <i class="bi bi-check-circle-fill text-success display-2 mb-3" aria-hidden="true"></i>
-                <h2 class="h3 font-poppins fw-bold text-success">Upload Successful</h2>
-                <div class="bg-dark-slate rounded-3 p-3 my-4 border border-secondary text-start text-break">
-                    <p class="mb-1"><strong class="text-secondary">Reference ID:</strong> <span id="success-filename"></span></p>
-                    <p class="mb-1"><strong class="text-secondary">Target Role:</strong> <span id="success-role"></span></p>
-                    <p class="mb-0 small text-secondary" id="success-mode-note">Evaluation mode: Estimated Role Match</p>
-                </div>
-                <p class="text-light mb-4">Your PDF is stored temporarily for this session and will be removed after analysis completes, expires, or is replaced.</p>
-                <div class="d-flex flex-wrap justify-content-center gap-2">
-                    <a href="#" id="analyze-resume-link" class="btn btn-ibm-blue rounded-pill px-4 disabled">Analyze Resume</a>
-                    <button type="button" id="upload-another-btn" class="btn btn-outline-secondary rounded-pill px-4">Upload Another PDF</button>
-                </div>
-            </div>
+            <aside class="upload-aside" aria-label="Upload constraints and privacy disclosures">
+                {% call surface_card(variant='secondary', padding='md') %}
+                    {{ section_heading('Accepted files', icon='bi-file-earmark-check') }}
+                    <ul class="upload-aside-list">
+                        <li><strong>Format:</strong> PDF only (<code>.pdf</code>), checked server-side for structure and signature.</li>
+                        <li><strong>Size &amp; pages:</strong> maximum <strong>5 MB</strong> and <strong>20 pages</strong>. The parser reads the <strong>first 10 pages</strong>.</li>
+                        <li><strong>Text readability:</strong> selectable-text PDFs are recommended. This parser does <strong>not</strong> perform OCR, so scanned or image-only PDFs may yield unusable text.</li>
+                        <li><strong>Protected files:</strong> password-protected PDFs are rejected; unlock before uploading.</li>
+                        <li><strong>Validation capacity:</strong> structural PDF checks share a bounded concurrency limit and may briefly return a busy response under load.</li>
+                    </ul>
+                {% endcall %}
 
+                {% call surface_card(variant='secondary', padding='md') %}
+                    {{ section_heading('Storage, AI & privacy', icon='bi-shield-check') }}
+                    <h3 class="upload-aside-subhead">Temporary PDF storage</h3>
+                    <p class="upload-aside-para">
+                        Uploaded resumes are stored temporarily to support processing. Files older than 15 minutes become eligible for periodic cleanup. Cleanup runs periodically while the application is running, but actual removal may be delayed.
+                    </p>
+                    <h3 class="upload-aside-subhead">Session lifetime</h3>
+                    <p class="upload-aside-para">
+                        Sessions have an absolute lifetime limit of 24 hours. Activity does not extend this deadline.
+                    </p>
+                    <h3 class="upload-aside-subhead">External AI processing</h3>
+                    <p class="upload-aside-para">
+                        AI processing runs during the subsequent analysis stage, not during PDF upload. When AI analysis is run, extracted resume content and any supplied job description may be sent to the configured external AI service. Heuristic contact-information redaction is applied before transmission, but it is not guaranteed to remove all identifying information.
+                    </p>
+                    <h3 class="upload-aside-subhead">What is verified vs advisory</h3>
+                    <p class="upload-aside-para">
+                        PDF validation checks file structure only &mdash; it does not verify resume facts. Analysis results are advisory estimates, and extracted facts become reviewable and editable on the Dashboard after analysis completes.
+                    </p>
+                {% endcall %}
+            </aside>
         </div>
     </div>
 </div>
